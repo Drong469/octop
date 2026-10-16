@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Header, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from octop.api.common.client_ip import resolve_client_ip
 from octop.api.deps import current_user, get_server, sign_token
 from octop.infra.auth.captcha import current_env, ensure_captcha, load_effective, public_config
+from octop.infra.desktop_mode import desktop_secret_file, desktop_username
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.email import normalize_email
 from octop.infra.users.permissions import effective_permissions
@@ -165,6 +167,52 @@ def _raise_if_throttled(retry_after: int) -> None:
         "too many directory login attempts",
         details={"retry_after_seconds": retry_after, "minutes": minutes},
     )
+
+
+@router.post("/desktop-token", summary="Desktop shell auto-login (secret-gated)")
+async def desktop_token(
+    server: Any = Depends(get_server),
+    x_desktop_secret: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Issue a JWT for the desktop shell's Windows-account user without a password.
+
+    Active only when the shell injected both ``OCTOP_DESKTOP_USER`` and
+    ``OCTOP_DESKTOP_SECRET_FILE``; the presented secret must match the file
+    byte-for-byte (constant-time compare). Refuses with 403 outside desktop
+    mode so server deployments are unaffected.
+    """
+    username = desktop_username()
+    if username is None or desktop_secret_file() is None:
+        raise OctopError(ErrorCode.FORBIDDEN, "desktop mode is not active")
+    presented = (x_desktop_secret or "").encode("utf-8")
+    try:
+        expected = desktop_secret_file().read_bytes().strip()  # type: ignore[union-attr]
+    except OSError as err:
+        logger.warning("desktop secret file unreadable: %s", err)
+        raise OctopError(ErrorCode.AUTH_FAILED, "desktop secret unavailable") from None
+    if not presented or not secrets.compare_digest(presented, expected):
+        raise OctopError(ErrorCode.AUTH_FAILED, "desktop secret mismatch")
+    um = server.user_manager
+    assert server.services is not None
+    if um is None:
+        raise OctopError(ErrorCode.AUTH_FAILED, "desktop user not provisioned")
+    # Upgrade path: adopt a legacy admin (case-variant or sole admin) when the
+    # desktop name has no exact row; provision only on a genuinely fresh home.
+    user = await um.resolve_desktop_user(username)
+    if user is None:
+        if um.count() == 0:
+            user = await um.ensure_desktop_user(username)
+        else:
+            raise OctopError(ErrorCode.AUTH_FAILED, "desktop user not provisioned")
+    secret = server.services.secret_repo.get("jwt")
+    ttl = server.services.config.access_token_ttl_seconds
+    token = sign_token(secret, sub=user.id, uname=user.username, role=user.role, ttl_seconds=ttl)
+    return {
+        "access_token": token,
+        "token_type": "Bearer",
+        "expires_in": ttl,
+        "user": _user_json(user, locale=user.locale),
+    }
 
 
 @router.post("/login", summary="Sign in")

@@ -8,6 +8,7 @@ import { storeUiLocale, type UiLocale } from "../../utils/locale";
 
 import { authApi } from "../../api/modules/auth";
 import { preferencesApi } from "../../api/modules/preferences";
+import { getAuthToken } from "../../api/request";
 import BootOfflinePanel from "../../components/BootOfflinePanel";
 import { useTheme } from "../../context/ThemeContext";
 import { isNetworkFetchError } from "../../utils/networkError";
@@ -16,6 +17,7 @@ import PasswordStep from "./steps/PasswordStep";
 import AdminStep from "./steps/AdminStep";
 import ModelStep from "./steps/ModelStep";
 import FinishStep from "./steps/FinishStep";
+import DesktopFinishStep from "./steps/DesktopFinishStep";
 import type { ProviderDraft } from "./wizardClient";
 import {
   wizardApi,
@@ -38,6 +40,7 @@ export default function SetupPage() {
   const [offline, setOffline] = useState(false);
   const [statusRetryKey, setStatusRetryKey] = useState(0);
   const [passwordRequired, setPasswordRequired] = useState(true);
+  const [desktopMode, setDesktopMode] = useState(false);
   const [current, setCurrentRaw] = useState<number>(STEP_PASSWORD);
   const [adminCreds, setAdminCreds] = useState<{
     username: string;
@@ -75,6 +78,20 @@ export default function SetupPage() {
       .getAuthStatus()
       .then(async (status) => {
         if (cancelled) return;
+        if (status.desktop_mode) {
+          // Desktop single-user mode: the admin already exists (auto-
+          // provisioned at boot), so setup_required is false. Show the model
+          // step only until the wizard is finished or skipped.
+          setDesktopMode(true);
+          if (status.desktop_setup_done || status.model_configured) {
+            wizardSession.clearAll();
+            navigate(getAuthToken() ? "/chat" : "/login", { replace: true });
+            return;
+          }
+          goToStep(STEP_MODEL);
+          if (!cancelled) setChecking(false);
+          return;
+        }
         if (!status.setup_required) {
           wizardSession.clearAll();
           navigate("/login", { replace: true });
@@ -222,7 +239,12 @@ export default function SetupPage() {
     }
   };
 
-  const stepItems = passwordRequired
+  const stepItems = desktopMode
+    ? [
+        { title: t("wizard.steps.model"), icon: <Cpu size={22} /> },
+        { title: t("common.done"), icon: <CheckCircle size={22} /> },
+      ]
+    : passwordRequired
     ? [
         { title: t("wizard.steps.password"), icon: <Lock size={22} /> },
         { title: t("wizard.steps.database"), icon: <Database size={22} /> },
@@ -238,6 +260,7 @@ export default function SetupPage() {
       ];
 
   const stepIndex = (() => {
+    if (desktopMode) return current === STEP_FINISH ? 1 : 0;
     if (passwordRequired) return current;
     // Password step omitted visually: map DATABASE..FINISH → 0..3
     if (current <= STEP_DATABASE) return 0;
@@ -318,7 +341,7 @@ export default function SetupPage() {
           )}
           {current === STEP_MODEL && (
             <ModelStep
-              onBack={() => goToStep(STEP_ADMIN)}
+              onBack={desktopMode ? undefined : () => goToStep(STEP_ADMIN)}
               onSkip={() => {
                 setProviderDraft(null);
                 wizardSession.saveDraft({});
@@ -330,9 +353,17 @@ export default function SetupPage() {
               }}
             />
           )}
-          {current === STEP_FINISH && adminCreds && (
-            <FinishStep adminCreds={adminCreds} providerDraft={providerDraft} />
-          )}
+          {current === STEP_FINISH &&
+            (desktopMode ? (
+              <DesktopFinishStep providerDraft={providerDraft} />
+            ) : (
+              adminCreds && (
+                <FinishStep
+                  adminCreds={adminCreds}
+                  providerDraft={providerDraft}
+                />
+              )
+            ))}
         </div>
       </div>
     </div>

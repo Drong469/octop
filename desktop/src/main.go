@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -240,14 +241,54 @@ func (a *App) showDashboard(base string) {
 	if a.window == nil {
 		return
 	}
+	// A fast health probe (attaching to an already-running backend) can beat
+	// Win32 window + WebView2 initialization; SetURL nil-panics inside Wails
+	// Navigate until the webview is live, which flash-crashes the shell.
+	// The splash screen (window URL "/") is up meanwhile, so the wait is
+	// invisible to the user.
+	time.Sleep(2500 * time.Millisecond)
 	a.window.SetURL(base)
 	a.scheduleDragOverlay()
 	s := a.store.get()
 	go func() {
 		time.Sleep(800 * time.Millisecond)
 		a.applyDashboardPrefs(s)
+		a.injectDesktopSecret()
 	}()
 	a.setStatus(desktopText(s.Locale, copyStatusReady))
+}
+
+// injectDesktopSecret hands the dashboard the desktop auto-login secret via
+// localStorage (same channel as applyDashboardPrefs). ExecJS has no return
+// value and the page may still be loading, so the write is retried; the
+// frontend polls the key and removes it after exchanging it for a JWT.
+// The secret is regenerated here — not only in startOctop — so the attach
+// path (backend already running, startOctop skipped) still provisions it;
+// the backend re-reads the file per request, so a rewritten value matches.
+func (a *App) injectDesktopSecret() {
+	if a.window == nil {
+		return
+	}
+	secretPath, ok := ensureDesktopSecret()
+	if !ok {
+		return
+	}
+	data, err := os.ReadFile(secretPath)
+	if err != nil {
+		return
+	}
+	secret := jsonString(strings.TrimSpace(string(data)))
+	js := fmt.Sprintf(
+		`(function(){try{localStorage.setItem('octop:desktop-secret',%s);}catch(e){}})();`,
+		secret,
+	)
+	for i := 0; i < 10; i++ {
+		if a.window == nil {
+			return
+		}
+		a.window.ExecJS(js)
+		time.Sleep(800 * time.Millisecond)
+	}
 }
 
 func (a *App) hideToTray() {
@@ -359,6 +400,10 @@ func main() {
 	attachFileDropEventListener(app, api)
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(_ *application.ApplicationEvent) {
 		applyAppIcon(app)
+		// Boot after the event loop is live: attaching to an already-running
+		// backend makes waitHealth return in milliseconds, and a SetURL racing
+		// window/Chromium init nil-panics inside Wails Navigate (flash-crash).
+		go api.boot()
 	})
 
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
@@ -448,7 +493,6 @@ func main() {
 	}
 
 	api.scheduleDragOverlay()
-	go api.boot()
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)

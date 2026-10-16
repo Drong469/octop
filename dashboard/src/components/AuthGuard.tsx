@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Spin } from "antd";
 import { clearAuthToken, getAuthToken } from "../api/request";
+import { tryDesktopAutoLogin } from "../api/desktopAutoLogin";
 import { authApi, type OctopUser } from "../api/modules/auth";
 import { applyUserLocale } from "../utils/locale";
 import { isNetworkFetchError } from "../utils/networkError";
@@ -61,7 +62,18 @@ export default function AuthGuard({ children }: AuthGuardProps) {
           return;
         }
 
-        // Setup done. Need a token.
+        // Setup done. Need a token — desktop mode auto-logins via the
+        // shell-injected secret; any other environment goes to /login.
+        if (!getAuthToken()) {
+          const autoLoggedIn = await tryDesktopAutoLogin();
+          if (!autoLoggedIn) {
+            if (!cancelled) {
+              setAuthed(false);
+              navigateRef.current("/login", { replace: true });
+            }
+            return;
+          }
+        }
         const token = getAuthToken();
         if (!token) {
           if (!cancelled) {
@@ -70,6 +82,18 @@ export default function AuthGuard({ children }: AuthGuardProps) {
             // flip ``checking`` off or children would mount and 401→/login.
             navigateRef.current("/login", { replace: true });
           }
+          return;
+        }
+
+        // Desktop first-run: gate on the model wizard until it is configured
+        // or skipped (desktop_setup_done). Regular /setup gating above never
+        // triggers in desktop mode because the admin is auto-provisioned.
+        if (
+          status.desktop_mode &&
+          !status.model_configured &&
+          !status.desktop_setup_done
+        ) {
+          if (!cancelled) navigateRef.current("/setup", { replace: true });
           return;
         }
 

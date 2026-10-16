@@ -68,13 +68,20 @@ func startOctop(root string, port int) (*exec.Cmd, error) {
 	// OCTOP_PORT selects the free port for this process and is not saved.
 	cmd := exec.Command(py, launch, "run")
 	cmd.Dir = root
-	mustEnv(cmd, map[string]string{
+	env := map[string]string{
 		"OCTOP_HOME":           octopHome(),
 		"OCTOP_GREEN_PACKAGES": filepath.Join(root, "packages"),
 		"OCTOP_PORT":           strconv.Itoa(port),
 		"PYTHONNOUSERSITE":     "1",
 		"PYTHONPATH":           "",
-	})
+	}
+	// Desktop single-user mode: hand the backend the Windows identity and the
+	// freshly regenerated secret file (backend re-reads it per request).
+	if secretPath, ok := ensureDesktopSecret(); ok {
+		env["OCTOP_DESKTOP_USER"] = desktopUserName()
+		env["OCTOP_DESKTOP_SECRET_FILE"] = secretPath
+	}
+	mustEnv(cmd, env)
 	configureProcGroup(cmd)
 	if runtime.GOOS == "linux" {
 		// The Linux desktop release has no server terminal; the shell owns status

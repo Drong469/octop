@@ -7,6 +7,7 @@ from octop.infra.db.pool import DatabasePool
 
 class SettingsRepo:
     _KEY_ACTIVE_MODEL = "active_model"
+    _KEY_DESKTOP_SETUP_DONE = "desktop_setup_done"
 
     def __init__(self, db: DatabasePool):
         self._db = db
@@ -36,3 +37,10 @@ class SettingsRepo:
 
     def set_active_model(self, provider_name: str, model_id: str) -> None:
         self.set(self._KEY_ACTIVE_MODEL, f"{provider_name}/{model_id}")
+
+    def is_desktop_setup_done(self) -> bool:
+        """True once the desktop first-run wizard has been finished or skipped."""
+        return self.get(self._KEY_DESKTOP_SETUP_DONE) == "1"
+
+    def mark_desktop_setup_done(self) -> None:
+        self.set(self._KEY_DESKTOP_SETUP_DONE, "1")

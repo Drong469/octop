@@ -37,6 +37,12 @@ export interface AuthStatus {
   wizard_password_required: boolean;
   /** Absolute path to the one-time bootstrap password file on the server. */
   wizard_password_path?: string;
+  /** Desktop single-user mode active (Windows account as identity). */
+  desktop_mode: boolean;
+  /** A provider active model is configured (desktop wizard gating). */
+  model_configured: boolean;
+  /** Desktop first-run wizard finished or skipped (persisted marker). */
+  desktop_setup_done: boolean;
   /** True after `/setup/database` has bound the control-plane pool. */
   database_bound: boolean;
   /** Active control-plane driver when bound (`sqlite` | `postgresql`). */
@@ -115,6 +121,9 @@ interface RawSetupStatus {
   wizard_password_path?: string;
   database_bound?: boolean;
   database_driver?: string | null;
+  desktop_mode?: boolean;
+  model_configured?: boolean;
+  desktop_setup_done?: boolean;
 }
 
 interface RawLoginResponse {
@@ -159,6 +168,9 @@ export const authApi = {
           wizard_password_path: raw.wizard_password_path,
           database_bound: raw.database_bound ?? false,
           database_driver: raw.database_driver ?? null,
+          desktop_mode: raw.desktop_mode ?? false,
+          model_configured: raw.model_configured ?? false,
+          desktop_setup_done: raw.desktop_setup_done ?? false,
         };
         return applySetupFlags(value);
       } finally {

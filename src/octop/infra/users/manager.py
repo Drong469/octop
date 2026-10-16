@@ -7,6 +7,7 @@ import builtins
 import hashlib
 import logging
 import re
+import secrets
 import shutil
 import sqlite3
 import time
@@ -185,6 +186,63 @@ class UserManager:
             self._users[username] = user
             self._services.audit_repo.write(actor=username, action="user.create", target=username)
             return user
+
+    async def ensure_desktop_user(self, username: str) -> User:
+        """Return the existing user for a desktop (Windows) account, else create an admin.
+
+        Idempotent: an existing row is adopted as-is (no role change, no reset).
+        The generated password is never used for login (desktop auto-login issues
+        JWTs without passwords); it only satisfies the storage schema and policy.
+        """
+        row = self._services.user_repo.get_by_username(username)
+        if row is not None:
+            user = User(
+                id=row.id,
+                username=row.username,
+                role=str(row.role),
+                display_name=row.display_name,
+                locale=normalize_locale(row.locale),
+                permissions=list(row.permissions),
+            )
+            self._users.setdefault(user.username, user)
+            return user
+        while True:
+            password = secrets.token_hex(16)
+            try:
+                validate_password_policy(password)
+                break
+            except OctopError:
+                continue
+        return await self.create(username=username, password=password, role=Role.ADMIN)
+
+    async def resolve_desktop_user(self, username: str) -> User | None:
+        """Resolve the desktop (Windows) account to an existing user, if any.
+
+        Upgrade path for pre-desktop-mode installs: adopt a case-insensitive
+        username match first, then a sole existing admin (the machine has one
+        owner, and the caller has already proven local shell trust via the
+        desktop secret).
+        """
+        row = self._services.user_repo.get_by_username(username)
+        if row is None:
+            rows = self._services.user_repo.list(include_disabled=False)
+            matching = [r for r in rows if r.username.lower() == username.lower()]
+            if matching:
+                row = matching[0]
+            elif len(rows) == 1 and str(rows[0].role) == str(Role.ADMIN):
+                row = rows[0]
+        if row is None:
+            return None
+        user = User(
+            id=row.id,
+            username=row.username,
+            role=str(row.role),
+            display_name=row.display_name,
+            locale=normalize_locale(row.locale),
+            permissions=list(row.permissions),
+        )
+        self._users.setdefault(user.username, user)
+        return user
 
     def register_cached_user(self, user: User) -> None:
         """Adopt a user row created outside ``create`` (e.g. invite redeem)."""

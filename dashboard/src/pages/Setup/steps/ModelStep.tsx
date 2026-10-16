@@ -95,7 +95,8 @@ interface CustomModelEntry {
 }
 
 interface Props {
-  onBack: () => void;
+  /** Omit in desktop mode — there is no previous step to return to. */
+  onBack?: () => void;
   onSkip: () => void;
   onContinue: (draft: ProviderDraft) => void;
 }
@@ -571,7 +572,7 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
   const renderFooter = () => (
     <div className={setupStyles.modelStepFooter}>
       <Space>
-        <Button onClick={onBack}>{t("wizard.back")}</Button>
+        {onBack && <Button onClick={onBack}>{t("wizard.back")}</Button>}
         <Button onClick={onSkip}>{t("wizard.model.skip")}</Button>
       </Space>
       <Space>

@@ -1,10 +1,13 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 )
 
@@ -49,6 +52,36 @@ func octopHome() string {
 
 func portableDir() string {
 	return filepath.Join(octopHome(), "portable")
+}
+
+// desktopSecretPath is the file the desktop shell regenerates each launch and
+// the backend re-reads on every /api/auth/desktop-token request.
+func desktopSecretPath() string {
+	return filepath.Join(octopHome(), "desktop-secret")
+}
+
+// desktopUserName returns the Windows account name (already sanitized by the
+// backend before user creation).
+func desktopUserName() string {
+	return strings.TrimSpace(os.Getenv("USERNAME"))
+}
+
+// ensureDesktopSecret regenerates the desktop auto-login secret and returns the
+// file path. ok is false when desktop mode is unavailable (no Windows user or
+// the file cannot be written), in which case the backend stays in server mode.
+func ensureDesktopSecret() (string, bool) {
+	if desktopUserName() == "" {
+		return "", false
+	}
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", false
+	}
+	path := desktopSecretPath()
+	if err := os.WriteFile(path, []byte(hex.EncodeToString(buf)), 0o600); err != nil {
+		return "", false
+	}
+	return path, true
 }
 
 func settingsPath() string {

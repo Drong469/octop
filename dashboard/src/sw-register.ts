@@ -12,6 +12,8 @@
  *     so Vite HMR and an old worker do not fight over navigations.
  */
 
+import { isDesktopShell } from "./utils/desktopChrome";
+
 let pendingRegistration: ServiceWorkerRegistration | null = null;
 let applyingUpdate = false;
 
@@ -121,6 +123,25 @@ export async function registerProductionSW(): Promise<void> {
 
 export async function registerSW(): Promise<void> {
   if (!("serviceWorker" in navigator)) return;
+
+  if (isDesktopShell()) {
+    // Desktop shell: the backend is local, so offline precache buys nothing
+    // while a stale worker would pin old bundles across upgrades (observed:
+    // upgrade kept serving the pre-autologin bundle past its own update).
+    // Unregister and purge caches; one reload drops us onto the live bundle.
+    try {
+      const hadWorker = !!navigator.serviceWorker.controller;
+      await unregisterAllServiceWorkers();
+      if (hadWorker && !sessionStorage.getItem("octop:sw-purge-reload")) {
+        sessionStorage.setItem("octop:sw-purge-reload", "1");
+        window.location.reload();
+        return;
+      }
+    } catch (err) {
+      console.warn("[SW] Desktop cleanup failed:", err);
+    }
+    return;
+  }
 
   if (import.meta.env.DEV) {
     try {

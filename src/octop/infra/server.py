@@ -14,7 +14,7 @@ from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from octop.config import OctopConfig, load_config
+from octop.config import DatabaseConfig, OctopConfig, load_config
 from octop.infra.agents.experts.catalog import ExpertCatalog, default_library_root
 from octop.infra.agents.manager import AgentManager
 from octop.infra.agents.plugins.manager import PluginManager
@@ -22,7 +22,9 @@ from octop.infra.agents.subagents.catalog import SubagentCatalog, default_packag
 from octop.infra.cron.manager import CronManager
 from octop.infra.db.factory import open_database, should_defer_control_plane_db
 from octop.infra.db.migrate import run_migrations
+from octop.infra.db.rebind import persist_database_config
 from octop.infra.db.services import SharedServices, build_shared_services
+from octop.infra.desktop_mode import desktop_username as _desktop_username
 from octop.infra.gateway.gateway import Gateway
 from octop.infra.mobile.config_probe import ensure_mobile_capabilities_probed
 from octop.infra.proactive.scheduler import ProactiveCareScheduler
@@ -359,10 +361,18 @@ class OctopServer:
         self._started_at = int(time.time())
 
         if should_defer_control_plane_db(config, self.paths):
-            self._started = True
-            self._emit_wizard_password(user_count=0)
-            logger.info("control-plane database deferred until setup wizard chooses a backend")
-            return
+            if _desktop_username() is not None:
+                # Desktop mode skips the greenfield deferral: bind the default
+                # sqlite control plane instead of walking the wizard's DB step.
+                persist_database_config(self.paths.config, DatabaseConfig())
+                config = load_config(self.paths.config)
+                self.config = config
+                logger.info("desktop mode: bound default sqlite control-plane database")
+            else:
+                self._started = True
+                self._emit_wizard_password(user_count=0)
+                logger.info("control-plane database deferred until setup wizard chooses a backend")
+                return
 
         db = open_database(config, self.paths)
         run_migrations(db)
@@ -374,6 +384,7 @@ class OctopServer:
         await self._boot_runtime(config)
         self._started = True
         assert self.user_manager is not None
+        await self.bootstrap_desktop_user()
         self._emit_wizard_password(user_count=self.user_manager.count())
 
     async def bind_control_plane(self) -> None:
@@ -576,6 +587,19 @@ class OctopServer:
                 await bridge_mgr.resume_auto_connections()
 
         asyncio.create_task(_resume_bridges(), name="bridge-auto-resume")
+
+    async def bootstrap_desktop_user(self) -> None:
+        """Desktop mode: auto-provision the admin account for the Windows user.
+
+        Idempotent — no-op outside desktop mode, when users already exist, or
+        before the runtime (and thus ``user_manager``) is booted.
+        """
+        username = _desktop_username()
+        um = self.user_manager
+        if username is None or um is None or um.count() > 0:
+            return
+        await um.ensure_desktop_user(username)
+        logger.info("desktop mode: provisioned admin user %r", username)
 
     def _emit_wizard_password(self, *, user_count: int) -> None:
         config = self.config

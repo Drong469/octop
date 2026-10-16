@@ -13,6 +13,8 @@ from pydantic import BaseModel, Field
 from octop.api.deps import get_server, require_database, resolve_user_from_token, sign_token
 from octop.infra.agents.providers.presets import load_provider_presets
 from octop.infra.agents.providers.probe import make_probe_provider_row, probe_provider_row
+from octop.infra.desktop_mode import desktop_mode as _desktop_mode
+from octop.infra.desktop_mode import desktop_username as _desktop_username
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.setup import password_file as _wizard
 from octop.infra.setup.wizard_tokens import RateLimited
@@ -239,8 +241,13 @@ async def status(server: Any = Depends(get_server)) -> dict[str, Any]:
     um = server.user_manager
     setup_required = um is None or um.count() == 0
     database_driver = None
+    model_configured = False
+    desktop_setup_done = False
     if server.database_bound and server.services is not None:
         database_driver = server.services.config.database.driver
+        provider_name, model_id = server.services.settings_repo.get_active_model()
+        model_configured = bool(provider_name) and bool(model_id)
+        desktop_setup_done = server.services.settings_repo.is_desktop_setup_done()
     return {
         "setup_required": setup_required,
         "wizard_password_required": password_required,
@@ -250,6 +257,9 @@ async def status(server: Any = Depends(get_server)) -> dict[str, Any]:
         "wizard_password_path": wizard_path if password_required else None,
         "database_driver": database_driver,
         "database_bound": server.database_bound,
+        "desktop_mode": _desktop_username() is not None,
+        "model_configured": model_configured,
+        "desktop_setup_done": desktop_setup_done,
     }
 
 
@@ -446,4 +456,7 @@ async def finish(
             logger.warning("could not auto-create default agent: %s", exc)
     if wizard_token is not None:
         server.wizard_tokens.consume(wizard_token)
+    if _desktop_mode():
+        assert server.services is not None
+        server.services.settings_repo.mark_desktop_setup_done()
     return {"ok": True}
