@@ -31,7 +31,7 @@ interface PresetGroupCardProps {
   onMouseLeave: () => void;
 }
 
-function VariantPickerDrawer({
+export function VariantPickerDrawer({
   group,
   providers,
   open,

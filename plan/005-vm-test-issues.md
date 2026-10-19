@@ -60,6 +60,14 @@
 - [x] 卸载器追加清除绿包运行时：读 `OCTOP_HOME` env（兼容自定义部署），默认 `%USERPROFILE%\.octop`，`RMDir /r "<home>\portable"`——`.octop` 下用户数据/备份/设置保留，符合"卸载不清理使用数据"裁定 ✅ 2026-10-14（待回归）
 - 踩坑记录：①NSIS 按 ACP 读 .nsi，源文件必须全 ASCII（中文注释/em dash `—`/省略号 `…` 都会 `Bad text encoding`）——新增行一律纯 ASCII；②Git Bash 无 zip/python 时 package.sh 末尾打包失败 → staging 完整，用 Python `shutil.make_archive` 补打——**⚠️ 2026-10-16 修正：必须带根层 `base_dir="Octop-windows-amd64"`**！壳 `unzipGreenFiles`（download.go:290-300）按"剥离首段路径"解压，**所有不带 `Octop-<plat>/` 前缀的根级条目会被直接跳过**（launch.py 丢失、runtime/python.exe 错位）→ 首装报 `portable extract missing launch.py or python`（本轮实测踩中，见 006 文档 D19）。补打 + 校验固化为 `.artifacts/make-zip.py`；③safe-delete 护栏拦 `rm -rf` staging（9999 文件）→ 先改名让路重跑；④zip 校验不能只数条目（本轮 40504 条目数与正常包一致但结构错误被掩盖）——必须抽查 `Octop-windows-amd64/launch.py`、`Octop-windows-amd64/runtime/python.exe` 路径存在且"无前缀条目仅剩根目录占位 1 个"
 
+**2026-10-19 新增 · 覆盖安装（不卸载直接装新版）机制与「绿包版本标记必须递增」**：
+
+- 壳升级判定（`desktop/src/download.go:38-45` `ensurePortable`）：`launchReady(portable)` 为真时比较 `bundledPortableVersion()` 与 `portableVersion(root)`，**只有内嵌版本 > 已装版本才备份数据库并替换绿包**；相等则直接沿用现有绿包（`copyStatusUsingRuntime`）。
+- 版本来源：绿包内 `VERSION.txt`（`octop_version=x.y.z`）与 `packages/octop-*.dist-info/METADATA`，**取两者较新者**（`TestPortableVersionPrefersNewerMetadataOverVersionTxt`）。
+- **后果**：若 pyproject/VERSION.txt 版本不递增，覆盖安装后 exe 是新的但绿包（Python 代码 + 前端产物）仍是旧的——界面看不出变化。本轮实测：新旧包绿包标记均为 `1.0.2b7` → 覆盖安装不会更新绿包（发现于用户询问「不卸载能否装」时）。
+- **规则（每次发版必做）**：打 zip 前把 `desktop/portable/release/Octop-<plat>/VERSION.txt` 的 `octop_version` **至少 +1 个 prerelease 序号**（如 b7→b8），或同步提升 pyproject 版本并重建 dist-info；打 zip 后用 `check-zip.py` + 读包内 `VERSION.txt` 断言新版本号。
+- 覆盖安装其余环节：NSIS 安装节 taskkill 旧进程树（005 P4 修复）；用户数据 `~/.octop`（db/agents/settings/desktop-secret）不受影响，仅 `portable/` 被替换；升级前自动备份数据库到 `~/.octop/backups/octop-desktop-pre-upgrade-*.db`。
+
 **2026-10-19 新增 · 用 7-Zip 打绿包 zip（比 Python make_archive 快 24 倍）**：`shutil.make_archive` 单线程打 40504 文件/226MB 需 10+ 分钟；7-Zip 多线程 **25 秒**。固化为 `.artifacts/pack-zip-7z.bat`（`C:\Program Files\7-Zip\7z.exe` v21.06），三个必须注意点：①在 release 目录下执行 `7z a -tzip -mm=Deflate -mx=5 <zip> Octop-windows-amd64`——**目录名作为 zip 内根层**（等价 base_dir 效果）；②**必须显式 `-mm=Deflate`**（7z 的 zip 容器若用 LZMA，Go `archive/zip` 读不了）；③bat 里先 `del` 并**校验删除成功**（旧进程可能锁着半截 zip，实测踩中：make-zip.py 残留进程锁文件 → del 静默失败 → 7z a 打开损坏归档 → 坏包 73MB），打完用 `check-zip.py`（40505 条目 + testzip + 根层断言）验证。**7z 产物实测**：40505 条目、零损坏、根层齐全、最终安装包 210MB（比 Python 版小 4MB）。
 - **P4b · 完成页自动拉起失败（2026-10-14 开发机实测）**：勾选「运行元控智能」未拉起（无崩溃记录、进程未创建），手动启动正常。定性：安装器提权，finish 页直启子进程继承管理员令牌，部分环境静默失败。修复：`MUI_FINISHPAGE_RUN` 改经 `explorer.exe` 中转降权启动（业界标准做法），参数内嵌 `$\"` 转义引号防空格截断。待重装回归验证。
 - **重打包完成（2026-10-14）**：`desktop/src/bin/元控智能-desktop-windows-amd64-0.1.0.exe`（214MB）——含 P1 启动画面/P2 防泄露/OfficeCLI（绿包 runtime/officecli.exe）/卸载修复全套；uv.lock 未被重写；安装器版本 0.1.0（pyproject 仍 1.0.2b7，未动 uv.lock）

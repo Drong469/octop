@@ -9,7 +9,7 @@
  *     ProviderCard, unconfigured ones as "click to set up" cards.
  *  2. Custom providers — any configured provider whose name doesn't match a preset.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Divider, Empty, Space, Tabs, Typography } from "antd";
 import {
   Images,
@@ -28,19 +28,19 @@ import { useProviders, type ProviderRow } from "./useProviders";
 import {
   groupPresets,
   isLocalPreset,
+  isLocalProviderRow,
   isPresetProvider,
-  partitionCloudPresets,
 } from "./presetUtils";
-import type { PresetGroup } from "./presetUtils";
 import type { ProviderPreset } from "./useProviders";
 import {
-  CustomProviderModal,
   ActiveModelPool,
   LoadingState,
-  PresetGroupCard,
-  PresetProviderCard,
   ProviderCard,
+  ProviderConfigModal,
 } from "./components";
+import { PresetProviderSelect } from "./components/preset/PresetProviderSelect";
+import { LocalPresetTab } from "./components/preset/LocalPresetTab";
+import { ProviderFormPanel } from "./components/forms/ProviderFormPanel";
 import styles from "./index.module.less";
 import { MediaGenerationSettingsPanel } from "../MediaGeneration";
 import { VoiceSettingsPanel } from "../Voice";
@@ -90,9 +90,26 @@ export default function ModelsPage() {
     fetchAll,
   } = useProviders();
   const [hoveredCard, setHoveredCard] = useState<string | null>(null);
-  const [addOpen, setAddOpen] = useState(false);
-  const [showMoreProviders, setShowMoreProviders] = useState(false);
+  const [inlineForm, setInlineForm] = useState<
+    { mode: "preset"; preset: ProviderPreset } | { mode: "custom" } | null
+  >(null);
+  const [editProvider, setEditProvider] = useState<ProviderRow | null>(null);
+  const inlinePanelRef = useRef<HTMLDivElement | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
+
+  // Bring the inline config/edit panel into view as soon as it opens — the
+  // panel renders below the preset section, so without this the user has to
+  // scroll down to notice anything happened.
+  useEffect(() => {
+    if (!inlineForm && !editProvider) return;
+    const raf = requestAnimationFrame(() => {
+      inlinePanelRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [inlineForm, editProvider]);
   const modelCategory = resolveModelCategory(
     searchParams.get("tab"),
     canChat,
@@ -108,17 +125,9 @@ export default function ModelsPage() {
     setSearchParams(updated, { replace: true });
   };
 
-  const {
-    featured: cloudFeatured,
-    more: cloudMore,
-    moreCount: moreProvidersCount,
-  } = useMemo(
-    () =>
-      partitionCloudPresets(
-        presets.filter((p) => !isLocalPreset(p)),
-        providers,
-      ),
-    [presets, providers],
+  const cloudPresets = useMemo(
+    () => presets.filter((p) => !isLocalPreset(p)),
+    [presets],
   );
   const localPresets = useMemo(
     () =>
@@ -138,91 +147,25 @@ export default function ModelsPage() {
     (localPresets.grouped.length > 0 || localPresets.ungrouped.length > 0);
   const showPresetSection = showCloudTab || showLocalTab;
 
-  const renderPresetCards = (
-    grouped: PresetGroup[],
-    singles: ProviderPreset[],
-  ) => (
-    <>
-      {grouped.map((group) => (
-        <PresetGroupCard
-          key={group.groupKey}
-          group={group}
-          providers={providers}
-          onSaved={fetchAll}
-          isHover={hoveredCard === `group-${group.groupKey}`}
-          onMouseEnter={() => setHoveredCard(`group-${group.groupKey}`)}
-          onMouseLeave={() => setHoveredCard(null)}
-        />
-      ))}
-      {singles.map((preset) => (
-        <PresetProviderCard
-          key={preset.id}
-          preset={preset}
-          providers={providers}
-          onSaved={fetchAll}
-          isHover={hoveredCard === `preset-${preset.id}`}
-          onMouseEnter={() => setHoveredCard(`preset-${preset.id}`)}
-          onMouseLeave={() => setHoveredCard(null)}
-        />
-      ))}
-    </>
+  /** Flattened local preset list for the local runtime dropdown. */
+  const localPresetList = useMemo<ProviderPreset[]>(
+    () => [
+      ...localPresets.grouped.flatMap((g) => g.presets),
+      ...localPresets.ungrouped,
+    ],
+    [localPresets],
   );
 
-  const renderPresetGrid = (
-    grouped: PresetGroup[],
-    singles: ProviderPreset[],
-  ) => {
-    if (grouped.length === 0 && singles.length === 0) {
-      return (
-        <Empty
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description={t("models.noPresetProvidersInTab")}
-        />
-      );
-    }
-    return (
-      <div className={styles.providerCards}>
-        {renderPresetCards(grouped, singles)}
-      </div>
-    );
-  };
-
-  const renderCloudPresetGrid = () => {
-    const hasFeatured =
-      cloudFeatured.grouped.length > 0 || cloudFeatured.ungrouped.length > 0;
-    const hasMore = moreProvidersCount > 0;
-    if (!hasFeatured && !hasMore) {
-      return (
-        <Empty
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description={t("models.noPresetProvidersInTab")}
-        />
-      );
-    }
-    return (
-      <>
-        {(hasFeatured || showMoreProviders) && (
-          <div className={styles.providerCards}>
-            {renderPresetCards(cloudFeatured.grouped, cloudFeatured.ungrouped)}
-            {showMoreProviders &&
-              renderPresetCards(cloudMore.grouped, cloudMore.ungrouped)}
-          </div>
-        )}
-        {hasMore && (
-          <Button
-            type="link"
-            size="small"
-            className={styles.showMoreProvidersBtn}
-            onClick={() => setShowMoreProviders((v) => !v)}
-          >
-            {showMoreProviders
-              ? t("models.hideMoreProviders")
-              : t("models.showMoreProviders", { count: moreProvidersCount })}
-          </Button>
-        )}
-      </>
-    );
-  };
+  // Configured cloud presets stay visible as full cards (enable switch,
+  // test/edit/delete entry points); only the unconfigured 19-card grid is
+  // replaced by the dropdown. Local runtimes render via LocalServiceCard.
+  const configuredCloudRows = useMemo(
+    () =>
+      providers.filter(
+        (p) => isPresetProvider(p, presets) && !isLocalProviderRow(p),
+      ),
+    [providers, presets],
+  );
 
   // Custom providers: configured rows not already shown under a preset card
   const customProviders = useMemo<ProviderRow[]>(() => {
@@ -346,22 +289,85 @@ export default function ModelsPage() {
                     ? {
                         key: "cloud",
                         label: t("models.presetCloud"),
-                        children: renderCloudPresetGrid(),
+                        children: (
+                          <>
+                            <PresetProviderSelect
+                              cloudPresets={cloudPresets}
+                              providers={providers}
+                              onSelectPreset={(preset) => {
+                                setEditProvider(null);
+                                setInlineForm({ mode: "preset", preset });
+                              }}
+                              onEditConfigured={(provider) => {
+                                setInlineForm(null);
+                                setEditProvider(provider);
+                              }}
+                            />
+                            {configuredCloudRows.length > 0 && (
+                              <div
+                                className={styles.providerCards}
+                                style={{ marginTop: 16 }}
+                              >
+                                {configuredCloudRows.map((provider) => (
+                                  <ProviderCard
+                                    key={provider.id}
+                                    provider={provider}
+                                    onSaved={fetchAll}
+                                    isHover={hoveredCard === String(provider.id)}
+                                    onMouseEnter={() =>
+                                      setHoveredCard(String(provider.id))
+                                    }
+                                    onMouseLeave={() => setHoveredCard(null)}
+                                    apiPrefix="/admin/providers"
+                                    onEdit={(p) => {
+                                      setInlineForm(null);
+                                      setEditProvider(p);
+                                    }}
+                                  />
+                                ))}
+                              </div>
+                            )}
+                          </>
+                        ),
                       }
                     : null,
                   showLocalTab
                     ? {
                         key: "local",
                         label: t("models.presetLocal"),
-                        children: renderPresetGrid(
-                          localPresets.grouped,
-                          localPresets.ungrouped,
+                        children: (
+                          <LocalPresetTab
+                            presets={localPresetList}
+                            providers={providers}
+                            onSaved={fetchAll}
+                            onEditProvider={(row) => {
+                              setInlineForm(null);
+                              setEditProvider(row);
+                            }}
+                          />
                         ),
                       }
                     : null,
                 ].filter((item) => item !== null)}
               />
             </>
+          )}
+
+          {/* Inline edit panel sits between the preset section and custom
+              providers so both tabs (cloud and local) can open it — local
+              users may not hold the providers permission block below. */}
+          {editProvider && (
+            <div ref={inlinePanelRef} style={{ marginTop: 16 }}>
+              <ProviderConfigModal
+                key={editProvider.id}
+                provider={editProvider}
+                open
+                inline
+                onClose={() => setEditProvider(null)}
+                onSaved={fetchAll}
+                apiPrefix="/admin/providers"
+              />
+            </div>
           )}
 
           {canProviders && (
@@ -384,11 +390,49 @@ export default function ModelsPage() {
                   type="primary"
                   size="small"
                   icon={<Plus size={13} />}
-                  onClick={() => setAddOpen(true)}
+                  onClick={() => {
+                    setEditProvider(null);
+                    setInlineForm({ mode: "custom" });
+                  }}
                 >
                   {t("models.addCustomProvider")}
                 </Button>
               </div>
+              {inlineForm && (
+                <div ref={inlinePanelRef} style={{ marginBottom: 16 }}>
+                  <ProviderFormPanel
+                    key={
+                      inlineForm.mode === "preset"
+                        ? inlineForm.preset.id
+                        : "custom"
+                    }
+                    title={
+                      inlineForm.mode === "preset"
+                        ? t("models.configurePresetTitle", {
+                            name: inlineForm.preset.name,
+                          })
+                        : t("models.addCustomProvider")
+                    }
+                    initialValues={
+                      inlineForm.mode === "preset"
+                        ? {
+                            name: inlineForm.preset.name,
+                            kind:
+                              inlineForm.preset.protocol === "anthropic"
+                                ? "anthropic"
+                                : "openai",
+                            base_url: inlineForm.preset.base_url,
+                          }
+                        : undefined
+                    }
+                    apiPrefix="/admin/providers"
+                    setActiveOnSave
+                    onCancel={() => setInlineForm(null)}
+                    onSaved={fetchAll}
+                  />
+                </div>
+              )}
+
               {customProviders.length > 0 ? (
                 <div className={styles.providerCards}>
                   {customProviders.map((p) => (
@@ -400,6 +444,10 @@ export default function ModelsPage() {
                       onMouseEnter={() => setHoveredCard(String(p.id))}
                       onMouseLeave={() => setHoveredCard(null)}
                       apiPrefix="/admin/providers"
+                      onEdit={(row) => {
+                        setInlineForm(null);
+                        setEditProvider(row);
+                      }}
                     />
                   ))}
                 </div>
@@ -414,14 +462,6 @@ export default function ModelsPage() {
         </>
       )}
 
-      {modelCategory === "chat" && (
-        <CustomProviderModal
-          open={addOpen && canProviders}
-          onClose={() => setAddOpen(false)}
-          onSaved={fetchAll}
-          apiPrefix="/admin/providers"
-        />
-      )}
     </PageShell>
   );
 }

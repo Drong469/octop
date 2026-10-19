@@ -8,23 +8,14 @@
  *     with local model list, download, and delete UI
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  App,
-  Button,
-  Divider,
-  Drawer,
-  Form,
-  Input,
-  Modal,
-  Progress,
-  Select,
-} from "antd";
+import { App, Button, Divider, Drawer, Form, Input, Modal, Progress } from "antd";
 
 import { Download, Key, Loader2, Trash2, X, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { request } from "../../../../../api/request";
 import type { ProviderRow, ProviderModel } from "../../useProviders";
 import { isEmbeddingModel } from "../../useProviders";
+import { checkConnectionAndMaybeFetchModels } from "../../providerConnection";
 import { fetchProviderModels, testProviderDraft } from "../../providerApi";
 import { getProviderDocs } from "../../../../../assets/providers";
 import { ollamaModelApi } from "../../../../../api/modules/ollamaModel";
@@ -60,7 +51,6 @@ interface OllamaDownloadTaskResponse {
 interface ProviderConfigForm {
   base_url?: string;
   api_key?: string;
-  model?: string;
   note?: string;
   kind: string;
   stream_usage?: boolean;
@@ -73,6 +63,8 @@ interface ProviderConfigModalProps {
   onSaved: () => void | Promise<void>;
   /** API path prefix for PATCH/test. Defaults to "/providers". */
   apiPrefix?: string;
+  /** Render in-page (same panel look as the create flow) instead of a drawer. */
+  inline?: boolean;
 }
 
 function formatFileSize(bytes: number): string {
@@ -88,13 +80,13 @@ export function ProviderConfigModal({
   onClose,
   onSaved,
   apiPrefix = "/providers",
+  inline = false,
 }: ProviderConfigModalProps) {
   const { t } = useTranslation();
   const { modal, message } = App.useApp();
   const [saving, setSaving] = useState(false);
   const [formDirty, setFormDirty] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [fetchingModels, setFetchingModels] = useState(false);
   const [form] = Form.useForm<ProviderConfigForm>();
   const [draftModels, setDraftModels] = useState<ProviderModel[]>([]);
 
@@ -125,9 +117,6 @@ export function ProviderConfigModal({
 
   const enableModelAfterDownload = useCallback(
     async (modelId: string) => {
-      const currentDefault = (
-        form.getFieldValue("model") as string | undefined
-      )?.trim();
       const nextModels = draftModels.some((m) => m.id === modelId)
         ? draftModels.map((m) =>
             m.id === modelId ? { ...m, enabled: true } : m,
@@ -147,17 +136,10 @@ export function ProviderConfigModal({
           ];
       setDraftModels(nextModels);
       setFormDirty(true);
-      const defaultModel = currentDefault || modelId;
-      if (!currentDefault) {
-        form.setFieldValue("model", modelId);
-      }
       try {
         await request(`${apiPrefix}/${provider.id}`, {
           method: "PATCH",
-          body: JSON.stringify({
-            models: nextModels,
-            model: defaultModel,
-          }),
+          body: JSON.stringify({ models: nextModels }),
         });
         if (isOnnx) {
           await onnxModelApi.updateConfig({
@@ -175,7 +157,7 @@ export function ProviderConfigModal({
         );
       }
     },
-    [apiPrefix, draftModels, form, isOnnx, onSaved, provider.id, t],
+    [apiPrefix, draftModels, isOnnx, onSaved, provider.id, t],
   );
 
   const stopOllamaPolling = useCallback(() => {
@@ -654,17 +636,13 @@ export function ProviderConfigModal({
   }, [hasApiKey, t]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open && !inline) return;
     // Only hydrate when the modal opens (or provider id changes), so
     // background refreshes / local model toggles do not reset the form.
-    const currentDefaultModel = provider.models?.length
-      ? provider.models[0].id
-      : "";
     form.setFieldsValue({
       kind: provider.kind,
       base_url: provider.base_url ?? "",
       api_key: undefined,
-      model: currentDefaultModel,
       note: provider.note ?? "",
       stream_usage: provider.stream_usage !== false,
     });
@@ -702,13 +680,6 @@ export function ProviderConfigModal({
       ) {
         payload.stream_usage = Boolean(values.stream_usage);
       }
-      // default model
-      const existingDefault = provider.models?.length
-        ? provider.models[0].id
-        : "";
-      if ((values.model ?? "") !== existingDefault)
-        payload.model = values.model?.trim() || null;
-
       const modelsChanged =
         JSON.stringify(
           (provider.models ?? []).map((m) => ({
@@ -771,20 +742,20 @@ export function ProviderConfigModal({
     });
   };
 
+  /** One-click contract (007 R3): test first, then pull the catalogue. */
   const handleTest = async () => {
     setTesting(true);
     try {
       const values = form.getFieldsValue();
       const modelId =
-        (values.model as string | undefined)?.trim() ||
         draftModels.find((m) => m.enabled !== false)?.id ||
         draftModels[0]?.id;
-      if (!modelId) {
-        message.warning(t("models.testDraftNeedModel"));
-        return;
-      }
 
       if (isOnnx) {
+        if (!modelId) {
+          message.warning(t("models.testDraftNeedModel"));
+          return;
+        }
         if (!downloadedIds.includes(modelId)) {
           message.warning(t("models.onnxTestNeedDownload"));
           return;
@@ -798,10 +769,7 @@ export function ProviderConfigModal({
                 })
               : "";
           message.success(
-            t("models.testConnectionSuccess", {
-              name: modelId,
-              latency,
-            }),
+            t("models.testConnectionSuccess", { name: modelId, latency }),
           );
         } else {
           message.error(
@@ -818,49 +786,107 @@ export function ProviderConfigModal({
       const useDraft =
         !!draftApiKey ||
         (!!draftBaseUrl && draftBaseUrl !== (provider.base_url ?? ""));
+      const kindValue = (values.kind as string | undefined) ?? provider.kind;
+      const apiKeyForFetch = draftApiKey || provider.api_key || "";
 
       if (useDraft && !draftApiKey && !hasApiKey) {
         message.warning(t("models.pleaseEnterApiKey"));
         return;
       }
 
-      const embedding = isEmbeddingModel(
-        draftModels.find((m) => m.id === modelId),
-      );
-      const result =
-        useDraft || !hasApiKey
-          ? await testProviderDraft({
-              name: provider.name,
-              kind: provider.kind,
-              api_key: draftApiKey || provider.api_key || undefined,
-              base_url: draftBaseUrl || provider.base_url,
-              model_id: modelId,
-              embedding,
-            })
-          : await request<{
-              ok: boolean;
-              latency_ms?: number;
-              error?: string;
-            }>(`${apiPrefix}/${provider.id}/test`, {
-              method: "POST",
-              body: JSON.stringify({ model_id: modelId, embedding }),
-            });
+      const embedding = modelId
+        ? isEmbeddingModel(draftModels.find((m) => m.id === modelId))
+        : false;
 
-      if (result.ok) {
-        const latency =
-          result.latency_ms != null
-            ? t("models.testConnectionLatency", { time: result.latency_ms })
-            : "";
+      const outcome = await checkConnectionAndMaybeFetchModels({
+        kind: kindValue,
+        test: modelId
+          ? () =>
+              useDraft || !hasApiKey
+                ? testProviderDraft({
+                    name: provider.name,
+                    kind: kindValue,
+                    api_key: draftApiKey || provider.api_key || undefined,
+                    base_url: draftBaseUrl || provider.base_url,
+                    model_id: modelId,
+                    embedding,
+                  })
+                : request<{
+                    ok: boolean;
+                    latency_ms?: number;
+                    error?: string;
+                  }>(`${apiPrefix}/${provider.id}/test`, {
+                    method: "POST",
+                    body: JSON.stringify({ model_id: modelId, embedding }),
+                  })
+          : undefined,
+        fetchModels:
+          kindValue === "openai" && apiKeyForFetch
+            ? () =>
+                fetchProviderModels({
+                  kind: "openai",
+                  api_key: apiKeyForFetch,
+                  base_url: draftBaseUrl || provider.base_url,
+                  name: provider.name,
+                })
+            : undefined,
+      });
+
+      if (!outcome.ok) {
+        message.error(
+          t("models.testConnectionFailed", { error: outcome.error }),
+        );
+        return;
+      }
+
+      let addedCount = 0;
+      if (outcome.fetchedModels) {
+        const fetched = outcome.fetchedModels;
+        if (isOllama && fetched.length > 0) {
+          setDownloadedIds((prev) =>
+            expandOllamaDownloadedIds([...prev, ...fetched.map((m) => m.id)]),
+          );
+        }
+        const existingIds = new Set(draftModels.map((m) => m.id));
+        const missing = fetched.filter((m) => !existingIds.has(m.id));
+        if (missing.length > 0) {
+          const added: ProviderModel[] = missing.map((m) => ({
+            id: m.id,
+            name: m.name || m.id,
+            // D7 (revised): pulled models start disabled; enabling is explicit.
+            enabled: false,
+            input: ["text"],
+            thinking: null,
+          }));
+          setDraftModels((prev) => [...prev, ...added]);
+          setFormDirty(true);
+          addedCount = added.length;
+        }
+      }
+
+      const latencyText =
+        outcome.latencyMs != null
+          ? t("models.testConnectionLatency", { time: outcome.latencyMs })
+          : "";
+      if (outcome.fetchError) {
+        message.warning(
+          t("models.testOkFetchFailed", {
+            latency: latencyText,
+            error: outcome.fetchError,
+          }),
+        );
+      } else if (outcome.fetchedModels) {
         message.success(
-          t("models.testConnectionSuccess", {
-            name: provider.name,
-            latency,
+          t("models.testAndFetchSuccess", {
+            latency: latencyText,
+            count: addedCount,
           }),
         );
       } else {
-        message.error(
-          t("models.testConnectionFailed", {
-            error: result.error ?? "unknown",
+        message.success(
+          t("models.testConnectionSuccess", {
+            name: provider.name,
+            latency: latencyText,
           }),
         );
       }
@@ -873,138 +899,31 @@ export function ProviderConfigModal({
     }
   };
 
-  const handleFetchModels = async () => {
-    try {
-      if (isOnnx) {
-        setFetchingModels(true);
-        const catalog = await onnxModelApi.getCatalog();
-        const existingIds = new Set(draftModels.map((m) => m.id));
-        const missing = (catalog || []).filter((m) => !existingIds.has(m.id));
-        if (missing.length === 0) {
-          message.info(t("models.fetchModelsNoNew"));
-          return;
-        }
-        const added: ProviderModel[] = missing.map((m) => ({
-          id: m.id,
-          name: m.name || m.id,
-          enabled: false,
-          embedding: true,
-          task: "embedding",
-          input: ["text"],
-          thinking: null,
-        }));
-        setDraftModels((prev) => [...prev, ...added]);
-        setFormDirty(true);
-        const sizeMap: Record<string, number> = {};
-        for (const it of catalog || []) {
-          if (it.size_gb != null) sizeMap[it.id] = it.size_gb;
-        }
-        setOnnxSizeById((prev) => ({ ...prev, ...sizeMap }));
-        message.success(
-          t("models.fetchModelsMerged", { count: missing.length }),
-        );
-        return;
-      }
+  const footerNode = (
+    <div className={styles.modalFooter}>
+      <div className={styles.modalFooterLeft}>
+        {hasApiKey && !isOnnx && (
+          <Button danger size="small" onClick={handleRevoke}>
+            {t("models.revokeAuthorization")}
+          </Button>
+        )}
+      </div>
+      <div className={styles.modalFooterRight}>
+        <Button onClick={onClose}>{t("common.cancel")}</Button>
+        <Button
+          type="primary"
+          loading={saving}
+          disabled={!formDirty}
+          onClick={handleSubmit}
+        >
+          {t("common.save")}
+        </Button>
+      </div>
+    </div>
+  );
 
-      const values = form.getFieldsValue();
-      const kind = (values.kind as string | undefined) ?? provider.kind;
-      if (kind !== "openai") {
-        message.warning(t("models.fetchModelsUnsupportedKind"));
-        return;
-      }
-      const draftApiKey = (values.api_key as string | undefined)?.trim();
-      const draftBaseUrl = (values.base_url as string | undefined)?.trim();
-      const apiKey = draftApiKey || provider.api_key || "";
-      if (!apiKey) {
-        message.warning(t("models.pleaseEnterApiKey"));
-        return;
-      }
-
-      setFetchingModels(true);
-      const result = await fetchProviderModels({
-        kind: "openai",
-        api_key: apiKey,
-        base_url: draftBaseUrl || provider.base_url,
-        name: provider.name,
-      });
-      if (!result.ok) {
-        message.error(
-          t("models.fetchModelsFailed", {
-            error: result.error ?? "unknown",
-          }),
-        );
-        return;
-      }
-      const fetched = result.models ?? [];
-      if (isOllama && fetched.length > 0) {
-        setDownloadedIds((prev) =>
-          expandOllamaDownloadedIds([...prev, ...fetched.map((m) => m.id)]),
-        );
-      }
-      if (fetched.length === 0) {
-        message.info(t("models.fetchModelsNoNew"));
-        return;
-      }
-
-      const existingIds = new Set(draftModels.map((m) => m.id));
-      const missing = fetched.filter((m) => !existingIds.has(m.id));
-      if (missing.length === 0) {
-        message.info(t("models.fetchModelsNoNew"));
-        return;
-      }
-
-      const added: ProviderModel[] = missing.map((m) => ({
-        id: m.id,
-        name: m.name || m.id,
-        enabled: false,
-        input: ["text"],
-        thinking: null,
-      }));
-      setDraftModels((prev) => [...prev, ...added]);
-      setFormDirty(true);
-      message.success(t("models.fetchModelsMerged", { count: missing.length }));
-    } catch (err) {
-      message.error(
-        err instanceof Error
-          ? err.message
-          : t("models.fetchModelsFailed", { error: "unknown" }),
-      );
-    } finally {
-      setFetchingModels(false);
-    }
-  };
-
-  return (
-    <Drawer
-      title={t("models.configureProviderTitle", { name: provider.name })}
-      open={open}
-      onClose={onClose}
-      width={600}
-      placement="right"
-      destroyOnHidden
-      footer={
-        <div className={styles.modalFooter}>
-          <div className={styles.modalFooterLeft}>
-            {hasApiKey && !isOnnx && (
-              <Button danger size="small" onClick={handleRevoke}>
-                {t("models.revokeAuthorization")}
-              </Button>
-            )}
-          </div>
-          <div className={styles.modalFooterRight}>
-            <Button onClick={onClose}>{t("common.cancel")}</Button>
-            <Button
-              type="primary"
-              loading={saving}
-              disabled={!formDirty}
-              onClick={handleSubmit}
-            >
-              {t("common.save")}
-            </Button>
-          </div>
-        </div>
-      }
-    >
+  const content = (
+    <>
       {/* ===== Provider connection form ===== */}
       <Form
         form={form}
@@ -1038,46 +957,6 @@ export function ProviderConfigModal({
           </>
         )}
 
-        {/* Default model — Select from the models list, or type freely */}
-        <Form.Item
-          name="model"
-          label={t("models.defaultModelLabel")}
-          extra={
-            isOnnx
-              ? t("models.defaultModelDownloadedOnly")
-              : t(
-                  "models.defaultModelExtra",
-                  "测试连接时使用此模型；留空则使用第一个已启用的模型",
-                )
-          }
-        >
-          {draftModels.length ? (
-            <Select
-              showSearch
-              allowClear
-              placeholder={
-                isOllama || isOnnx
-                  ? t("models.defaultModelDownloadedOnly")
-                  : t("models.defaultModelPlaceholder")
-              }
-              options={(isOllama || isOnnx
-                ? draftModels.filter((m) => downloadedIds.includes(m.id))
-                : draftModels
-              ).map((m) => ({
-                value: m.id,
-                label: m.name !== m.id ? `${m.name} (${m.id})` : m.id,
-              }))}
-              notFoundContent={
-                isOllama || isOnnx
-                  ? t("models.defaultModelNeedDownload")
-                  : undefined
-              }
-            />
-          ) : (
-            <Input placeholder={t("models.defaultModelPlaceholder")} />
-          )}
-        </Form.Item>
-
         <Form.Item name="note" label={t("models.noteLabel")}>
           <Input.TextArea rows={2} placeholder={t("models.notePlaceholder")} />
         </Form.Item>
@@ -1093,15 +972,6 @@ export function ProviderConfigModal({
           onClick={handleTest}
         >
           {t("models.testConnection")}
-        </Button>
-        <Button
-          size="small"
-          icon={<Download size={12} />}
-          loading={fetchingModels}
-          onClick={() => void handleFetchModels()}
-          style={{ marginLeft: 8 }}
-        >
-          {t("models.fetchModels")}
         </Button>
         {!isOnnx && provider.kind === "openai" ? <TestStreamHint /> : null}
       </div>
@@ -1309,6 +1179,35 @@ export function ProviderConfigModal({
           </Form>
         </>
       )}
+    </>
+  );
+
+  // Inline mode: the same form renders in-page (preset/edit flow parity).
+  if (inline) {
+    return (
+      <div className={styles.formPanel}>
+        <div className={styles.formPanelHeader}>
+          <span className={styles.formPanelTitle}>
+            {t("models.configureProviderTitle", { name: provider.name })}
+          </span>
+        </div>
+        {content}
+        {footerNode}
+      </div>
+    );
+  }
+
+  return (
+    <Drawer
+      title={t("models.configureProviderTitle", { name: provider.name })}
+      open={open}
+      onClose={onClose}
+      width={600}
+      placement="right"
+      destroyOnHidden
+      footer={footerNode}
+    >
+      {content}
     </Drawer>
   );
 }

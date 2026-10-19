@@ -28,6 +28,12 @@ interface ProviderCardProps {
   onMouseLeave: () => void;
   /** API path prefix for PATCH/DELETE/test. Defaults to "/admin/providers". */
   apiPrefix?: string;
+  /**
+   * When provided, the pencil delegates editing to the page (inline panel) so
+   * the edit experience matches the create flow. Without it the card keeps its
+   * own drawer (used by LocalServiceCard and other hosts).
+   */
+  onEdit?: (provider: ProviderRow) => void;
 }
 
 export function ProviderCard({
@@ -37,6 +43,7 @@ export function ProviderCard({
   onMouseEnter,
   onMouseLeave,
   apiPrefix = "/admin/providers",
+  onEdit,
 }: ProviderCardProps) {
   const { t } = useTranslation();
   const { modal, message } = App.useApp();
@@ -351,6 +358,10 @@ export function ProviderCard({
                 size="small"
                 onClick={(e) => {
                   e.stopPropagation();
+                  if (onEdit) {
+                    onEdit(provider);
+                    return;
+                  }
                   setModalOpen(true);
                 }}
                 className={styles.cardActionBtn}
@@ -373,13 +384,15 @@ export function ProviderCard({
         </div>
       </Card>
 
-      <ProviderConfigModal
-        provider={provider}
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        onSaved={onSaved}
-        apiPrefix={apiPrefix}
-      />
+      {onEdit ? null : (
+        <ProviderConfigModal
+          provider={provider}
+          open={modalOpen}
+          onClose={() => setModalOpen(false)}
+          onSaved={onSaved}
+          apiPrefix={apiPrefix}
+        />
+      )}
     </>
   );
 }

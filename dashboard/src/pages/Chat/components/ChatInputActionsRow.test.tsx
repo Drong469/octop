@@ -143,39 +143,28 @@ describe("ChatInputActionsRow plus menu", () => {
     expect(screen.getByLabelText("快捷指令")).toBeInTheDocument();
   });
 
-  it("opens a flyout beside the plus menu instead of a window drawer", async () => {
+  it("opens the model picker from the toolbar button", async () => {
     render(
       <MemoryRouter>
         <ChatInputActionsRow {...baseProps} />
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByTestId("composer-plus"));
+    // 007 follow-up: the model picker moved out of the plus menu to its own
+    // toolbar button (replacing the mic, which moved into the plus menu).
+    fireEvent.click(screen.getByLabelText("Model"));
 
     await waitFor(() => {
       expect(document.querySelector(".ant-popover")).toBeInTheDocument();
     });
-    expect(screen.getByText("Model")).toBeInTheDocument();
-    expect(screen.queryByTestId("composer-plus-panel")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("Model"));
-
-    const panel = await screen.findByTestId("composer-plus-panel");
-    expect(panel.getAttribute("data-align")).toMatch(/^(top|bottom)$/);
-    expect(panel.querySelector("img")).not.toBeNull();
-    const menu = document.querySelector("[class*='plusFlyoutMenu']");
-    if (menu && menu.getBoundingClientRect().height > 0) {
-      expect(
-        Number.parseFloat(getComputedStyle(panel).maxHeight),
-      ).toBeGreaterThanOrEqual(Math.round(menu.getBoundingClientRect().height));
-    }
+    expect(
+      await screen.findByPlaceholderText("Search models"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Provider / Compact Model")).toBeInTheDocument();
     expect(document.querySelector(".ant-drawer-content")).toBeNull();
-    expect(document.querySelector(".ant-popover")).toBeInTheDocument();
-    expect(screen.getByText("Model")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Search models")).toBeInTheDocument();
   });
 
-  it("filters models from the plus-menu search box", async () => {
+  it("filters models from the toolbar picker search box", async () => {
     const extraModels: ResolvedModel[] = [
       ...models,
       {
@@ -193,8 +182,7 @@ describe("ChatInputActionsRow plus menu", () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByTestId("composer-plus"));
-    fireEvent.click(await screen.findByText("Model"));
+    fireEvent.click(screen.getByLabelText("Model"));
     expect(
       await screen.findByText("Provider / Compact Model"),
     ).toBeInTheDocument();
@@ -205,6 +193,21 @@ describe("ChatInputActionsRow plus menu", () => {
     });
     expect(screen.getByText("Provider / Compact Model")).toBeInTheDocument();
     expect(screen.queryByText("Other / Other Model")).not.toBeInTheDocument();
+  });
+
+  it("exposes dictation inside the plus menu flyout", async () => {
+    render(
+      <MemoryRouter>
+        <ChatInputActionsRow {...baseProps} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByTestId("composer-plus"));
+    await waitFor(() => {
+      expect(document.querySelector(".ant-popover")).toBeInTheDocument();
+    });
+    expect(screen.getByText("语音输入")).toBeInTheDocument();
+    expect(screen.queryByTestId("composer-plus-panel")).not.toBeInTheDocument();
   });
 
   it("shows a search box in the skill picker", async () => {
@@ -234,7 +237,7 @@ describe("ChatInputActionsRow plus menu", () => {
   });
 });
 
-function renderRow(overrides: Record<string, unknown> = {}) {
+async function renderRow(overrides: Record<string, unknown> = {}) {
   const handlers = {
     onVoiceStart: vi.fn(),
     onVoiceStop: vi.fn(),
@@ -264,52 +267,46 @@ function renderRow(overrides: Record<string, unknown> = {}) {
       />
     </MemoryRouter>,
   );
-  const mic = view.container
-    .querySelector("svg.lucide-mic")
-    ?.closest("button") as HTMLButtonElement;
+  // 007 follow-up: dictation lives inside the plus menu now.
+  fireEvent.click(view.getByTestId("composer-plus"));
+  const mic = (await waitFor(() => {
+    const el = document
+      .querySelector("svg.lucide-mic")
+      ?.closest("button") as HTMLButtonElement | null;
+    if (!el) throw new Error("mic not found");
+    return el;
+  })) as HTMLButtonElement;
   return { ...view, ...handlers, mic };
 }
 
-describe("ChatInputActionsRow voice button", () => {
-  it("dictates while held down when realtime STT is on", () => {
-    const { mic, onVoiceStart, onVoiceStop, onToggleVoice } = renderRow({
-      voiceHoldToTalk: true,
-    });
-
-    fireEvent.pointerDown(mic);
-    expect(onVoiceStart).toHaveBeenCalledTimes(1);
-
-    fireEvent.pointerUp(mic);
-    expect(onVoiceStop).toHaveBeenCalledTimes(1);
-
-    // A plain click must not toggle the recorder in hold-to-talk mode.
-    fireEvent.click(mic);
-    expect(onToggleVoice).not.toHaveBeenCalled();
-    expect(onVoiceStart).toHaveBeenCalledTimes(1);
-  });
-
-  it("finishes when the pointer slides off the button", () => {
-    const { mic, onVoiceStop } = renderRow({ voiceHoldToTalk: true });
-
-    fireEvent.pointerDown(mic);
-    fireEvent.pointerLeave(mic);
-    fireEvent.pointerUp(mic);
-
-    expect(onVoiceStop).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps click-to-toggle when realtime STT is off", () => {
-    const { mic, onToggleVoice, onVoiceStart } = renderRow();
+describe("ChatInputActionsRow voice entry (plus menu)", () => {
+  it("toggles the recorder with click-to-toggle when realtime STT is off", async () => {
+    const { mic, onToggleVoice, onVoiceStart } = await renderRow();
 
     fireEvent.click(mic);
     expect(onToggleVoice).toHaveBeenCalledTimes(1);
-
-    fireEvent.pointerDown(mic);
     expect(onVoiceStart).not.toHaveBeenCalled();
   });
 
-  it("stays available while a reply is still streaming", () => {
-    const { mic } = renderRow({ voiceHoldToTalk: true, isStreaming: true });
+  it("starts and stops dictation from the menu in hold-to-talk mode", async () => {
+    const { onVoiceStart, onVoiceStop, onToggleVoice } = await renderRow({
+      voiceHoldToTalk: true,
+    });
+
+    const micBtn = document
+      .querySelector("svg.lucide-mic")
+      ?.closest("button") as HTMLButtonElement;
+    fireEvent.click(micBtn);
+    expect(onVoiceStart).toHaveBeenCalledTimes(1);
+    expect(onVoiceStop).not.toHaveBeenCalled();
+    expect(onToggleVoice).not.toHaveBeenCalled();
+  });
+
+  it("stays available while a reply is still streaming", async () => {
+    const { mic } = await renderRow({
+      voiceHoldToTalk: true,
+      isStreaming: true,
+    });
 
     expect(mic).not.toBeDisabled();
   });

@@ -250,7 +250,6 @@ export default function ChatInputActionsRow({
   const remoteManaged = Boolean(agentId?.startsWith("bridge:"));
   const skillDisplayName = useSkillDisplayName();
   const actionsRowRef = useRef<HTMLDivElement | null>(null);
-  const voiceHeldRef = useRef(false);
   const [plusMenuEl, setPlusMenuEl] = useState<HTMLDivElement | null>(null);
   const [plusPanelEl, setPlusPanelEl] = useState<HTMLDivElement | null>(null);
   const [plusPanelMaxHeight, setPlusPanelMaxHeight] = useState<number | null>(
@@ -265,20 +264,7 @@ export default function ChatInputActionsRow({
     null,
   );
 
-  // Press-and-hold dictation: start on pointerdown, finish on release or when
-  // the pointer slides off the button (also covers touch cancel).
-  const handleVoicePressStart = () => {
-    if (voiceHeldRef.current) return;
-    voiceHeldRef.current = true;
-    onVoiceStart?.();
-  };
-
-  const handleVoicePressEnd = () => {
-    if (!voiceHeldRef.current) return;
-    voiceHeldRef.current = false;
-    onVoiceStop?.();
-  };
-  /** Plus-button menu (model / skills / …). */
+  /** Plus-button menu (skills / connectors / …). */
   const [overflowPopoverOpen, setOverflowPopoverOpen] = useState(false);
   /** Picker panel opened from a plus-menu item. */
   const [compactPicker, setCompactPicker] = useState<CompactPickerKey | null>(
@@ -383,7 +369,10 @@ export default function ChatInputActionsRow({
     showKnowledgePicker ||
     showSkillPicker ||
     showExpertPicker ||
-    showSubagentPicker;
+    showSubagentPicker ||
+    // Dictation now lives in the plus menu, so the menu must exist even when
+    // every other entry is unavailable.
+    _sttAvailable;
 
   const overflowBadgeCount =
     selectedConnectors.length +
@@ -401,6 +390,13 @@ export default function ChatInputActionsRow({
   const closePlusMenu = () => {
     setOverflowPopoverOpen(false);
     closeCompactPicker();
+  };
+
+  /** The model picker moved to its own button next to send (007 follow-up). */
+  const [modelPopoverOpen, setModelPopoverOpen] = useState(false);
+  const closeModelSurfaces = () => {
+    setModelPopoverOpen(false);
+    closePlusMenu();
   };
 
   const openCompactPicker = (key: CompactPickerKey) => {
@@ -591,7 +587,7 @@ export default function ChatInputActionsRow({
                 }`}
                 onClick={() => {
                   onModelChange?.(null);
-                  closePlusMenu();
+                  closeModelSurfaces();
                 }}
               >
                 <span className={styles.modelMenuTitle}>
@@ -618,7 +614,7 @@ export default function ChatInputActionsRow({
                     className={styles.modelMenuSelect}
                     onClick={() => {
                       onModelChange?.(active ? null : value);
-                      closePlusMenu();
+                      closeModelSurfaces();
                     }}
                   >
                     <img
@@ -673,7 +669,7 @@ export default function ChatInputActionsRow({
                 message.info(t("chat.remoteExpert.manageToast"));
                 return;
               }
-              closePlusMenu();
+              closeModelSurfaces();
               navigate("/admin/models");
             }}
           >
@@ -749,25 +745,35 @@ export default function ChatInputActionsRow({
           </span>
         </button>
       )}
-      {showModelPicker && (
+      {_sttAvailable && (
         <button
           type="button"
           className={`${styles.mobileOverflowItem} ${
-            compactPicker === "model" ? styles.mobileOverflowItemActive : ""
+            recording ? styles.mobileOverflowItemActive : ""
           }`}
-          onClick={() => openCompactPicker("model")}
+          disabled={disabled || transcribing}
+          onClick={() => {
+            closePlusMenu();
+            if (voiceHoldToTalk) {
+              if (recording) onVoiceStop?.();
+              else onVoiceStart?.();
+              return;
+            }
+            onToggleVoice();
+          }}
         >
           <span className={styles.mobileOverflowItemMain}>
-            <Cpu size={16} />
-            <span>{t("chat.selectModel", "Model")}</span>
+            <Mic size={16} />
+            <span>
+              {recording
+                ? t("voice.stopRecording", "停止录音")
+                : t("voice.startRecording", "语音输入")}
+            </span>
           </span>
           <span className={styles.mobileOverflowItemMeta}>
-            <Tooltip title={selectedModelTriggerLabel} mouseEnterDelay={0.4}>
-              <span className={styles.mobileOverflowItemMetaLabel}>
-                {selectedModelTriggerLabel}
-              </span>
-            </Tooltip>
-            <ChevronRight size={16} />
+            <span className={styles.mobileOverflowItemMetaLabel}>
+              {transcribing ? t("voice.transcribing", "识别中…") : ""}
+            </span>
           </span>
         </button>
       )}
@@ -1173,54 +1179,32 @@ export default function ChatInputActionsRow({
             </Tooltip>
           </>
         )}
-        <Tooltip
-          title={
-            !_sttAvailable
-              ? t("voice.sttNotAvailable", "此设备不支持语音输入（需要 HTTPS）")
-              : voiceHoldToTalk
-              ? recording
-                ? t("voice.releaseToStop", "松开结束")
-                : t("voice.holdToTalk", "按住说话")
-              : recording
-              ? t("voice.stopRecording", "停止录音")
-              : transcribing
-              ? t("voice.transcribing", "识别中…")
-              : t("voice.startRecording", "语音输入")
-          }
-          mouseEnterDelay={0.4}
-        >
-          <button
-            className={`${styles.secondaryBtn} ${
-              recording || transcribing ? styles.secondaryBtnActive : ""
-            }`}
-            type="button"
-            // Dictation only fills the composer, so it stays available while a
-            // reply is still streaming.
-            disabled={disabled || transcribing || !_sttAvailable}
-            onClick={voiceHoldToTalk ? undefined : onToggleVoice}
-            onPointerDown={
-              voiceHoldToTalk
-                ? (event) => {
-                    event.preventDefault();
-                    handleVoicePressStart();
-                  }
-                : undefined
-            }
-            onPointerUp={voiceHoldToTalk ? handleVoicePressEnd : undefined}
-            onPointerLeave={voiceHoldToTalk ? handleVoicePressEnd : undefined}
-            onPointerCancel={voiceHoldToTalk ? handleVoicePressEnd : undefined}
-            onContextMenu={
-              voiceHoldToTalk ? (event) => event.preventDefault() : undefined
-            }
-            style={
-              voiceHoldToTalk
-                ? { touchAction: "none", userSelect: "none" }
-                : undefined
-            }
+        {showModelPicker && (
+          <Popover
+            open={modelPopoverOpen}
+            onOpenChange={(next) => {
+              setModelPopoverOpen(next);
+              if (!next) setModelQuery("");
+            }}
+            trigger="click"
+            placement="topRight"
+            arrow={false}
+            overlayClassName={styles.plusMenuPopover}
+            content={modelMenu}
           >
-            <Mic size={16} />
-          </button>
-        </Tooltip>
+            <Tooltip title={selectedModelTriggerLabel} mouseEnterDelay={0.4}>
+              <button
+                className={`${styles.secondaryBtn}${
+                  selectedModel ? ` ${styles.secondaryBtnActive}` : ""
+                }`}
+                type="button"
+                aria-label={t("chat.selectModel", "Model")}
+              >
+                <Cpu size={16} />
+              </button>
+            </Tooltip>
+          </Popover>
+        )}
         {(onStartBrowserRecording || onStopBrowserRecording) && (
           <Tooltip
             title={
