@@ -33,11 +33,24 @@ describe("desktop auto-login", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("returns true immediately when a token already exists", async () => {
+  it("falls back to an existing token when no secret arrives", async () => {
     localStorage.setItem("auth_token", "existing");
     const ok = await tryDesktopAutoLogin(50);
     expect(ok).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("prefers a fresh exchange over a leftover token (expiry safety)", async () => {
+    localStorage.setItem("auth_token", "stale");
+    localStorage.setItem(DESKTOP_SECRET_KEY, "shell-secret");
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ access_token: "fresh-jwt" }), { status: 200 }),
+    );
+    const ok = await tryDesktopAutoLogin(50);
+    expect(ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem("auth_token")).toBe("fresh-jwt");
+    expect(localStorage.getItem(DESKTOP_SECRET_KEY)).toBeNull();
   });
 
   it("exchanges the shell secret for a JWT and removes the secret", async () => {

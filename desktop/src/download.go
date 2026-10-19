@@ -90,10 +90,23 @@ func replacePortable(root string) error {
 		hadCurrent = true
 	}
 	if err := os.Rename(next, root); err != nil {
-		if hadCurrent {
-			_ = os.Rename(previous, root)
+		// A freshly extracted 36k-file tree races realtime scanners
+		// (Defender, indexing, third-party AV): the rename can hit a
+		// transient sharing violation right after extraction. Retry with
+		// backoff before giving up; previous stays intact for restore.
+		var retryErr error
+		for delay := 750 * time.Millisecond; delay <= 6*time.Second; delay *= 2 {
+			time.Sleep(delay)
+			if retryErr = os.Rename(next, root); retryErr == nil {
+				break
+			}
 		}
-		return err
+		if retryErr != nil {
+			if hadCurrent {
+				_ = os.Rename(previous, root)
+			}
+			return retryErr
+		}
 	}
 	_ = os.RemoveAll(previous)
 	return nil

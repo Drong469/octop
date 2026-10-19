@@ -62,9 +62,14 @@ export default function AuthGuard({ children }: AuthGuardProps) {
           return;
         }
 
-        // Setup done. Need a token — desktop mode auto-logins via the
-        // shell-injected secret; any other environment goes to /login.
-        if (!getAuthToken()) {
+        // Setup done. Desktop mode always refreshes the token from the
+        // shell-injected secret — a leftover token from a previous run may be
+        // expired (24h TTL) and the password is random, so trusting it would
+        // lock the user out at the login page. Other environments go to
+        // /login when no token exists.
+        if (status.desktop_mode) {
+          await tryDesktopAutoLogin(3_000);
+        } else if (!getAuthToken()) {
           const autoLoggedIn = await tryDesktopAutoLogin();
           if (!autoLoggedIn) {
             if (!cancelled) {
@@ -115,6 +120,26 @@ export default function AuthGuard({ children }: AuthGuardProps) {
             setChecking(false);
             setAuthed(false);
             return;
+          }
+          // A stale token (e.g. expired after a reboot — 24h TTL, password is
+          // random so the user cannot sign in manually) must not lock the
+          // user out: clear it and retry the desktop secret exchange once.
+          if (status.desktop_mode) {
+            clearAuthToken();
+            if (await tryDesktopAutoLogin(5_000)) {
+              try {
+                const me = await authApi.me();
+                await applyUserLocale(me.locale);
+                if (!cancelled) {
+                  setUser(me);
+                  setAuthed(true);
+                  setChecking(false);
+                }
+                return;
+              } catch {
+                /* fall through to the login page */
+              }
+            }
           }
           setAuthed(false);
           navigateRef.current("/login", { replace: true });

@@ -28,17 +28,22 @@ function sleep(ms: number): Promise<void> {
 export async function tryDesktopAutoLogin(
   timeoutMs: number = POLL_TIMEOUT_MS,
 ): Promise<boolean> {
-  if (getAuthToken()) return true;
   if (!isDesktopShell()) return false;
 
-  const deadline = Date.now() + timeoutMs;
+  // A token left over from a previous run may already be expired (24h TTL) —
+  // that must not lock the user out, since the password is random and unknown.
+  // The shell rewrites the secret on every launch, so always prefer a fresh
+  // exchange; when no secret arrives in time, fall back to the existing token
+  // and let the caller's /auth/me validation decide.
+  const hasToken = Boolean(getAuthToken());
+  const deadline = Date.now() + (hasToken ? Math.min(timeoutMs, 3_000) : timeoutMs);
   let secret = "";
   while (Date.now() < deadline) {
     secret = localStorage.getItem(DESKTOP_SECRET_KEY) || "";
     if (secret) break;
     await sleep(POLL_INTERVAL_MS);
   }
-  if (!secret) return false;
+  if (!secret) return hasToken;
 
   try {
     const response = await fetch(getApiUrl("/auth/desktop-token"), {

@@ -223,7 +223,12 @@ func (a *App) boot() {
 	}
 	base := dashboardURL(host, port)
 	a.setStatus(desktopText(locale, copyStatusStartingService))
-	if err := waitHealth(locale, base, 2*time.Minute); err != nil {
+	// First boot after install is the worst case: the just-extracted 36k-file
+	// tree is still being scanned by realtime AV/indexers while Python
+	// compiles its module cache, measured at 2m15s on a warm dev box. 2m was
+	// too tight and surfaced as a false "service not ready" error right after
+	// install; 5m leaves headroom for slower machines.
+	if err := waitHealth(locale, base, 5*time.Minute); err != nil {
 		a.setStatus(err.Error())
 		return
 	}

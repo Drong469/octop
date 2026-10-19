@@ -93,8 +93,8 @@ dashboard/src/pages/Setup/wizardClient.ts    # [改] 桌面模式步骤常量与
 | S3 | 后端：desktop-token 端点 | `POST /api/auth/desktop-token`（secret 校验+JWT）、lockdown 放行、`/setup/status` 扩展 desktop 字段、finish 桌面适配 | 同上；门控负路径（无 env → 403）、secret 错误路径有测试 | ✅ 2026-10-16（TDD 两切片：token 4 测试 + status/finish 3 测试全绿；lockdown 未改——建号后 count≥1 天然放行；见 D9/D10） |
 | S4 | 壳：token 通道 | settings.go secret 文件生成/读取；process.go 注入环境变量+换 token；main.go 注册 `GetAuthToken` 绑定 | `go build` 编译通过 | ✅ 2026-10-16（按 D2 方案 B 落地：壳只写 secret 文件 + ExecJS 注入，不做 HTTP 换 token；go build+vet 绿） |
 | S5 | 前端：自动登录+向导精简 | desktop.ts 绑定封装；request.ts 自动登录兜底（失败回落登录页）；Setup 桌面模式只渲染 ModelStep（可跳过） | Node 24 下 `npx tsc -b` + vitest 绿（输出重定向 %TEMP%） | ✅ 2026-10-16（tsc 干净；专项 vitest 33/33 绿；全量 9 失败经基线对照实锤为上游遗留，见 D11/D12） |
-| S6 | 端到端验证（不打包） | 本机模拟桌面模式：首启建号→模型步→跳过/配置→重启免登录→对话隔离 | 全链路手工核验清单全过；`make all` 绿 | 🔶 2026-10-16 **L1 自动化 10/10 全绿**（`.artifacts/run-e2e-desktop.ps1`，数据留 D:\temp\octop-e2e）；L2 真壳人工目验由用户执行；基线红使 make all 不可作验收口径（见 D12） |
-| S7 | 台账与记忆 | 本文档补记录；同步项目记忆；重打包另行请示 | 文档/记忆更新完成 | ⬜ |
+| S6 | 端到端验证（不打包） | 本机模拟桌面模式：首启建号→模型步→跳过/配置→重启免登录→对话隔离 | 全链路手工核验清单全过；`make all` 绿 | ✅ 2026-10-16 L1 自动化 10/10 绿 + L2 用户实测两路径闭环（升级收养 + 白板首启）；过程暴露并修复 D13-D18 六个真问题 |
+| S7 | 台账与记忆 | 本文档补记录；同步项目记忆；重打包另行请示 | 文档/记忆更新完成 | ✅ 2026-10-16 提交 17decb70（22 文件，SKIP_PRECOMMIT 理由见提交信息）；安装包已产出 |
 
 **验证红线**：S6 端到端必含——①全新 `.octop` 首启无登录页无建号表单；②引导仅"设置模型"且可跳过；③跳过后直接进 /chat 可对话；④重启后自动登录；⑤模拟 B 用户（换 USERPROFILE）数据完全隔离；⑥不带环境变量启动时旧行为不变（服务端模式回归）。
 
@@ -241,3 +241,59 @@ Wails 是 **v3**，绑定用 `application.NewService(api)`（main.go:333-343）�
 **D17 · 附着路径 secret 缺失（L2 第三轮发现）**：secret 生成原绑定 `startOctop`（冷启动），壳走**附着路径**（后端已在跑）时不生成 → secret 文件不存在 → 前端轮询落空 → 降级登录页。修复：secret 生成挪至 `injectDesktopSecret` 开头（任何启动路径必生成；后端每请求现读文件，重写值始终一致）。
 
 **D18 · 桌面模式禁用 Service Worker（根治升级卡死）**：dashboard 的 SW 更新采用"检测→横幅→用户点击"模式，壳 webview 升级后旧 SW 持旧 bundle 直到用户点横幅（本次 L2 实测被卡在登录页）。桌面后端在本地，离线 precache 无意义——`sw-register.ts` 的 `registerSW` 增加 `isDesktopShell()` 分支：注销全部 SW + 清 caches，若曾有 worker 控制 则刷新一次（sessionStorage 防循环）。**对已发 v0.1 老用户**：其旧 SW 仍在，升级后首次打开需点"更新可用"横幅（机制现成）或一次性强刷；此后不再复现。**开发机解锁手段**：删 WebView2 数据目录 `C:\Users\<用户名>\AppData\Roaming\元控智能-dev.exe\`（含旧 SW/localStorage，壳关闭后删）。
+
+### 2026-10-16 · 提交与重打包（收尾）
+
+**Git 提交**：`17decb70`"桌面单用户模式：Windows 账户即身份，免建号免登录 + 引导精简"（22 文件 +1174/-17，含 7 新文件）。提交前回归：后端全量 4471 过（28 失败=既有基线红，S2 已归因）+ 前端专项 14/14 绿 + tsc 干净。按 AGENTS.md 紧急通道 `SKIP_PRECOMMIT=1`（基线红使 make all 必挂，理由写入提交信息）。打包噪音处理：uv.lock 无污染、go.mod 已还原、工作区遗留（plan/001、005、portable 相关）未混入。
+
+**安装包产出**：`desktop/src/bin/new/元控智能-desktop-windows-amd64-0.1.0.exe`（224,261,279 字节 ≈ 224MB）——绿包新代码（含桌面模式全套）+ 新壳（竞态修复）+ 新前端（自动登录/向导精简/SW 注销）。`bin\old\` 未动；绿包 zip 校验 40504 条目完好（与 005 记录一致）。打包坑复现：staging 清理被 Safe-Delete 拦（改名让路重跑）、package.sh 末尾 zip 因 Git Bash 无 Python 失败（.venv Python `shutil.make_archive` 前台补打 + testzip 校验）、wails3 改 go.mod（已还原）。**本轮两个打包坑的新解法**：staging 让路用 Rename-Item；zip 补打脚本 `.artifacts/make-zip.py`（含 testzip 校验）。
+
+### 2026-10-16 · 重打包第一版绿包 zip 结构错误（用户卸载重装实测暴露）
+
+**现象**：新安装包首启报 `portable extract missing launch.py or python under ...\portable.new`，解压产物被壳自动清理，卡在检查运行环境。
+
+**根因**：package.sh 末尾 zip 因 Git Bash 无 Python 失败后，我用 `shutil.make_archive(root_dir=staging)` 补打——**zip 内容直接在根，没有壳要求的 `Octop-<plat>/` 单层根目录**。壳的 `unzipGreenFiles`（download.go:290-300）按"剥离首段路径"设计：**所有不带 `/` 的根级条目直接跳过**，`runtime/...` 下的文件被错位解压到目标根级 → `launchReady` 查 `launch.py`/`runtime/python.exe` 均失败。首轮校验只比对了条目总数（40504 恰好一致）没查结构，掩盖了问题。
+
+**修复**：补打改用 `base_dir="Octop-windows-amd64"`（zip 内所有条目带根层前缀，与原版 package.sh 结构一致），校验从"数条目"升级为"抽查关键路径"（`Octop-windows-amd64/launch.py`、`runtime/python.exe` 在位 + 无前缀残留条目）。重跑 wails3 package 重嵌 zip，新包 224,285,304 字节已就位 `bin\new\`。补打脚本固化：`.artifacts/make-zip.py`（含结构断言）。
+
+**教训**：补打 zip 必须带 `Octop-windows-amd64/` 根层；校验 zip 不能只数条目，必须抽查关键路径。
+
+### 2026-10-16 · 首启时长实测与壳超时修复（D20）
+
+**用户实测暴露**：首次全流程通过后，完全退出再启动出现「服务未在 2 分钟内就绪（127.0.0.1:8088）」错误页——但后端实际活着（health OK）。
+
+**三档启动实测（绿包 runtime，独立 home/端口复刻）**：
+
+| 场景 | 耗时 |
+|---|---|
+| 存量 home + 有字节码（常态重启，用户第三次启动一致） | **8s** |
+| 全新 home + 有字节码（首建库/迁移/专家目录/boot agent） | **70s** |
+| 首装后立即启动（全新首建 + 现场编译 59s；解压产物无 .pyc） | **135s**（≈70+59 吻合） |
+
+**根因**：135s 恰好越过壳的 2 分钟等待超时（后端 17:57:11 就绪 vs 壳 17:56:56 超时，差 15s）→ 误报。**归因纪律**：70+59 已完整解释，无需引入 Defender/杀软（005 早已排除；本轮一度误归因又纠正——教训记 005）。
+
+**修复（已落码）**：`main.go` 冷启动 `waitHealth` 超时 `2min → 5min`（注释写明首启最坏叠加场景），错误文案参数化自动显示「5 分钟」。`go build` 绿。
+
+**决策记录**：005 的 compileall 首启加速（预计砍掉 59s 编译段）用户 2026-10-16 再次拍板「先记着」——客户新装首启按 ~135s 预期管理（发版指引已有 1~3 分钟说明）。
+
+### 2026-10-19 · 重启后登录页 bug（D21，严重）+ 启动慢归因定稿
+
+**现象**：用户跨周末关机重启后启动客户端，出现登录页——密码是随机生成的，用户被彻底锁死。
+
+**根因（我的设计缺陷，链路已完整复盘）**：JWT TTL = 24h（`access_token_ttl_seconds=86400`）。10/16 签发的 token 在 10/19 已过期两天；AuthGuard 的旧逻辑「有 token 就跳过自动登录 → 令牌验证 → 401 → 直接跳登录页」，**从未回退到 secret 自动登录**，而密码无人知晓 → 锁死。诊断取证：secret 文件 08:46 由壳正常重写、后端 desktop_mode=True、手动 desktop-token 换 token 成功——后端链路全好，断点纯在前端 token 过期路径。
+
+**三层修复（`tsc` 绿，产物已同步用户绿包，重启壳即生效，用户验证通过）**：
+1. `AuthGuard`：桌面模式下**每次启动都先调 `tryDesktopAutoLogin` 换新 token**（3s 快速窗口），旧 token 永不成主角
+2. `AuthGuard` 401 兜底：非网络错误时 `clearAuthToken()` → 重试自动登录一次 → 成功继续、失败才 `/login`
+3. `useUnauthorizedRedirect`：桌面模式任何页面的 401 **静默自愈**（换 token 留原页），失败才跳登录页
+4. `desktopAutoLogin.ts`：`hasToken` 时等待 secret 缩短为 3s（快速失败回退旧 token），无 token 仍 12s
+
+**新测试**：`desktopAutoLogin.test.ts` 补「已有 token 时 secret 优先换新」（验证 stale token 不被信任）。
+
+**启动慢归因定稿（推翻此前两个错误解释）**：跨周末关机后三次启动实测 **120s → 82s → 12.7s**（Gateway 段 93s→58s→5.7s）——收敛曲线证明是**系统级冷启动预热**（OS 文件缓存/安全软件信任缓存/Prefetch），非代码、非包、非盘符。**此前"D 盘快 C 盘慢=位置问题"的结论作废**（D: 对照环境从 10/16 起反复启动已是热态）。客户视角：新装首启慢（解压+首建+冷），之后稳定 10~15s，与 005「首次慢、再开秒开」一致。compileall 收益重估：主要减轻新机首启的现场编译段（59s），保持「先记着」。
+
+**遗留待办**：
+- [ ] 用户卸载当前版本 → 装 `bin\new` 新包 → 走完整新用户流程检验（用户自定）
+- [ ] 忘记密码弹窗文案的桌面场景定制（低优先级，见"账号密码语义"节）
+- [ ] 开发机旧数据 `.octop.bak-20261016\` 处置（含 MiMo 模型配置，用户自定：恢复或续用白板）
+- [ ] `D:\temp\octop-e2e\` 测试数据清理（L1/L2 中间产物，可删）

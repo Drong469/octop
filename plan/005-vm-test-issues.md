@@ -58,7 +58,9 @@
 - [x] `project.nsi`：卸载节 + 安装节开头各加 `nsExec::Exec 'taskkill /F /T /IM "元控智能.exe"'` + Sleep 800——后端 python 是桌面进程子进程，`/T` 连树杀；运行中覆盖安装锁死升级的同类问题一并堵上 ✅ 2026-10-14 **开发机不退进程强卸回归通过：7 项核验全过（进程/安装目录/portable/用户数据保留/HKLM/快捷方式），已提交 0ffc598b**
 - [x] **P4b 完成页自动拉起** ✅ 2026-10-14 重装勾选「运行元控智能」成功拉起，已提交
 - [x] 卸载器追加清除绿包运行时：读 `OCTOP_HOME` env（兼容自定义部署），默认 `%USERPROFILE%\.octop`，`RMDir /r "<home>\portable"`——`.octop` 下用户数据/备份/设置保留，符合"卸载不清理使用数据"裁定 ✅ 2026-10-14（待回归）
-- 踩坑记录：①NSIS 按 ACP 读 .nsi，源文件必须全 ASCII（中文注释/em dash `—`/省略号 `…` 都会 `Bad text encoding`）——新增行一律纯 ASCII；②Git Bash 无 zip/python 时 package.sh 末尾打包失败 → staging 完整，用任意 Python `shutil.make_archive` 补打即可；③safe-delete 护栏拦 `rm -rf` staging（9999 文件）→ 先改名让路重跑
+- 踩坑记录：①NSIS 按 ACP 读 .nsi，源文件必须全 ASCII（中文注释/em dash `—`/省略号 `…` 都会 `Bad text encoding`）——新增行一律纯 ASCII；②Git Bash 无 zip/python 时 package.sh 末尾打包失败 → staging 完整，用 Python `shutil.make_archive` 补打——**⚠️ 2026-10-16 修正：必须带根层 `base_dir="Octop-windows-amd64"`**！壳 `unzipGreenFiles`（download.go:290-300）按"剥离首段路径"解压，**所有不带 `Octop-<plat>/` 前缀的根级条目会被直接跳过**（launch.py 丢失、runtime/python.exe 错位）→ 首装报 `portable extract missing launch.py or python`（本轮实测踩中，见 006 文档 D19）。补打 + 校验固化为 `.artifacts/make-zip.py`；③safe-delete 护栏拦 `rm -rf` staging（9999 文件）→ 先改名让路重跑；④zip 校验不能只数条目（本轮 40504 条目数与正常包一致但结构错误被掩盖）——必须抽查 `Octop-windows-amd64/launch.py`、`Octop-windows-amd64/runtime/python.exe` 路径存在且"无前缀条目仅剩根目录占位 1 个"
+
+**2026-10-19 新增 · 用 7-Zip 打绿包 zip（比 Python make_archive 快 24 倍）**：`shutil.make_archive` 单线程打 40504 文件/226MB 需 10+ 分钟；7-Zip 多线程 **25 秒**。固化为 `.artifacts/pack-zip-7z.bat`（`C:\Program Files\7-Zip\7z.exe` v21.06），三个必须注意点：①在 release 目录下执行 `7z a -tzip -mm=Deflate -mx=5 <zip> Octop-windows-amd64`——**目录名作为 zip 内根层**（等价 base_dir 效果）；②**必须显式 `-mm=Deflate`**（7z 的 zip 容器若用 LZMA，Go `archive/zip` 读不了）；③bat 里先 `del` 并**校验删除成功**（旧进程可能锁着半截 zip，实测踩中：make-zip.py 残留进程锁文件 → del 静默失败 → 7z a 打开损坏归档 → 坏包 73MB），打完用 `check-zip.py`（40505 条目 + testzip + 根层断言）验证。**7z 产物实测**：40505 条目、零损坏、根层齐全、最终安装包 210MB（比 Python 版小 4MB）。
 - **P4b · 完成页自动拉起失败（2026-10-14 开发机实测）**：勾选「运行元控智能」未拉起（无崩溃记录、进程未创建），手动启动正常。定性：安装器提权，finish 页直启子进程继承管理员令牌，部分环境静默失败。修复：`MUI_FINISHPAGE_RUN` 改经 `explorer.exe` 中转降权启动（业界标准做法），参数内嵌 `$\"` 转义引号防空格截断。待重装回归验证。
 - **重打包完成（2026-10-14）**：`desktop/src/bin/元控智能-desktop-windows-amd64-0.1.0.exe`（214MB）——含 P1 启动画面/P2 防泄露/OfficeCLI（绿包 runtime/officecli.exe）/卸载修复全套；uv.lock 未被重写；安装器版本 0.1.0（pyproject 仍 1.0.2b7，未动 uv.lock）
 - 备注：`RMDir /r "$AppData\${PRODUCT_EXECUTABLE}"` 是上游模板残留的 no-op（删的是名为"元控智能.exe"的不存在目录），未动
@@ -104,6 +106,28 @@
 **显示逻辑**：分子 = harness 运行时快照真实分段（准确）；分母 = Agent 配置 `max_input_length`（默认 None → 硬编码 128k，`runtime_limits.py:30`）。模型元数据 `context_window`（resolved.py:43，含 per-model 编辑入口 `ModelListEditor.tsx:617`，预设含 1M）**只用于选型展示**，与环形图刻意解耦。
 **不改的理由**：分母兼作历史消息截断预算（注入 `model.profile["max_input_tokens"]`），自动联动模型元数据会隐性改变截断行为（费用/超时风险），且自定义 provider 元数据可能错误缺失。需要更大窗口时在 Agent 高级设置手动调 `max_input_length`（明知的主动决策）。
 - [x] 用户拍板：保持上游设计，不改。
+
+## 附 · 打包流水线脚本化尝试（2026-10-15，已否决）
+
+曾试写 `scripts/build_windows.ps1`（串起前端→绿包→zip→壳的全流程+坑绕法），用户否决：**固定流程脚本会随构建步骤演进而过时，运行失败反而误导后续执行的人**。发版仍按手工流程 + 本文档坑清单逐条核对；本文档即流水线的"活脚本"。脚本已删除。
+
+## 附 · 绿包无字节码致新机首启慢（2026-10-16 实测，修复已推迟）
+
+**现象**：每台新机器首次启动 ~86s（用户实测「开机后第一次打开接近两分钟，退出重开秒开」）。
+**根因（三层实测归因）**：①绿包 `packages/` 25,172 个 `.py` 但 `.pyc`≈0（uv 安装未编译/被剥离）→ 首启现场编译 ~5,600 个模块，`-X importtime` 实测 **58.7s**（热缓存 6.3s，9.3 倍惩罚）；②固定启动工作 ~29s（专家目录 9s + agent 工具图编译 13.7s + 调度器）；③编译产物落盘后次启动飞快——与「首次慢、再开秒开」完全吻合。**已排除的错误归因**：Defender 扫描（事件日志窗口期零活动，已向用户更正）、开机后系统 I/O 竞争（安静机器上全新副本复现同样 58.7s）。
+**修复（用户拍板先不做，记录备查）**：`package.sh` staging 后加 `python -m compileall -q -j 0 packages/`——打包多约 1 分钟，新机首启预计降至 ~35-40s（编译段归零）。验证协议：全新副本 → compileall → 即刻启动旁路实例计时（忠实复刻「安装后即启动」的缓存态）。
+**影响面**：仅每台机器的首启；已装机用户无感（运行时 pyc 已生成）。发版指引已含「首次启动 1~3 分钟」预期管理。
+
+**2026-10-16 补充 · 三档实测数据（绿包 runtime 裸起，独立 home/端口复刻）**：
+| 场景 | 耗时 |
+|---|---|
+| 存量 home + 有字节码（常态二次启动） | **8s** |
+| 全新 home + 有字节码（首建库/专家目录/boot agent 全走） | **70s** |
+| 首装后立即启动（= 全新 home 首建 + 现场编译 59s，解压产物 .pyc≈0） | **135s**（用户实测，≈70+59 吻合） |
+
+**归因纪律（再次强调）**：135s 由「~70s 首建工作 + ~59s 现场编译」完整解释；**Defender/杀软无需参与解释**（本文档此前已排除，2026-10-16 曾一度误归因又纠正）。后续排查启动慢先算这两个数，不要拉杀软背锅。
+**壳侧配套修复（2026-10-16）**：`main.go` 冷启动等待超时 `2min → 5min`——首启 135s 恰好卡死 2 分钟线造成「服务未在 2 分钟内就绪」误报（后端实际已就绪，进程活着）。文案参数化自动跟随显示「5 分钟」。
+**compileall 决策**：2026-10-16 用户复测后仍拍板「先记着」（不做）；客户新装首启按上表 ~135s 预期管理。
 
 ## P9 · 引导密码文件名泄露：`octop-login.txt` → `login.txt`（2026-10-15 用户提出）
 
