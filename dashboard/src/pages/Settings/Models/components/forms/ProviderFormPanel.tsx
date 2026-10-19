@@ -1,10 +1,10 @@
 /**
- * ProviderFormPanel — provider configuration form shared by three entries:
- * preset prefill (inline page panel), custom provider (inline page panel),
- * and the legacy drawer shell (CustomProviderModal wraps this component).
+ * ProviderFormPanel — provider configuration form shared by the inline create
+ * flows (preset prefill and custom provider) and the drawer shell
+ * (CustomProviderModal wraps this component).
  *
- * Extracted from CustomProviderModal so the inline panel and the drawer stay
- * byte-for-byte identical in behaviour while the preset flow moves in-page.
+ * The drawer adds its own footer (create/save wording differs) — the shared
+ * parts are the fields, the one-click test+fetch action and the model list.
  */
 import { useMemo, useState } from "react";
 import { Button, Divider, Form, Input, Select } from "antd";
@@ -17,6 +17,7 @@ import type { ProviderModel, ProviderRow } from "../../useProviders";
 import { isEmbeddingModel } from "../../useProviders";
 import {
   checkConnectionAndMaybeFetchModels,
+  NO_MODEL_TO_PROBE,
 } from "../../providerConnection";
 import { fetchProviderModels, testProviderDraft } from "../../providerApi";
 import { ModelListEditor } from "../modals/ModelListEditor";
@@ -38,8 +39,6 @@ export interface ProviderFormPanelProps {
   title?: string;
   /** Prefill values — presets pass kind/base_url/name, custom passes nothing. */
   initialValues?: Partial<ProviderFormValues>;
-  /** Prefill model list (preset templates). */
-  initialModels?: ProviderModel[];
   onCancel: () => void;
   onSaved: () => void | Promise<void>;
   /** API path prefix for POST. Defaults to "/providers". */
@@ -48,16 +47,11 @@ export interface ProviderFormPanelProps {
   setActiveOnSave?: boolean;
 }
 
-const KINDS = [
-  { value: "openai", labelKey: "kindOpenaiCompat" as const },
-  { value: "anthropic", labelKey: "anthropic" as const },
-  { value: "bedrock", labelKey: "bedrock" as const },
-];
+const KINDS = ["openai", "anthropic", "bedrock"] as const;
 
 export function ProviderFormPanel({
   title,
   initialValues,
-  initialModels,
   onCancel,
   onSaved,
   apiPrefix = "/providers",
@@ -71,7 +65,7 @@ export function ProviderFormPanel({
   const kind = Form.useWatch("kind", form) as string | undefined;
   const baseUrl = Form.useWatch("base_url", form) as string | undefined;
   const apiKey = Form.useWatch("api_key", form) as string | undefined;
-  const [models, setModels] = useState<ProviderModel[]>(initialModels ?? []);
+  const [models, setModels] = useState<ProviderModel[]>([]);
   const canTest = !!apiKey?.trim();
 
   const draftProvider = useMemo<ProviderRow>(
@@ -160,11 +154,16 @@ export function ProviderFormPanel({
 
       if (!outcome.ok) {
         message.error(
-          t("models.testConnectionFailed", { error: outcome.error }),
+          outcome.error === NO_MODEL_TO_PROBE
+            ? t("models.testDraftNeedModel")
+            : t("models.testConnectionFailed", { error: outcome.error }),
         );
         return;
       }
 
+      // Compute the diff against the current state *outside* the updater —
+      // reading a variable mutated inside setState would still hold the old
+      // value here (React runs the updater later), so the count always showed 0.
       let addedCount = 0;
       if (outcome.fetchedModels) {
         const remote: ProviderModel[] = outcome.fetchedModels.map((m) => ({
@@ -176,12 +175,12 @@ export function ProviderFormPanel({
           input: ["text"],
           thinking: null,
         }));
-        setModels((prev) => {
-          const existing = new Set(prev.map((m) => m.id));
-          const added = remote.filter((m) => !existing.has(m.id));
-          addedCount = added.length;
-          return [...prev, ...added];
-        });
+        const existing = new Set(models.map((m) => m.id));
+        const added = remote.filter((m) => !existing.has(m.id));
+        addedCount = added.length;
+        if (added.length > 0) {
+          setModels((prev) => [...prev, ...added]);
+        }
       }
 
       const latencyText =
@@ -195,12 +194,17 @@ export function ProviderFormPanel({
             error: outcome.fetchError,
           }),
         );
-      } else if (outcome.fetchedModels) {
+      } else if (outcome.fetchedModels && addedCount > 0) {
         message.success(
           t("models.testAndFetchSuccess", {
             latency: latencyText,
             count: addedCount,
           }),
+        );
+      } else if (outcome.fetchedModels) {
+        // Catalogue came back but nothing is new — don't claim "0 new models".
+        message.success(
+          t("models.testAndFetchNoNew", { latency: latencyText }),
         );
       } else {
         message.success(
@@ -325,12 +329,12 @@ export function ProviderFormPanel({
           rules={[{ required: true, message: t("models.pleaseSelectKind") }]}
         >
           <Select
-            options={KINDS.map((k) => ({
-              value: k.value,
+            options={KINDS.map((value) => ({
+              value,
               label:
-                k.value === "openai"
+                value === "openai"
                   ? t("models.kindOpenaiCompat")
-                  : k.value === "anthropic"
+                  : value === "anthropic"
                   ? "Anthropic"
                   : "AWS Bedrock",
             }))}

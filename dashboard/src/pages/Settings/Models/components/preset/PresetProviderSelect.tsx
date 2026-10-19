@@ -19,7 +19,7 @@ import {
   type PresetGroup,
 } from "../../presetUtils";
 import { PresetMiniCard } from "./PresetMiniCard";
-import { VariantPickerDrawer } from "../cards/PresetGroupCard";
+import { VariantPickerDrawer } from "./VariantPickerDrawer";
 import styles from "../../index.module.less";
 
 export interface PresetProviderSelectProps {
@@ -133,6 +133,11 @@ export function PresetProviderSelect({
             setVariantGroup(null);
             setOpen(false);
             onSelectPreset(preset);
+          }}
+          onEditConfigured={(provider) => {
+            setVariantGroup(null);
+            setOpen(false);
+            onEditConfigured(provider);
           }}
         />
       )}

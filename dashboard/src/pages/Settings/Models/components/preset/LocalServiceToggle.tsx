@@ -17,7 +17,8 @@ import {
   getProviderLogo,
   customProviderLogo,
 } from "../../../../../assets/providers";
-import type { ProviderModel, ProviderPreset, ProviderRow } from "../../useProviders";
+import type { ProviderPreset, ProviderRow } from "../../useProviders";
+import { createLocalProvider } from "../../localProviderSetup";
 import { presetLogoId } from "../../presetUtils";
 import styles from "../../index.module.less";
 
@@ -26,18 +27,6 @@ interface LocalServiceToggleProps {
   provider: ProviderRow | null;
   onSaved: () => void | Promise<void>;
   onOpenSettings: () => void;
-}
-
-function presetModelsToRows(preset: ProviderPreset): ProviderModel[] {
-  return preset.models.map((m) => ({
-    id: m.id,
-    name: m.name,
-    enabled: false,
-    embedding: preset.id === "onnx" ? true : undefined,
-    task: preset.id === "onnx" ? "embedding" : undefined,
-    input: m.input?.length ? m.input : ["text"],
-    thinking: null,
-  }));
 }
 
 export function LocalServiceToggle({
@@ -97,17 +86,7 @@ export function LocalServiceToggle({
     if (row) return row;
     setEnsuring(true);
     try {
-      const created = await request<ProviderRow>("/admin/providers", {
-        method: "POST",
-        body: JSON.stringify({
-          name: preset.name,
-          kind: preset.protocol,
-          base_url: preset.base_url || null,
-          api_key: preset.id,
-          models: presetModelsToRows(preset),
-          enabled: false,
-        }),
-      });
+      const created = await createLocalProvider(preset);
       setRow(created);
       await onSaved();
       return created;

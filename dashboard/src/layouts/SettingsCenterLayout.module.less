@@ -1,0 +1,128 @@
+/* 008: settings center left rail (replaces the main sidebar inside settings). */
+.rail {
+  width: 220px;
+  min-width: 220px;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--fn-sidebar-bg);
+  flex-shrink: 0;
+}
+
+.header {
+  padding: 14px 14px 8px;
+  flex-shrink: 0;
+}
+
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--fn-radius-md);
+  background: transparent;
+  color: var(--fn-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--fn-transition-fast);
+
+  &:hover {
+    background: var(--fn-sidebar-item-hover);
+  }
+}
+
+.nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 8px;
+}
+
+.group {
+  margin-bottom: 6px;
+}
+
+.groupTitle {
+  padding: 8px 10px 4px;
+  font-size: 11px;
+  color: var(--fn-sidebar-group-text, var(--fn-text-tertiary));
+}
+
+.item,
+.itemActive {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--fn-radius-md);
+  background: transparent;
+  color: var(--fn-text-secondary);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--fn-transition-fast),
+    color var(--fn-transition-fast);
+}
+
+.item:hover {
+  background: var(--fn-sidebar-item-hover);
+  color: var(--fn-text-primary);
+}
+
+.itemActive {
+  background: var(--fn-sidebar-item-hover);
+  color: var(--fn-text-primary);
+  font-weight: 500;
+}
+
+.empty {
+  padding: 16px 10px;
+  font-size: 12px;
+  color: var(--fn-text-tertiary);
+}
+
+.footer {
+  padding: 10px 12px;
+  flex-shrink: 0;
+}
+
+/* Mobile: compact top bar with a category select (008). */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--fn-border);
+  background: var(--fn-sidebar-bg);
+  flex-shrink: 0;
+}
+
+.barBack {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: var(--fn-radius-md);
+  background: transparent;
+  color: var(--fn-text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover {
+    background: var(--fn-sidebar-item-hover);
+    color: var(--fn-text-primary);
+  }
+}
+
+.barSelect {
+  flex: 1;
+  min-width: 0;
+}

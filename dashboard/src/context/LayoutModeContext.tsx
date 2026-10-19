@@ -24,7 +24,9 @@ interface LayoutModeContextValue {
 }
 
 const LayoutModeContext = createContext<LayoutModeContextValue>({
-  layoutMode: "classic",
+  // 008: classic chrome retired — minimal is the only mode.
+  // layoutMode: "classic",
+  layoutMode: "minimal",
   setLayoutMode: () => {},
   minimalPane: "settings",
   setMinimalPane: () => {},

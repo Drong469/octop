@@ -24,6 +24,9 @@ export interface ProviderModelsResult {
   error?: string;
 }
 
+/** Returned when a draft has no model to probe and no catalogue was requested. */
+export const NO_MODEL_TO_PROBE = "no-model-to-probe";
+
 export interface ConnectionCheckInput {
   kind: string;
   /**
@@ -70,7 +73,8 @@ export async function checkConnectionAndMaybeFetchModels(
 
   const base = { ok: true as const, latencyMs };
   if (input.kind !== "openai" || !input.fetchModels) {
-    return catalogueIsTheCheck ? { ok: false, error: "no model to probe" } : base;
+    // Sentinel: nothing to probe and no catalogue to pull. Callers localize it.
+    return catalogueIsTheCheck ? { ok: false, error: NO_MODEL_TO_PROBE } : base;
   }
 
   let listed: ProviderModelsResult;

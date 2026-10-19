@@ -97,6 +97,21 @@ export default function ModelsPage() {
   const inlinePanelRef = useRef<HTMLDivElement | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
 
+  // 007 follow-up: no "unsaved changes" prompt anywhere — the panel has its
+  // own cancel button, and switching a preset/provider is an explicit gesture
+  // too (user decision 2026-10-19).
+  const closeInline = () => setInlineForm(null);
+  const openInline = (
+    next: { mode: "preset"; preset: ProviderPreset } | { mode: "custom" },
+  ) => {
+    setEditProvider(null);
+    setInlineForm(next);
+  };
+  const openEditProvider = (provider: ProviderRow) => {
+    setInlineForm(null);
+    setEditProvider(provider);
+  };
+
   // Bring the inline config/edit panel into view as soon as it opens — the
   // panel renders below the preset section, so without this the user has to
   // scroll down to notice anything happened.
@@ -158,7 +173,7 @@ export default function ModelsPage() {
 
   // Configured cloud presets stay visible as full cards (enable switch,
   // test/edit/delete entry points); only the unconfigured 19-card grid is
-  // replaced by the dropdown. Local runtimes render via LocalServiceCard.
+  // replaced by the dropdown. Local runtimes render via LocalPresetTab.
   const configuredCloudRows = useMemo(
     () =>
       providers.filter(
@@ -294,14 +309,10 @@ export default function ModelsPage() {
                             <PresetProviderSelect
                               cloudPresets={cloudPresets}
                               providers={providers}
-                              onSelectPreset={(preset) => {
-                                setEditProvider(null);
-                                setInlineForm({ mode: "preset", preset });
-                              }}
-                              onEditConfigured={(provider) => {
-                                setInlineForm(null);
-                                setEditProvider(provider);
-                              }}
+                              onSelectPreset={(preset) =>
+                                openInline({ mode: "preset", preset })
+                              }
+                              onEditConfigured={openEditProvider}
                             />
                             {configuredCloudRows.length > 0 && (
                               <div
@@ -319,10 +330,7 @@ export default function ModelsPage() {
                                     }
                                     onMouseLeave={() => setHoveredCard(null)}
                                     apiPrefix="/admin/providers"
-                                    onEdit={(p) => {
-                                      setInlineForm(null);
-                                      setEditProvider(p);
-                                    }}
+                                    onEdit={openEditProvider}
                                   />
                                 ))}
                               </div>
@@ -340,10 +348,7 @@ export default function ModelsPage() {
                             presets={localPresetList}
                             providers={providers}
                             onSaved={fetchAll}
-                            onEditProvider={(row) => {
-                              setInlineForm(null);
-                              setEditProvider(row);
-                            }}
+                            onEditProvider={openEditProvider}
                           />
                         ),
                       }
@@ -361,7 +366,6 @@ export default function ModelsPage() {
               <ProviderConfigModal
                 key={editProvider.id}
                 provider={editProvider}
-                open
                 inline
                 onClose={() => setEditProvider(null)}
                 onSaved={fetchAll}
@@ -390,10 +394,7 @@ export default function ModelsPage() {
                   type="primary"
                   size="small"
                   icon={<Plus size={13} />}
-                  onClick={() => {
-                    setEditProvider(null);
-                    setInlineForm({ mode: "custom" });
-                  }}
+                  onClick={() => openInline({ mode: "custom" })}
                 >
                   {t("models.addCustomProvider")}
                 </Button>
@@ -427,7 +428,7 @@ export default function ModelsPage() {
                     }
                     apiPrefix="/admin/providers"
                     setActiveOnSave
-                    onCancel={() => setInlineForm(null)}
+                    onCancel={closeInline}
                     onSaved={fetchAll}
                   />
                 </div>
@@ -444,10 +445,7 @@ export default function ModelsPage() {
                       onMouseEnter={() => setHoveredCard(String(p.id))}
                       onMouseLeave={() => setHoveredCard(null)}
                       apiPrefix="/admin/providers"
-                      onEdit={(row) => {
-                        setInlineForm(null);
-                        setEditProvider(row);
-                      }}
+                      onEdit={openEditProvider}
                     />
                   ))}
                 </div>

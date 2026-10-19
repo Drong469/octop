@@ -2,6 +2,19 @@
   "app": {
     "pageTitle": "元控智能 - 让 AI 融入你的工作"
   },
+  "settingsCenter": {
+    "title": "设置",
+    "account": "账号",
+    "accountTitle": "账号",
+    "accountSubtitle": "头像、显示名称、语言与登录方式",
+    "groupAccount": "账号",
+    "groupPersonal": "个人",
+    "groupCollab": "协作",
+    "groupAdmin": "管理",
+    "groupSystem": "系统",
+    "noAccess": "当前账号没有可用的设置项",
+    "back": "返回"
+  },
   "layout": {
     "collapsePanel": "收起面板",
     "expandPanel": "展开面板"
@@ -3119,9 +3132,6 @@
     "presetProviders": "预置提供商",
     "presetCloud": "云端",
     "presetLocal": "本地",
-    "showMoreProviders": "更多模型提供商（{{count}}）",
-    "hideMoreProviders": "收起",
-    "noPresetProvidersInTab": "暂无提供商",
     "customProviders": "自定义提供商",
     "noCustomProvidersHint": "暂无自定义提供商，点击右上角「自定义供应商」添加",
     "builtinProviders": "预置提供商",
@@ -3358,6 +3368,7 @@
     "moreProvidersTitle": "更多提供商",
     "configurePresetTitle": "配置 {{name}}",
     "testAndFetchSuccess": "连接成功{{latency}}，新增 {{count}} 个模型（默认未启用）",
+    "testAndFetchNoNew": "连接成功{{latency}}，模型列表暂无新增",
     "testOkFetchFailed": "连接成功{{latency}}，但获取模型列表失败：{{error}}",
     "chooseSiteFirst": "请先选择站点",
     "addSiteVariant": "添加其他站点",
@@ -3410,7 +3421,6 @@
     "onnxCacheDir": "缓存目录：{{dir}}",
     "onnxLocalCached": "已缓存模型",
     "onnxQuickDownload": "从目录快速下载…",
-    "defaultModelExtra": "测试连接时使用此模型；留空则使用第一个已启用的模型",
     "deleteProviderFailedSimple": "删除模型服务失败"
   },
   "advancedSettings": {
@@ -5022,6 +5032,9 @@
       "testSuccess": "连接成功。",
       "testFailed": "连接失败：{{error}}",
       "testFirstHint": "请先点击「测试连通性」并确认通过后再继续。",
+      "fetchSuccess": "连接成功，已拉取 {{count}} 个模型（默认全部启用）",
+      "fetchNoNew": "连接成功，模型列表暂无新增",
+      "fetchEmptyHint": "先填写 API Key，点击「测试连通性」自动拉取模型列表",
       "continue": "测试通过后继续",
       "providerName": "提供商名称",
       "providerNameRequired": "请输入提供商名称",

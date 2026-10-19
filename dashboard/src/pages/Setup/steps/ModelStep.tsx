@@ -206,12 +206,12 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
             (featured[0] ? defaultPresetFromItem(featured[0]) : null) ??
             data[0];
           setSelectedPresetId(initial.id);
-          const modelIds = initial.models.map((m) => m.id);
-          setSelectedModelIds(modelIds);
+          // 008 follow-up: start with an empty model list (test pulls it).
+          setSelectedModelIds([]);
           presetForm.setFieldsValue({
             name: initial.name,
             base_url: initial.base_url,
-            selectedModels: modelIds,
+            selectedModels: [],
           });
         }
       })
@@ -262,21 +262,21 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
   const applyPreset = (p: ProviderPreset) => {
     resetTest();
     setSelectedPresetId(p.id);
+    // 008 follow-up: no template models — the user fills the key and the
+    // "test" click pulls the real catalogue.
     setExtraPresetModels([]);
-    const modelIds = p.models.map((m) => m.id);
-    setSelectedModelIds(modelIds);
+    setSelectedModelIds([]);
     presetForm.setFieldsValue({
       name: p.name,
       base_url: p.base_url,
-      selectedModels: modelIds,
+      selectedModels: [],
       api_key: undefined,
     });
     scrollToApiKey();
   };
 
   const handleSelectAll = () => {
-    if (!preset) return;
-    const modelIds = preset.models.map((m) => m.id);
+    const modelIds = extraPresetModels.map((m) => m.id);
     setSelectedModelIds(modelIds);
     presetForm.setFieldsValue({ selectedModels: modelIds });
     resetTest();
@@ -348,29 +348,12 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
       return { ok: false, message: t("models.addModelFirst") };
     }
 
+    // 008 follow-up: presets no longer prefill template models — the list is
+    // whatever the user added or the catalogue pull returned.
     const selectedIds = new Set(selectedModelIds);
     const modelEntries = buildWizardModels(
-      preset.models
-        .filter((m) => selectedIds.has(m.id))
-        .map((m) => {
-          const meta = enrichWizardModel(m, t);
-          return {
-            id: m.id,
-            name: m.name,
-            input: meta.input,
-            ...(meta.reasoning ? { reasoning: true } : {}),
-          };
-        }),
+      extraPresetModels.filter((m) => selectedIds.has(m.id)),
     );
-
-    for (const extra of extraPresetModels) {
-      if (
-        selectedIds.has(extra.id) &&
-        !modelEntries.some((m) => m.id === extra.id)
-      ) {
-        modelEntries.push(...buildWizardModels([extra]));
-      }
-    }
 
     if (modelEntries.length === 0) {
       return { ok: false, message: t("models.addModelFirst") };
@@ -481,6 +464,36 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
     onContinue(draft);
   };
 
+  /** Merge a pulled catalogue into the active mode's model list. */
+  const mergeRemoteModels = (
+    remote: { id: string; name?: string }[],
+    target: SetupMode,
+  ): number => {
+    if (remote.length === 0) return 0;
+    const current = target === "preset" ? extraPresetModels : customModels;
+    const existing = new Set(current.map((m) => m.id));
+    const added: CustomModelEntry[] = remote
+      .filter((m) => !existing.has(m.id))
+      .map((m) => ({
+        id: m.id,
+        name: (m.name || m.id).trim() || m.id,
+        input: ["text"],
+      }));
+    if (added.length === 0) return 0;
+    resetTest();
+    if (target === "custom") {
+      setCustomModels([...customModels, ...added]);
+      return added.length;
+    }
+    setExtraPresetModels([...extraPresetModels, ...added]);
+    const nextIds = Array.from(
+      new Set([...selectedModelIds, ...added.map((m) => m.id)]),
+    );
+    setSelectedModelIds(nextIds);
+    presetForm.setFieldsValue({ selectedModels: nextIds });
+    return added.length;
+  };
+
   const handleTest = async () => {
     const probeToken = await resolveSetupProbeToken();
     if (!probeToken) {
@@ -499,49 +512,79 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
       return;
     }
 
-    const result =
-      mode === "preset"
-        ? collectPresetDraft(validatedValues as PresetFormValues)
-        : collectCustomDraft(validatedValues as CustomFormValues);
-    if (!result.ok) {
-      message.warning(result.message);
-      if (result.field) {
-        if (mode === "preset") {
-          presetForm.scrollToField(result.field);
-        } else {
-          customForm.scrollToField(result.field);
-        }
-      }
+    const raw = validatedValues as unknown as Record<string, unknown>;
+    const name = String(raw.name ?? "").trim();
+    const type =
+      mode === "preset" ? preset?.protocol ?? "openai" : String(raw.kind ?? "").trim();
+    const apiKey = String(raw.api_key ?? "").trim();
+    const baseUrl = String(raw.base_url ?? "").trim() || undefined;
+
+    if (!name) {
+      message.warning(t("wizard.model.providerNameRequired"));
+      return;
+    }
+    if (!isOllama && !apiKey) {
+      message.warning(t("models.pleaseEnterApiKey"));
       return;
     }
 
-    const draft = result.draft;
     setTesting(true);
     resetTest();
     try {
-      const result = await wizardApi.testProvider(
-        {
-          name: draft.name,
-          type: draft.type,
-          api_key: draft.api_key,
-          base_url: draft.base_url,
-          model_id: draft.models[0].id,
-        },
-        probeToken,
-      );
-      if (result.ok) {
+      // With a model selected: probe connectivity and pull the catalogue in
+      // the same round-trip. Without one: the catalogue pull IS the check.
+      if (selectedModelIds.length > 0) {
+        const firstId = selectedModelIds[0];
+        const probeName =
+          extraPresetModels.find((m) => m.id === firstId)?.name || firstId;
+        const probed = await wizardApi.testProvider(
+          {
+            name,
+            type,
+            api_key: apiKey,
+            base_url: baseUrl,
+            model_id: firstId,
+          },
+          probeToken,
+        );
+        if (!probed.ok) {
+          message.error(
+            t("wizard.model.testFailed", { error: probed.error ?? "unknown" }),
+          );
+          return;
+        }
+        mergeRemoteModels(probed.models ?? [], mode);
         message.success(
           t("models.testSuccess", {
-            name: draft.models[0].name,
-            time: result.latency_ms ?? 0,
+            name: probeName,
+            time: probed.latency_ms ?? 0,
           }),
         );
         setTestPassed(true);
-      } else {
-        message.error(
-          t("wizard.model.testFailed", { error: result.error ?? "unknown" }),
-        );
+        return;
       }
+
+      if (isOllama || type !== "openai") {
+        message.warning(t("models.addModelFirst"));
+        return;
+      }
+      const listed = await wizardApi.fetchModels(
+        { name, type, api_key: apiKey, base_url: baseUrl },
+        probeToken,
+      );
+      if (!listed.ok) {
+        message.error(
+          t("wizard.model.testFailed", { error: listed.error ?? "unknown" }),
+        );
+        return;
+      }
+      const added = mergeRemoteModels(listed.models ?? [], mode);
+      message.success(
+        added > 0
+          ? t("wizard.model.fetchSuccess", { count: added })
+          : t("wizard.model.fetchNoNew"),
+      );
+      setTestPassed(true);
     } catch (err) {
       message.error(
         t("wizard.model.testFailed", {
@@ -1007,15 +1050,8 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
               value={selectedModelIds}
               onChange={handleSelectedModelsChange}
             >
-              {preset.models.map((m) => (
-                <Checkbox
-                  key={m.id}
-                  value={m.id}
-                  className={setupStyles.wizardModelTile}
-                >
-                  {renderModelTileBody(m)}
-                </Checkbox>
-              ))}
+              {/* 008 follow-up: no template models — the catalogue pull fills
+                  this list (and manual "add model" still works). */}
               {allExtraModels.map((m) => (
                 <div key={m.id} className={setupStyles.wizardModelTileWrap}>
                   <Checkbox
@@ -1048,9 +1084,9 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
                   />
                 </div>
               ))}
-              {preset.models.length === 0 && allExtraModels.length === 0 && (
+              {allExtraModels.length === 0 && (
                 <div className={setupStyles.wizardModelEmpty}>
-                  {t("models.noModels")}
+                  {t("wizard.model.fetchEmptyHint")}
                 </div>
               )}
             </Checkbox.Group>

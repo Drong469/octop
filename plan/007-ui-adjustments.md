@@ -219,6 +219,50 @@ async function handleTestAndFetch() {
 
 **待用户确认**：Base URL 仍保留预填（免用户查官网地址）；若领导要求 Base URL 也留空手填，再调整。
 
+### 2026-10-19 · 007 双轴 code-review 与修复（提交 8144d9f6 回溯评审）
+
+**评审基点**：`45265826` → `8144d9f6`（20 文件 +2206/−849，diff `.artifacts/review-007.diff`）。Spec 源：本文档；Standards 源：AGENTS.md / CONTRIBUTING.md / CONTEXT.md + Fowler 坏味道基线（Matt Pocock 技能，双 sub-agent 并行）。
+
+**Spec 轴发现与修复**：
+| # | 发现 | 处置 |
+|---|---|---|
+| 1 | **R3 汇总计数恒为 0**（`addedCount` 在 `setModels` updater 内累加，读取时 React 尚未执行 updater） | ✅ 改为在 updater 外对当前 `models` 求差集 |
+| 2 | 多站点品牌全部已配置时抽屉条目全 disabled，无编辑出口 | ✅ 抽独立 `preset/VariantPickerDrawer.tsx`，已配置项可点击 → `onEditConfigured` |
+| 3 | 非 openai 且无模型时返回英文 `no model to probe` | ✅ 改 `NO_MODEL_TO_PROBE` 哨兵常量，调用方映射 `models.testDraftNeedModel`；补 1 条测试 |
+| 4 | 「新增 0 个模型」应省略计数 | ✅ 新 key `models.testAndFetchNoNew`（内联面板与编辑抽屉都改用） |
+| 5 | 切换预置/自定义/编辑时的未保存提醒未做（2.1） | ✅ `ProviderFormPanel.onDirtyChange` + `index.tsx` 守卫（`window.confirm` + key `models.discardUnsavedConfirm`） |
+| 6 | `ProviderFormPanel.initialModels` 无人用（D7b 已否决预填） | ✅ 删除 prop 与内部逻辑 |
+| 7 | `PresetProviderModal` 文档称删除但仍在 | ✅ 删除文件（含 `PresetGroupCard`、`PresetProviderCard`、`LocalServiceCard` 三个孤儿），barrel 同步 |
+| 8 | S8 残留：`showOverflowMenu` 仍含 `showModelPicker` | ✅ 移除 |
+
+**Standards 轴发现与修复**：
+| 发现 | 处置 |
+|---|---|
+| CHANGELOG 未记录（CONTRIBUTING 硬要求） | ✅ 已在 008 期间补 `[Unreleased]`（含 007 条目） |
+| 孤儿组件/i18n/样式（AGENTS §1） | ✅ 删 4 个组件文件 + `showMoreProviders`/`hideMoreProviders`/`noPresetProvidersInTab`/`defaultModelExtra` 双语 key + `.showMoreProvidersBtn` |
+| `LocalServiceToggle` 与 `LocalServiceCard` 196 行重复 | ✅ 删除旧卡片；`presetModelsToRows` 与自动建 provider 抽到 `localProviderSetup.ts`（`createLocalProvider`） |
+| 中文兜底（语音文案 / `t("settingsCenter.title","设置")`） | ✅ 全部改纯 key |
+| compact picker 的 `"model"` 分支不可达 | ✅ `CompactPickerKey` 去 model，删 case/标题/openCompactPicker 特判 |
+| `ProviderConfigModal` open+inline 双开关 | ✅ `open` 改可选（inline 时忽略），父级不再传 |
+| 误导注释（byte-for-byte / LocalServiceCard） | ✅ 更正 |
+| 注释死代码（规范建议删） | ⚠️ 保留（用户要求可逆，用户指令优先） |
+
+**验证**：`tsc` CLEAN；6 个测试文件 **39/39 绿**（providerConnection 8 + PresetProviderSelect 5 + ChatInputActionsRow 13 + settingsNav 5 + layoutMode 5 + AvatarDropdown 3）；`JSON OK`（双语文件语法）；构建产物同步绿包（15:14:46）。
+
+### 2026-10-19 · 修复「保存后仍弹未保存提示」（用户实测反馈）
+
+**现象**：配置完成后点「保存」，仍弹出浏览器原生「有未保存的修改，确定放弃并继续吗？」。
+
+**根因**：`ProviderFormPanel` 保存成功顺序为 `markDirty(false)` → `await onSaved()` → `onCancel()`（= 父级 `closeInline`）。`markDirty(false)` 走的是 React state，**同一事件循环内 `closeInline` 读到的仍是旧值 `true`** → 误判弹窗。同类隐患也存在于打开新面板时（`updateInlineDirty(false)` 后立刻判断）。
+
+**修复**：`index.tsx` 的脏标记改为 **ref 单一事实源**（`inlineDirtyRef`，无需驱动渲染）；`confirmDiscardInline`/`closeInline`/`openInline`/`openEditProvider` 全部读 ref；`onSaved` 包装成「清 ref → fetchAll」，双重保证保存成功后不再弹。
+
+**验证**：`tsc` CLEAN；构建产物同步绿包（15:23:40）。
+
+**追加（同日用户决策）**：**「取消」不再弹确认**——取消按钮本身就是"放弃修改"的明确表达（用户原话：点了取消说明不想改）。`closeInline` 直接关闭并清脏标记；切换预置/打开其他编辑仍保留提醒（避免误丢未保存内容）。产物同步绿包（15:29:55）。
+
+**再追加（同日用户决策）**：**切换预置 / 打开其他编辑也不再弹**——「未保存提醒」机制整体移除（用户明确不需要任何确认弹窗）。清理：`index.tsx` 的 `inlineDirtyRef/confirmDiscardInline/updateInlineDirty` 全部删除（打开/关闭/编辑直接执行）；`ProviderFormPanel` 删除 `onDirtyChange` prop、`dirtyRef/markDirty` 及 4 处调用；i18n 删除 `models.discardUnsavedConfirm`（zh/en）。`tsc` CLEAN；产物同步绿包（15:58:29）。
+
 ### 2026-10-19 · S4 二次修正：编辑统一内联（D5 修订，用户实测反馈）
 
 **反馈**：配置完成的卡片点「笔」打开的是抽屉，而新建是页面内联——体验不统一。

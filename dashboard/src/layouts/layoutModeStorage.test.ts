@@ -14,12 +14,17 @@ describe("layoutModeStorage", () => {
     localStorage.removeItem(MINIMAL_NAV_PANE_KEY);
   });
 
-  it("defaults to classic layout and records pane", () => {
-    expect(loadLayoutMode()).toBe("classic");
+  it("defaults to the minimal layout and records pane", () => {
+    expect(loadLayoutMode()).toBe("minimal");
     expect(loadMinimalNavPane()).toBe("records");
   });
 
-  it("persists layout mode and minimal pane", () => {
+  it("ignores a stored classic layout (classic chrome retired)", () => {
+    saveLayoutMode("classic");
+    expect(loadLayoutMode()).toBe("minimal");
+  });
+
+  it("persists the minimal pane", () => {
     saveLayoutMode("minimal");
     saveMinimalNavPane("settings");
     expect(loadLayoutMode()).toBe("minimal");
@@ -36,7 +41,7 @@ describe("layoutModeStorage", () => {
   it("ignores invalid stored values", () => {
     localStorage.setItem(LAYOUT_MODE_KEY, "weird");
     localStorage.setItem(MINIMAL_NAV_PANE_KEY, "other");
-    expect(loadLayoutMode()).toBe("classic");
+    expect(loadLayoutMode()).toBe("minimal");
     expect(loadMinimalNavPane()).toBe("records");
   });
 });

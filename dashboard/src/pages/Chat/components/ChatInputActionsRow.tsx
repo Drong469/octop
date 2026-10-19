@@ -69,7 +69,6 @@ import styles from "../index.module.less";
 /** Picker opened from the composer plus menu. */
 type CompactPickerKey =
   | "mode"
-  | "model"
   | "connector"
   | "knowledge"
   | "skill"
@@ -362,9 +361,10 @@ export default function ChatInputActionsRow({
   );
   const activeSkillSlugs = parseSkillSlugsInText(text, skillTokenRefs);
   const showModePicker = Boolean(onConversationModeChange);
+  // 008 follow-up: the model picker left the plus menu (it has its own toolbar
+  // button), so it no longer keeps the menu alive on its own.
   const showOverflowMenu =
     showModePicker ||
-    showModelPicker ||
     showConnectorPicker ||
     showKnowledgePicker ||
     showSkillPicker ||
@@ -401,7 +401,6 @@ export default function ChatInputActionsRow({
 
   const openCompactPicker = (key: CompactPickerKey) => {
     setReasoningModelRef(null);
-    if (key !== "model") setModelQuery("");
     setCompactPicker((prev) => (prev === key ? null : key));
   };
 
@@ -417,7 +416,6 @@ export default function ChatInputActionsRow({
 
   const compactPickerTitle: Record<CompactPickerKey, string> = {
     mode: t("chat.conversationMode.picker"),
-    model: t("chat.selectModel", "Model"),
     connector: t("connectors.chatPicker"),
     knowledge: t("chat.knowledgePicker"),
     skill: t("chat.skillPicker"),
@@ -766,13 +764,13 @@ export default function ChatInputActionsRow({
             <Mic size={16} />
             <span>
               {recording
-                ? t("voice.stopRecording", "停止录音")
-                : t("voice.startRecording", "语音输入")}
+                ? t("voice.stopRecording")
+                : t("voice.startRecording")}
             </span>
           </span>
           <span className={styles.mobileOverflowItemMeta}>
             <span className={styles.mobileOverflowItemMetaLabel}>
-              {transcribing ? t("voice.transcribing", "识别中…") : ""}
+              {transcribing ? t("voice.transcribing") : ""}
             </span>
           </span>
         </button>
@@ -888,8 +886,6 @@ export default function ChatInputActionsRow({
             }}
           />
         );
-      case "model":
-        return modelMenu;
       case "connector":
         return (
           <ConnectorPickerPopover
@@ -1198,7 +1194,7 @@ export default function ChatInputActionsRow({
                   selectedModel ? ` ${styles.secondaryBtnActive}` : ""
                 }`}
                 type="button"
-                aria-label={t("chat.selectModel", "Model")}
+                aria-label={t("chat.selectModel")}
               >
                 <Cpu size={16} />
               </button>

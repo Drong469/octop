@@ -184,14 +184,36 @@ export const wizardApi = {
     },
     wizardToken: string,
   ) =>
-    request<{ ok: boolean; latency_ms?: number; error?: string }>(
-      "/setup/test-provider",
-      {
-        method: "POST",
-        body: JSON.stringify(body),
-        headers: bearer(wizardToken),
-      },
-    ),
+    request<{
+      ok: boolean;
+      latency_ms?: number;
+      error?: string;
+      /** Catalogue returned alongside a successful probe (openai-compatible). */
+      models?: { id: string; name?: string }[];
+    }>("/setup/test-provider", {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: bearer(wizardToken),
+    }),
+
+  fetchModels: (
+    body: {
+      name?: string;
+      type: string;
+      api_key: string;
+      base_url?: string;
+    },
+    wizardToken: string,
+  ) =>
+    request<{
+      ok: boolean;
+      error?: string;
+      models?: { id: string; name?: string }[];
+    }>("/setup/fetch-models", {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: bearer(wizardToken),
+    }),
 };
 
 /**

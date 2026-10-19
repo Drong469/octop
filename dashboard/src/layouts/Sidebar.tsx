@@ -10,7 +10,7 @@ import { ArrowRightLeft, ChevronDown, X } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { useLayoutMode } from "../context/LayoutModeContext";
 import { useUserRole } from "../hooks/useUserRole";
-import { useCurrentUser, useSetCurrentUser } from "../hooks/useCurrentUser";
+import { useCurrentUser } from "../hooks/useCurrentUser";
 import { useUpdateStatus } from "../hooks/useUpdateStatus";
 import { prefetchRoute } from "../routes/prefetch";
 import { useServerCapabilities } from "../hooks/useServerCapabilities";
@@ -24,7 +24,9 @@ import {
 import type { MinimalNavPane } from "./layoutModeStorage";
 import MinimalRecordsHost from "./MinimalRecordsHost";
 import SidebarCollapsedIconNav from "./SidebarCollapsedIconNav";
-import SidebarMinimalPaneToggle from "./SidebarMinimalPaneToggle";
+// 008: the minimal settings pane (and its toggle) was removed — settings now
+// live in the settings center. Import kept for reversible restore.
+// import SidebarMinimalPaneToggle from "./SidebarMinimalPaneToggle";
 import { preferencesApi } from "../api/modules/preferences";
 import {
   COLLAPSED_WIDTH,
@@ -389,10 +391,11 @@ export default function Sidebar({
   const { isDark } = useTheme();
   const role = useUserRole();
   const user = useCurrentUser();
-  const setUser = useSetCurrentUser();
   const { hasUpdate } = useUpdateStatus();
   const { mobileEnabled } = useServerCapabilities();
-  const { layoutMode, minimalPane, setMinimalPane } = useLayoutMode();
+  // 008: the minimal "settings" pane is gone, so the pane state is only used
+  // to keep the records-open events working (always records now).
+  const { layoutMode, setMinimalPane } = useLayoutMode();
   const isMinimal = layoutMode === "minimal";
   const onChatPath = isChatPath(location.pathname);
   const catalog = useMemo(
@@ -528,7 +531,6 @@ export default function Sidebar({
     >
       <AvatarDropdown
         user={user}
-        onUserChange={setUser}
         placement="sidebar"
         compact={isRailCollapsed}
         onBeforeOpenSettings={isMobile && !collapsed ? onToggle : undefined}
@@ -548,27 +550,16 @@ export default function Sidebar({
   );
 
   const primaryItems = navSections.find((section) => !section.id)?.items ?? [];
-  const namedSections = navSections.filter((section) => section.id);
-  const firstNamed = namedSections[0];
-  const settingsPaneLabel = firstNamed ? navSectionLabel(firstNamed, t) : null;
-  const groupedItems = namedSections.flatMap((section) =>
-    section.id && isGroupCollapsed(section.id) ? [] : section.items,
-  );
-
-  useEffect(() => {
-    if (isMinimal && !settingsPaneLabel && minimalPane === "settings") {
-      setMinimalPane("records");
-    }
-  }, [isMinimal, settingsPaneLabel, minimalPane, setMinimalPane]);
-
-  const paneToggle = settingsPaneLabel ? (
-    <SidebarMinimalPaneToggle
-      settingsLabel={settingsPaneLabel}
-      minimalPane={minimalPane}
-      collapsed={isRailCollapsed}
-      onSelect={selectMinimalPane}
-    />
-  ) : null;
+  const controlItems =
+    navSections.find((section) => section.id === "control")?.items ?? [];
+  // 008: workbench / remote-desktop stay on the main rail (they are working
+  // surfaces, not settings); everything else moved to the settings center.
+  const minimalPrimaryItems: NavItem[] = [
+    ...primaryItems,
+    ...controlItems.filter(
+      (item) => item.key === "workbench" || item.key === "remote-desktop",
+    ),
+  ];
 
   const classicNavBody = isRailCollapsed ? (
     <div style={{ padding: "8px 0" }}>
@@ -604,59 +595,27 @@ export default function Sidebar({
       {isRailCollapsed ? (
         <div style={{ padding: "8px 0", flexShrink: 0 }}>
           <SidebarCollapsedIconNav
-            items={primaryItems}
+            items={minimalPrimaryItems}
             selectedKey={selectedKey}
             onNavigate={handleNavigate}
             role={role}
             hasUpdate={hasUpdate}
             t={t}
           />
-          {paneToggle}
-          {minimalPane === "settings" ? (
-            <SidebarCollapsedIconNav
-              items={groupedItems}
-              selectedKey={selectedKey}
-              onNavigate={handleNavigate}
-              role={role}
-              hasUpdate={hasUpdate}
-              t={t}
-            />
-          ) : null}
         </div>
       ) : (
-        <>
-          <div className={styles.minimalPrimaryBlock}>
-            <NavList
-              sections={navSections}
-              selectedKey={selectedKey}
-              onNavigate={handleNavigate}
-              onExpandChatRail={handleExpandChatRail}
-              showChatRailExpand={false}
-              isMobile={isMobile}
-              isGroupCollapsed={isGroupCollapsed}
-              toggleGroup={toggleGroup}
-              sectionFilter="primary"
-            />
-            {paneToggle}
-          </div>
-          <div
-            className={styles.minimalSettingsPane}
-            hidden={minimalPane !== "settings"}
-          >
-            <NavList
-              sections={navSections}
-              selectedKey={selectedKey}
-              onNavigate={handleNavigate}
-              isMobile={isMobile}
-              isGroupCollapsed={isGroupCollapsed}
-              toggleGroup={toggleGroup}
-              sectionFilter="grouped"
-              hideHeaderIds={
-                firstNamed?.id ? new Set([firstNamed.id]) : undefined
-              }
-            />
-          </div>
-        </>
+        <div className={styles.minimalPrimaryBlock}>
+          <NavList
+            sections={[{ items: minimalPrimaryItems }]}
+            selectedKey={selectedKey}
+            onNavigate={handleNavigate}
+            onExpandChatRail={handleExpandChatRail}
+            showChatRailExpand={false}
+            isMobile={isMobile}
+            isGroupCollapsed={isGroupCollapsed}
+            toggleGroup={toggleGroup}
+          />
+        </div>
       )}
       {/*
         Chat route: empty mount point — Chat portals live sessions here.
@@ -665,7 +624,7 @@ export default function Sidebar({
       <div
         id={CHAT_HISTORY_RAIL_ID}
         className={styles.minimalRecordsPane}
-        hidden={isRailCollapsed || minimalPane !== "records"}
+        hidden={isRailCollapsed}
       >
         {!onChatPath ? <MinimalRecordsHost /> : null}
       </div>
@@ -746,8 +705,8 @@ export default function Sidebar({
         <div
           style={{
             flex: 1,
-            overflow:
-              isMinimal && minimalPane === "records" ? "hidden" : "auto",
+            // 008: minimal mode always shows the records pane.
+            overflow: isMinimal ? "hidden" : "auto",
             minHeight: 0,
             display: "flex",
             flexDirection: "column",
@@ -806,7 +765,8 @@ export default function Sidebar({
         style={{
           flex: 1,
           minHeight: 0,
-          overflowY: isMinimal && minimalPane === "records" ? "hidden" : "auto",
+          // 008: minimal mode always shows the records pane.
+          overflowY: isMinimal ? "hidden" : "auto",
           overflowX: "hidden",
           display: "flex",
           flexDirection: "column",

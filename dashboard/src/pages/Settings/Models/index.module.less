@@ -116,13 +116,6 @@
   }
 }
 
-.showMoreProvidersBtn {
-  display: block;
-  width: 100%;
-  margin: -4px 0 12px;
-  font-size: 13px;
-}
-
 .providerCard {
   border-radius: var(--fn-radius-lg);
   transition:
@@ -1110,14 +1103,9 @@
   }
 }
 
-.variantItemDisabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-
-  &:hover {
-    border-color: var(--fn-card-border-normal);
-    background: transparent;
-  }
+/* Configured variants stay clickable — they open the edit panel. */
+.variantItemConfigured {
+  border-color: var(--fn-color-brand-border, rgba(99, 91, 255, 0.35));
 }
 
 .variantItemName {

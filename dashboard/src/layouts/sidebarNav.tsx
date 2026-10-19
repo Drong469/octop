@@ -3,7 +3,8 @@ import {
   Monitor,
   MessageSquareText,
   Timer,
-  SlidersHorizontal,
+  // 008: SlidersHorizontal is only used by the commented-out 应用设置 entry.
+  // SlidersHorizontal,
   Waypoints,
   Link2,
   Database,
@@ -304,14 +305,18 @@ export function buildNavSections(
       labelKey: "nav.security",
     });
   }
-  if (navAllowed(user, "admin-advanced")) {
-    adminItems.push({
-      key: "admin-advanced",
-      path: "/admin/advanced",
-      icon: <SlidersHorizontal size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.adminAdvanced",
-    });
-  }
+  // 008: the "应用设置" entry is hidden from the sidebar — it lives in the
+  // settings center now. The key stays in SIDEBAR_NAV_KEYS (persisted user
+  // layouts and the backend whitelist reference it), so only the item is
+  // commented out. Restore by uncommenting this block.
+  // if (navAllowed(user, "admin-advanced")) {
+  //   adminItems.push({
+  //     key: "admin-advanced",
+  //     path: "/admin/advanced",
+  //     icon: <SlidersHorizontal size={iconSize} strokeWidth={iconStroke} />,
+  //     labelKey: "nav.adminAdvanced",
+  //   });
+  // }
   if (adminItems.length > 0) {
     sections.push({ id: "admin", groupKey: "nav.admin", items: adminItems });
   }

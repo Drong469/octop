@@ -2,6 +2,8 @@ import { Layout } from "antd";
 import { lazy, Suspense, useEffect, useState, useCallback } from "react";
 import { Routes, Route, useLocation } from "react-router-dom";
 import Sidebar from "../Sidebar";
+import SettingsCenterLayout from "../SettingsCenterLayout";
+import { isSettingsPath } from "../settingsNav";
 import Header from "../Header";
 import RailEdgeControl from "../../components/RailEdgeControl";
 import PageLoading from "../../components/PageLoading";
@@ -62,6 +64,8 @@ export default function MainLayout() {
   useDashboardPushToast();
   useKeyboardOffset();
   const isMinimalLayout = layoutMode === "minimal";
+  // 008: inside the settings domain the left rail is the settings navigation.
+  const inSettings = isSettingsPath(currentPath);
   const isFullscreen =
     FULLSCREEN_PATHS.has(currentPath) ||
     [...FULLSCREEN_PATHS].some((p) => currentPath.startsWith(p + "/")) ||
@@ -218,13 +222,17 @@ export default function MainLayout() {
               minHeight: 0,
             }}
           >
-            <Sidebar
-              selectedKey={selectedKey}
-              collapsed={collapsed}
-              onToggle={toggleCollapsed}
-              isMobile={isMobile}
-            />
-            {!isMobile && (
+            {inSettings && !isMobile ? (
+              <SettingsCenterLayout />
+            ) : (
+              <Sidebar
+                selectedKey={selectedKey}
+                collapsed={collapsed}
+                onToggle={toggleCollapsed}
+                isMobile={isMobile}
+              />
+            )}
+            {!isMobile && !inSettings && (
               <RailEdgeControl
                 expanded={!collapsed}
                 onToggle={handleNavRailToggle}
@@ -258,6 +266,10 @@ export default function MainLayout() {
               overflow: "hidden",
             }}
           >
+            {isMobile && inSettings && (
+              <SettingsCenterLayout variant="bar" />
+            )}
+
             {isMobile &&
               !(
                 SELF_HEADER_PATHS.has(currentPath) ||

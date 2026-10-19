@@ -152,7 +152,7 @@ describe("ChatInputActionsRow plus menu", () => {
 
     // 007 follow-up: the model picker moved out of the plus menu to its own
     // toolbar button (replacing the mic, which moved into the plus menu).
-    fireEvent.click(screen.getByLabelText("Model"));
+    fireEvent.click(screen.getByLabelText("chat.selectModel"));
 
     await waitFor(() => {
       expect(document.querySelector(".ant-popover")).toBeInTheDocument();
@@ -182,7 +182,7 @@ describe("ChatInputActionsRow plus menu", () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByLabelText("Model"));
+    fireEvent.click(screen.getByLabelText("chat.selectModel"));
     expect(
       await screen.findByText("Provider / Compact Model"),
     ).toBeInTheDocument();
@@ -206,7 +206,7 @@ describe("ChatInputActionsRow plus menu", () => {
     await waitFor(() => {
       expect(document.querySelector(".ant-popover")).toBeInTheDocument();
     });
-    expect(screen.getByText("语音输入")).toBeInTheDocument();
+    expect(screen.getByText("voice.startRecording")).toBeInTheDocument();
     expect(screen.queryByTestId("composer-plus-panel")).not.toBeInTheDocument();
   });
 

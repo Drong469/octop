@@ -6,7 +6,10 @@
  * failure must not turn a successful connection into an error.
  */
 import { describe, expect, it, vi } from "vitest";
-import { checkConnectionAndMaybeFetchModels } from "./providerConnection";
+import {
+  checkConnectionAndMaybeFetchModels,
+  NO_MODEL_TO_PROBE,
+} from "./providerConnection";
 
 const okTest = (latency = 320) =>
   vi.fn().mockResolvedValue({ ok: true, latency_ms: latency });
@@ -98,5 +101,10 @@ describe("checkConnectionAndMaybeFetchModels", () => {
       fetchModels: vi.fn().mockResolvedValue({ ok: false, error: "401" }),
     });
     expect(out).toEqual({ ok: false, error: "401" });
+  });
+
+  it("reports a localizable sentinel when a non-openai draft has nothing to probe", async () => {
+    const out = await checkConnectionAndMaybeFetchModels({ kind: "anthropic" });
+    expect(out).toEqual({ ok: false, error: NO_MODEL_TO_PROBE });
   });
 });

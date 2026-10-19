@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { PERM } from "../utils/permissions";
+import { buildSettingsNav, isSettingsPath } from "./settingsNav";
+
+describe("isSettingsPath", () => {
+  it("includes configuration pages", () => {
+    expect(isSettingsPath("/admin/models")).toBe(true);
+    expect(isSettingsPath("/personalization/skills")).toBe(true);
+    expect(isSettingsPath("/admin/advanced")).toBe(true);
+    expect(isSettingsPath("/settings/account")).toBe(true);
+  });
+
+  it("excludes working surfaces and look-alike prefixes", () => {
+    expect(isSettingsPath("/chat")).toBe(false);
+    expect(isSettingsPath("/workbench")).toBe(false);
+    expect(isSettingsPath("/remote-desktop")).toBe(false);
+    expect(isSettingsPath("/admin/models-extra")).toBe(false);
+  });
+});
+
+describe("buildSettingsNav", () => {
+  const allowAll = () => true;
+
+  it("groups items in a stable order for a full-access user", () => {
+    const groups = buildSettingsNav(allowAll);
+    expect(groups.map((group) => group.id)).toEqual([
+      "account",
+      "personal",
+      "collab",
+      "admin",
+      "system",
+    ]);
+    const paths = groups.flatMap((group) =>
+      group.items.map((item) => item.path),
+    );
+    expect(paths).toContain("/personalization/skills");
+    expect(paths).toContain("/admin/models");
+    expect(paths).toContain("/admin/advanced");
+    // Working surfaces never live in the settings center.
+    expect(paths).not.toContain("/workbench");
+    expect(paths).not.toContain("/remote-desktop");
+  });
+
+  it("drops items and empty groups the user cannot access", () => {
+    // "any" = available to every signed-in user (the account page).
+    const groups = buildSettingsNav(
+      (perm) => perm === "any" || perm === PERM.modelsPage,
+    );
+    // Account and personalization are open to every signed-in user; everything
+    // else is permission-gated.
+    expect(
+      groups.flatMap((group) => group.items.map((item) => item.path)),
+    ).toEqual(["/settings/account", "/personalization/skills", "/admin/models"]);
+    expect(groups.map((group) => group.id)).toEqual([
+      "account",
+      "personal",
+      "admin",
+    ]);
+  });
+
+  it("returns no groups when nothing is allowed", () => {
+    expect(buildSettingsNav(() => false)).toEqual([]);
+  });
+});

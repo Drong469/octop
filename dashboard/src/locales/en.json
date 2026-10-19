@@ -2,6 +2,19 @@
   "app": {
     "pageTitle": "MetaControl AI - Let AI work for you"
   },
+  "settingsCenter": {
+    "title": "Settings",
+    "account": "Account",
+    "accountTitle": "Account",
+    "accountSubtitle": "Avatar, display name, language and sign-in methods",
+    "groupAccount": "Account",
+    "groupPersonal": "Personal",
+    "groupCollab": "Collaboration",
+    "groupAdmin": "Admin",
+    "groupSystem": "System",
+    "noAccess": "No settings available for this account",
+    "back": "Back"
+  },
   "layout": {
     "collapsePanel": "Collapse panel",
     "expandPanel": "Expand panel"
@@ -3119,9 +3132,6 @@
     "presetProviders": "Preset Providers",
     "presetCloud": "Cloud",
     "presetLocal": "Local",
-    "showMoreProviders": "More model providers ({{count}})",
-    "hideMoreProviders": "Show less",
-    "noPresetProvidersInTab": "No providers in this tab",
     "customProviders": "Custom Providers",
     "noCustomProvidersHint": "No custom providers yet. Click \"Add provider\" above to create one.",
     "builtinProviders": "Preset Providers",
@@ -3359,6 +3369,7 @@
     "moreProvidersTitle": "More providers",
     "configurePresetTitle": "Configure {{name}}",
     "testAndFetchSuccess": "Connected{{latency}} · {{count}} new model(s) added (disabled by default)",
+    "testAndFetchNoNew": "Connected{{latency}} · no new models",
     "testOkFetchFailed": "Connected{{latency}}, but fetching the model list failed: {{error}}",
     "chooseSiteFirst": "Select a site first",
     "addSiteVariant": "Add another site",
@@ -3410,8 +3421,7 @@
     "onnxNotReady": "not ready",
     "onnxCacheDir": "Cache: {{dir}}",
     "onnxLocalCached": "Cached models",
-    "onnxQuickDownload": "Quick download from catalog…",
-    "defaultModelExtra": "Model used by Test connection; leave empty to use the first enabled model"
+    "onnxQuickDownload": "Quick download from catalog…"
   },
   "advancedSettings": {
     "description": "Manage runtime configuration and environment variables.",
@@ -5022,6 +5032,9 @@
       "testSuccess": "Connection successful.",
       "testFailed": "Connection failed: {{error}}",
       "testFirstHint": "Run “Test connection” and wait for success before continuing.",
+      "fetchSuccess": "Connected · {{count}} model(s) pulled (all enabled)",
+      "fetchNoNew": "Connected · no new models",
+      "fetchEmptyHint": "Enter the API key, then “Test connection” pulls the model list",
       "continue": "Continue after test passes",
       "providerName": "Provider name",
       "providerNameRequired": "Enter a provider name",

@@ -12,7 +12,11 @@ from pydantic import BaseModel, Field
 
 from octop.api.deps import get_server, require_database, resolve_user_from_token, sign_token
 from octop.infra.agents.providers.presets import load_provider_presets
-from octop.infra.agents.providers.probe import make_probe_provider_row, probe_provider_row
+from octop.infra.agents.providers.probe import (
+    fetch_openai_compatible_models,
+    make_probe_provider_row,
+    probe_provider_row,
+)
 from octop.infra.desktop_mode import desktop_mode as _desktop_mode
 from octop.infra.desktop_mode import desktop_username as _desktop_username
 from octop.infra.errors import ErrorCode, OctopError
@@ -69,6 +73,15 @@ class ProviderTestBody(BaseModel):
     api_key: str = ""
     base_url: str | None = None
     model_id: str = Field(min_length=1)
+
+
+class SetupFetchModelsBody(BaseModel):
+    """Wizard draft without a model yet — pull the catalogue instead of probing."""
+
+    name: str = ""
+    type: str = "openai"
+    api_key: str = ""
+    base_url: str | None = None
 
 
 class DatabaseSetupBody(BaseModel):
@@ -422,7 +435,47 @@ async def test_provider_draft(
         base_url=body.base_url,
         model_id=body.model_id,
     )
-    return await probe_provider_row(row, locale=resolve_request_locale(request))
+    locale = resolve_request_locale(request)
+    result = await probe_provider_row(row, locale=locale)
+    # 007/008 follow-up: a successful probe also returns the catalogue so the
+    # wizard's single "test" click behaves like the settings page (test + pull).
+    api_key = (body.api_key or "").strip()
+    if result.get("ok") and body.type == "openai" and api_key:
+        listed = await fetch_openai_compatible_models(
+            base_url=(body.base_url or "").strip() or None,
+            api_key=api_key,
+            locale=locale,
+            provider_name=(body.name or "").strip() or None,
+        )
+        if listed.get("ok"):
+            result["models"] = listed.get("models") or []
+    return result
+
+
+@router.post("/setup/fetch-models", summary="List models for a wizard provider draft")
+async def fetch_models_draft(
+    body: SetupFetchModelsBody,
+    request: Request,
+    server: Any = Depends(get_server),
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Pull the model catalogue before any model is selected in the wizard."""
+    _enforce_wizard_token_phase(server)
+    _authorize_setup_provider_test(authorization, server)
+    if body.type != "openai":
+        return {
+            "ok": False,
+            "error": "fetch models is only supported for openai-compatible providers",
+        }
+    api_key = (body.api_key or "").strip()
+    if not api_key:
+        return {"ok": False, "error": "api_key is required"}
+    return await fetch_openai_compatible_models(
+        base_url=(body.base_url or "").strip() or None,
+        api_key=api_key,
+        locale=resolve_request_locale(request),
+        provider_name=(body.name or "").strip() or None,
+    )
 
 
 @router.post("/setup/finish", summary="Finish setup wizard")

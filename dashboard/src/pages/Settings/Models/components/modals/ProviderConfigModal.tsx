@@ -58,7 +58,8 @@ interface ProviderConfigForm {
 
 interface ProviderConfigModalProps {
   provider: ProviderRow;
-  open: boolean;
+  /** Drawer visibility. Ignored (always active) when ``inline`` is set. */
+  open?: boolean;
   onClose: () => void;
   onSaved: () => void | Promise<void>;
   /** API path prefix for PATCH/test. Defaults to "/providers". */
@@ -76,7 +77,7 @@ function formatFileSize(bytes: number): string {
 
 export function ProviderConfigModal({
   provider,
-  open,
+  open = false,
   onClose,
   onSaved,
   apiPrefix = "/providers",
@@ -875,12 +876,16 @@ export function ProviderConfigModal({
             error: outcome.fetchError,
           }),
         );
-      } else if (outcome.fetchedModels) {
+      } else if (outcome.fetchedModels && addedCount > 0) {
         message.success(
           t("models.testAndFetchSuccess", {
             latency: latencyText,
             count: addedCount,
           }),
+        );
+      } else if (outcome.fetchedModels) {
+        message.success(
+          t("models.testAndFetchNoNew", { latency: latencyText }),
         );
       } else {
         message.success(

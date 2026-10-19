@@ -5,8 +5,8 @@
  */
 import { Button, message as staticMessage } from "antd";
 import { useTranslation } from "react-i18next";
-import { request } from "../../../../../api/request";
-import type { ProviderModel, ProviderPreset, ProviderRow } from "../../useProviders";
+import type { ProviderPreset, ProviderRow } from "../../useProviders";
+import { createLocalProvider } from "../../localProviderSetup";
 import { findConfiguredProvider } from "../../presetUtils";
 import { PresetProviderSelect } from "./PresetProviderSelect";
 import { LocalServiceToggle } from "./LocalServiceToggle";
@@ -17,18 +17,6 @@ interface LocalPresetTabProps {
   providers: ProviderRow[];
   onSaved: () => void | Promise<void>;
   onEditProvider: (provider: ProviderRow) => void;
-}
-
-function presetModelsToRows(preset: ProviderPreset): ProviderModel[] {
-  return preset.models.map((m) => ({
-    id: m.id,
-    name: m.name,
-    enabled: false,
-    embedding: preset.id === "onnx" ? true : undefined,
-    task: preset.id === "onnx" ? "embedding" : undefined,
-    input: m.input?.length ? m.input : ["text"],
-    thinking: null,
-  }));
 }
 
 export function LocalPresetTab({
@@ -47,17 +35,7 @@ export function LocalPresetTab({
       return;
     }
     try {
-      const created = await request<ProviderRow>("/admin/providers", {
-        method: "POST",
-        body: JSON.stringify({
-          name: preset.name,
-          kind: preset.protocol,
-          base_url: preset.base_url || null,
-          api_key: preset.id,
-          models: presetModelsToRows(preset),
-          enabled: false,
-        }),
-      });
+      const created = await createLocalProvider(preset);
       await onSaved();
       onEditProvider(created);
     } catch (err) {

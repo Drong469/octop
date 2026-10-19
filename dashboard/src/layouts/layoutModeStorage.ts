@@ -9,13 +9,17 @@ export const LAYOUT_MODE_KEY = "octop:layout-mode";
 export const MINIMAL_NAV_PANE_KEY = "octop:sidebar-minimal-pane-v2";
 
 export function loadLayoutMode(): LayoutMode {
-  try {
-    const raw = localStorage.getItem(LAYOUT_MODE_KEY);
-    if (raw === "minimal" || raw === "classic") return raw;
-  } catch {
-    /* ignore */
-  }
-  return "classic";
+  // 008: classic chrome retired — the app always runs the minimal layout.
+  // The original read-below code is kept (commented) so classic mode can be
+  // restored reversibly; a stored "classic" value is deliberately ignored.
+  // try {
+  //   const raw = localStorage.getItem(LAYOUT_MODE_KEY);
+  //   if (raw === "minimal" || raw === "classic") return raw;
+  // } catch {
+  //   /* ignore */
+  // }
+  // return "classic";
+  return "minimal";
 }
 
 export function saveLayoutMode(mode: LayoutMode): void {
