@@ -8,6 +8,11 @@ Unicode true
 # Written by stamp_version.py nsis-defines (pep440 display + X.X.X.X file version).
 !include /nonfatal "version_defines.nsh"
 !include "wails_tools.nsh"
+!include "LogicLib.nsh"
+
+; Overwrite installs jump straight to the install step: the directory page is
+; skipped once a previous installation is detected (see DivertDirectoryPage).
+Var SkipDirectoryPage
 
 SetCompressor /SOLID lzma
 
@@ -39,9 +44,17 @@ ManifestDPIAware true
 !define MUI_FINISHPAGE_RUN_PARAMETERS "$\"$INSTDIR\${PRODUCT_EXECUTABLE}$\""
 
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_PAGE_CUSTOMFUNCTION_PRE DivertDirectoryPage
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
+
+; Upgrade path: the previous install directory is already known, so do not ask.
+Function DivertDirectoryPage
+    ${If} $SkipDirectoryPage == "1"
+        Abort
+    ${EndIf}
+FunctionEnd
 
 !insertmacro MUI_UNPAGE_INSTFILES
 
@@ -55,13 +68,47 @@ Name "${INFO_PRODUCTNAME}"
 !endif
 OutFile "${INSTALLER_OUTFILE}"
 !if "${WAILS_INSTALL_SCOPE}" == "user"
-    InstallDir "$LOCALAPPDATA\Programs\${INFO_PRODUCTNAME}"
+    InstallDir "$LOCALAPPDATA\Programs\${INSTALL_DIR_NAME}"
 !else
-    InstallDir "$PROGRAMFILES64\${INFO_PRODUCTNAME}"
+    InstallDir "$PROGRAMFILES64\${INSTALL_DIR_NAME}"
 !endif
 ShowInstDetails show
 
 Function .onInit
+    StrCpy $SkipDirectoryPage "0"
+    ; Reuse the previous installation directory so an overwrite install lands in
+    ; the same place (and the directory page can be skipped). The lookup order
+    ; covers new installers (InstallLocation) and older ones (UninstallString).
+    SetRegView 64
+    ReadRegStr $0 HKLM "${UNINST_KEY}" "InstallLocation"
+    ${If} $0 == ""
+        ReadRegStr $0 HKCU "${UNINST_KEY}" "InstallLocation"
+    ${EndIf}
+    ${If} $0 == ""
+        ReadRegStr $1 HKLM "${UNINST_KEY}" "UninstallString"
+        ${If} $1 == ""
+            ReadRegStr $1 HKCU "${UNINST_KEY}" "UninstallString"
+        ${EndIf}
+        ${If} $1 != ""
+            ; Trim surrounding quotes: "E:\path\uninstall.exe" -> E:\path
+            StrCpy $2 $1 1
+            ${If} $2 == '"'
+                StrCpy $1 $1 -1 1
+            ${EndIf}
+            StrCpy $2 $1 1 -1
+            ${If} $2 == '"'
+                StrCpy $1 $1 -1
+            ${EndIf}
+            ${GetParent} "$1" $0
+        ${EndIf}
+    ${EndIf}
+    ${If} $0 != ""
+        ${If} ${FileExists} "$0\*.*"
+            StrCpy $INSTDIR $0
+            StrCpy $SkipDirectoryPage "1"
+        ${EndIf}
+    ${EndIf}
+
     IfSilent skipLang
     !insertmacro MUI_LANGDLL_DISPLAY
     skipLang:

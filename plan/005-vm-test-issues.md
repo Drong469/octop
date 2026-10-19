@@ -68,6 +68,14 @@
 - **规则（每次发版必做）**：打 zip 前把 `desktop/portable/release/Octop-<plat>/VERSION.txt` 的 `octop_version` **至少 +1 个 prerelease 序号**（如 b7→b8），或同步提升 pyproject 版本并重建 dist-info；打 zip 后用 `check-zip.py` + 读包内 `VERSION.txt` 断言新版本号。
 - 覆盖安装其余环节：NSIS 安装节 taskkill 旧进程树（005 P4 修复）；用户数据 `~/.octop`（db/agents/settings/desktop-secret）不受影响，仅 `portable/` 被替换；升级前自动备份数据库到 `~/.octop/backups/octop-desktop-pre-upgrade-*.db`。
 
+**2026-10-19 新增 · 安装器：沿用上次目录 + 默认目录英文**：
+
+- **跳过目录页**：`project.nsi` 的 `.onInit` 先读 `InstallLocation`（新版写入），读不到再读 `UninstallString` 去掉引号后 `GetParent` 反推旧目录；目录存在则 `$INSTDIR = 旧目录` 且置 `SkipDirectoryPage=1`，`MUI_PAGE_DIRECTORY` 的 PRE 回调直接 `Abort` → 覆盖安装不再要求选目录。首次安装仍显示目录页。
+- **登记安装位置**：`wails_tools.nsh` 的 `writeUninstaller` 双 scope 分支各补 `WriteRegStr ... "InstallLocation" "$INSTDIR"`（老版本只有 `UninstallString`，靠上面的兜底解析）。
+- **默认目录改英文**：新增 `INSTALL_DIR_NAME`（`wails_tools.nsh`，默认 `MetaControl`），`InstallDir` 由 `\${INFO_PRODUCTNAME}` 改为 `\${INSTALL_DIR_NAME}` → 全新安装落在 `C:\Program Files\MetaControl`（user scope 为 `%LOCALAPPDATA%\Programs\MetaControl`）；**已装用户升级仍沿用原目录**（含中文目录），不会迁移。
+- 验证：本机（旧装 `E:\DEMO\TEST\元控智能`、注册表仅 UninstallString）覆盖安装**目录页被跳过**、装回原目录 ✅ 2026-10-19 用户实测；默认英文目录需全新安装环境验证。
+- 版本：`pyproject.toml` 升至 `1.0.2b9`（CI 绿包版本取此值，arm64 包必须 ≥ b9 才能在已装 b7/b8 的机器上触发绿包替换）。
+
 **2026-10-19 新增 · 用 7-Zip 打绿包 zip（比 Python make_archive 快 24 倍）**：`shutil.make_archive` 单线程打 40504 文件/226MB 需 10+ 分钟；7-Zip 多线程 **25 秒**。固化为 `.artifacts/pack-zip-7z.bat`（`C:\Program Files\7-Zip\7z.exe` v21.06），三个必须注意点：①在 release 目录下执行 `7z a -tzip -mm=Deflate -mx=5 <zip> Octop-windows-amd64`——**目录名作为 zip 内根层**（等价 base_dir 效果）；②**必须显式 `-mm=Deflate`**（7z 的 zip 容器若用 LZMA，Go `archive/zip` 读不了）；③bat 里先 `del` 并**校验删除成功**（旧进程可能锁着半截 zip，实测踩中：make-zip.py 残留进程锁文件 → del 静默失败 → 7z a 打开损坏归档 → 坏包 73MB），打完用 `check-zip.py`（40505 条目 + testzip + 根层断言）验证。**7z 产物实测**：40505 条目、零损坏、根层齐全、最终安装包 210MB（比 Python 版小 4MB）。
 - **P4b · 完成页自动拉起失败（2026-10-14 开发机实测）**：勾选「运行元控智能」未拉起（无崩溃记录、进程未创建），手动启动正常。定性：安装器提权，finish 页直启子进程继承管理员令牌，部分环境静默失败。修复：`MUI_FINISHPAGE_RUN` 改经 `explorer.exe` 中转降权启动（业界标准做法），参数内嵌 `$\"` 转义引号防空格截断。待重装回归验证。
 - **重打包完成（2026-10-14）**：`desktop/src/bin/元控智能-desktop-windows-amd64-0.1.0.exe`（214MB）——含 P1 启动画面/P2 防泄露/OfficeCLI（绿包 runtime/officecli.exe）/卸载修复全套；uv.lock 未被重写；安装器版本 0.1.0（pyproject 仍 1.0.2b7，未动 uv.lock）
