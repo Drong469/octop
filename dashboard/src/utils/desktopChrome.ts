@@ -44,6 +44,18 @@ export function windowControlsEndSpacerPx(
 export const DESKTOP_DRAG_REGION_CLASS = "octop-desktop-drag";
 export const DESKTOP_NO_DRAG_CLASS = "octop-desktop-no-drag";
 export const DESKTOP_TITLEBAR_DRAG_HEIGHT = 32;
+/** Edge band that starts a frameless resize. Must match shell `edgeDir`. */
+export const DESKTOP_RESIZE_EDGE_PX = 6;
+
+export type DesktopResizeCursor =
+  | "n-resize"
+  | "s-resize"
+  | "e-resize"
+  | "w-resize"
+  | "ne-resize"
+  | "nw-resize"
+  | "se-resize"
+  | "sw-resize";
 
 const NO_DRAG_SELECTOR =
   'button, a, input, textarea, select, [role="button"], [role="menuitem"], [data-octop-no-drag], .octop-desktop-no-drag';
@@ -112,6 +124,53 @@ export function shouldArmDesktopDrag(
 }
 
 /**
+ * Frameless windows keep `WS_THICKFRAME`, but the HWND-hosted webview swallows
+ * the edge hit-test, so the shell never starts a native resize. We detect the
+ * edge band here and hand off through Wails' `wails:resize:<cursor>` channel.
+ */
+export function desktopResizeCursorAt(
+  event: Pick<MouseEvent, "clientX" | "clientY">,
+  width = window.innerWidth,
+  height = window.innerHeight,
+  edge = DESKTOP_RESIZE_EDGE_PX,
+): DesktopResizeCursor | null {
+  const { clientX: x, clientY: y } = event;
+  if (!width || !height || x < 0 || y < 0 || x >= width || y >= height) {
+    return null;
+  }
+  const left = x <= edge;
+  const right = x >= width - edge;
+  const top = y <= edge;
+  const bottom = y >= height - edge;
+  if (top && left) return "nw-resize";
+  if (top && right) return "ne-resize";
+  if (bottom && left) return "sw-resize";
+  if (bottom && right) return "se-resize";
+  if (top) return "n-resize";
+  if (bottom) return "s-resize";
+  if (left) return "w-resize";
+  if (right) return "e-resize";
+  return null;
+}
+
+/** Set by the shell on maximise/restore; edges stay inert while maximised. */
+export function isDesktopWindowMaximised(
+  win: DesktopWindow = window as DesktopWindow,
+): boolean {
+  return (win as DesktopWindow & { __octopMaximised?: boolean })
+    .__octopMaximised === true;
+}
+
+function desktopResizeTargetAt(
+  event: Pick<MouseEvent, "clientX" | "clientY">,
+  win: DesktopWindow = window as DesktopWindow,
+): DesktopResizeCursor | null {
+  return isDesktopWindowMaximised(win)
+    ? null
+    : desktopResizeCursorAt(event);
+}
+
+/**
  * Wails only injects `_wails.invoke` into the remote dashboard origin.
  * The official `--wails-draggable` listeners live in `/wails/runtime.js`,
  * which this page never loads, so we start `wails:drag` ourselves.
@@ -131,6 +190,7 @@ export function installDesktopWindowDrag(
   win.addEventListener(
     "mousedown",
     (event) => {
+      if (desktopResizeTargetAt(event)) return;
       if (!shouldArmDesktopDrag(event)) return;
       armed = true;
       startX = event.screenX;
@@ -165,6 +225,54 @@ export function installDesktopWindowDrag(
     (event) => {
       if (!shouldArmDesktopDrag(event)) return;
       invoke("wails:drag:doubleclick");
+    },
+    true,
+  );
+  return true;
+}
+
+/**
+ * Frameless edge resize. The shell injects the same behaviour for the startup
+ * splash; whichever side installs first wins through `octopResizeReady`.
+ */
+export function installDesktopWindowResize(
+  win: DesktopWindow = window as DesktopWindow,
+): boolean {
+  const invoke = win._wails?.invoke;
+  if (typeof invoke !== "function") return false;
+  const root = document.documentElement;
+  if (root.dataset.octopResizeReady === "1") return false;
+  root.dataset.octopResizeReady = "1";
+
+  let cursor = "";
+  const setCursor = (next: string) => {
+    if (next === cursor) return;
+    cursor = next;
+    root.style.cursor = next;
+  };
+
+  win.addEventListener(
+    "mousemove",
+    (event) => {
+      setCursor(desktopResizeTargetAt(event) ?? "");
+    },
+    true,
+  );
+  document.addEventListener(
+    "mouseleave",
+    () => {
+      setCursor("");
+    },
+    true,
+  );
+  win.addEventListener(
+    "mousedown",
+    (event) => {
+      const dir = desktopResizeTargetAt(event);
+      if (!dir) return;
+      setCursor("");
+      event.preventDefault();
+      invoke(`wails:resize:${dir}`);
     },
     true,
   );

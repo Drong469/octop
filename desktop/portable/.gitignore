@@ -3,4 +3,6 @@
 /runtimes/
 /wheels/
 /requirements-*.txt
+!requirements-windows-amd64.txt
+!requirements-windows-arm64.txt
 /overrides-*.txt

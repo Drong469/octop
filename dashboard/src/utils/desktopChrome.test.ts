@@ -5,9 +5,12 @@ import {
   applyDesktopChrome,
   CHROME_END_PAD_ATTR,
   chromeEndPadValue,
+  desktopResizeCursorAt,
   emitDesktopWindowAction,
   installDesktopWindowDrag,
+  installDesktopWindowResize,
   isDesktopShell,
+  isDesktopWindowMaximised,
   resolveDesktopChromeStyle,
   shouldArmDesktopDrag,
   titleRowEndPadding,
@@ -22,6 +25,9 @@ describe("desktopChrome", () => {
   afterEach(() => {
     applyDesktopChrome(null);
     delete document.documentElement.dataset.octopDragReady;
+    delete document.documentElement.dataset.octopResizeReady;
+    document.documentElement.style.cursor = "";
+    delete (window as Window & { __octopMaximised?: boolean }).__octopMaximised;
     vi.unstubAllGlobals();
   });
 
@@ -163,6 +169,7 @@ describe("desktopChrome", () => {
     region.dispatchEvent(
       new MouseEvent("mousedown", {
         button: 0,
+        clientX: 400,
         clientY: 80,
         screenX: 40,
         screenY: 40,
@@ -189,6 +196,85 @@ describe("desktopChrome", () => {
     expect(invoke).toHaveBeenCalledWith("wails:drag:doubleclick");
     region.remove();
     delete document.documentElement.dataset.octopDragReady;
+    delete (window as Window & { _wails?: unknown })._wails;
+  });
+
+  it("maps the pointer to a resize cursor on the 6px window edges", () => {
+    expect(desktopResizeCursorAt({ clientX: 2, clientY: 2 }, 1000, 800)).toBe(
+      "nw-resize",
+    );
+    expect(desktopResizeCursorAt({ clientX: 998, clientY: 2 }, 1000, 800)).toBe(
+      "ne-resize",
+    );
+    expect(
+      desktopResizeCursorAt({ clientX: 2, clientY: 798 }, 1000, 800),
+    ).toBe("sw-resize");
+    expect(
+      desktopResizeCursorAt({ clientX: 998, clientY: 798 }, 1000, 800),
+    ).toBe("se-resize");
+    expect(desktopResizeCursorAt({ clientX: 500, clientY: 2 }, 1000, 800)).toBe(
+      "n-resize",
+    );
+    expect(desktopResizeCursorAt({ clientX: 500, clientY: 798 }, 1000, 800)).toBe(
+      "s-resize",
+    );
+    expect(desktopResizeCursorAt({ clientX: 2, clientY: 400 }, 1000, 800)).toBe(
+      "w-resize",
+    );
+    expect(
+      desktopResizeCursorAt({ clientX: 998, clientY: 400 }, 1000, 800),
+    ).toBe("e-resize");
+    expect(
+      desktopResizeCursorAt({ clientX: 500, clientY: 400 }, 1000, 800),
+    ).toBeNull();
+    expect(
+      desktopResizeCursorAt({ clientX: 1000, clientY: 400 }, 1000, 800),
+    ).toBeNull();
+  });
+
+  it("starts a native Wails resize from the edge band", () => {
+    const invoke = vi.fn();
+    Object.defineProperty(window, "_wails", {
+      configurable: true,
+      value: { invoke },
+    });
+    expect(installDesktopWindowResize()).toBe(true);
+    expect(installDesktopWindowResize()).toBe(false);
+
+    window.dispatchEvent(
+      new MouseEvent("mousedown", {
+        button: 0,
+        clientX: window.innerWidth - 1,
+        clientY: Math.round(window.innerHeight / 2),
+        bubbles: true,
+      }),
+    );
+    expect(invoke).toHaveBeenCalledWith("wails:resize:e-resize");
+    expect(document.documentElement.dataset.octopResizeReady).toBe("1");
+
+    delete (window as Window & { _wails?: unknown })._wails;
+  });
+
+  it("keeps edges inert while the window is maximised", () => {
+    const invoke = vi.fn();
+    Object.defineProperty(window, "_wails", {
+      configurable: true,
+      value: { invoke },
+    });
+    (window as Window & { __octopMaximised?: boolean }).__octopMaximised = true;
+    expect(isDesktopWindowMaximised()).toBe(true);
+
+    installDesktopWindowResize();
+    window.dispatchEvent(
+      new MouseEvent("mousedown", {
+        button: 0,
+        clientX: window.innerWidth - 1,
+        clientY: Math.round(window.innerHeight / 2),
+        bubbles: true,
+      }),
+    );
+    expect(invoke).not.toHaveBeenCalled();
+
     delete (window as Window & { _wails?: unknown })._wails;
   });
 });

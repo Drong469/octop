@@ -9,6 +9,7 @@ import {
 import {
   applyDesktopChrome,
   installDesktopWindowDrag,
+  installDesktopWindowResize,
   isDesktopShell,
   resolveDesktopChromeStyle,
   type DesktopChromeStyle,
@@ -27,6 +28,7 @@ export function useDesktopChrome(): DesktopChromeStyle | null {
       const next = resolveDesktopChromeStyle();
       applyDesktopChrome(next);
       installDesktopWindowDrag();
+      installDesktopWindowResize();
       setStyle(next);
       return true;
     };

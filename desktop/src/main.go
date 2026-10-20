@@ -422,6 +422,22 @@ func main() {
 		BackgroundColour:     application.NewRGB(247, 248, 250),
 	})
 	api.window = win
+	// Frameless resize is driven by injected JS; it must know when the window is
+	// maximised so the edge band stays inert there (same rule as Wails' own
+	// hit-test, which skips maximised windows).
+	publishMaximised := func(maximised bool) {
+		if maximised {
+			win.ExecJS("window.__octopMaximised=true;")
+			return
+		}
+		win.ExecJS("window.__octopMaximised=false;")
+	}
+	win.OnWindowEvent(events.Windows.WindowMaximise, func(_ *application.WindowEvent) {
+		publishMaximised(true)
+	})
+	win.OnWindowEvent(events.Windows.WindowRestore, func(_ *application.WindowEvent) {
+		publishMaximised(false)
+	})
 	app.Event.On("desktop:toggle-maximise", func(_ *application.CustomEvent) {
 		win.ToggleMaximise()
 	})

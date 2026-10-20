@@ -17,6 +17,8 @@ func TestDragOverlayJSStartsWailsDragWithoutCapturingOverlay(t *testing.T) {
 	for _, needle := range []string{
 		"wails:drag",
 		"wails:drag:doubleclick",
+		"wails:resize:",
+		"__octopMaximised",
 		"--wails-draggable",
 		"data-octop-no-drag",
 		"clientY <= 32",

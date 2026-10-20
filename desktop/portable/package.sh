@@ -81,6 +81,39 @@ fix_windows_pywin32() {
   return 0
 }
 
+# Precompile bytecode into packages/. Without this the customer's first launch
+# spends ~59s compiling ~20k modules while the splash screen is up (plan 002/O1).
+# Only valid for same-platform staging: a cross-assembled tree belongs to another
+# OS/ABI and its .pyc would be unusable (or wrong).
+compile_staged_packages() {
+  local plat="$1"
+  local staging="$2"
+  local host
+  host="$(host_plat)"
+  if [[ "$plat" != "$host" ]]; then
+    echo "[package] ${plat}: skipping bytecode precompile (cross assemble on ${host})" >&2
+    return 0
+  fi
+  local py
+  py="$(runtime_python "${staging}/runtime")"
+  if [[ ! -x "$py" && ! -f "$py" ]]; then
+    echo "[package] ${plat}: WARNING bytecode precompile skipped — no interpreter at ${py}" >&2
+    return 0
+  fi
+  echo "[package] ${plat}: precompiling boot-path bytecode → packages/" >&2
+  local started elapsed
+  local scratch_home
+  scratch_home="$(mktemp -d)"
+  started="$(date +%s)"
+  OCTOP_HOME="$scratch_home" "$py" "${REPO_ROOT}/desktop/portable/compile_boot_path.py" \
+    "${staging}/packages" || {
+    echo "[package] ${plat}: WARNING boot-path precompile failed — first launch will compile those modules" >&2
+  }
+  rm -rf "$scratch_home"
+  elapsed=$(( $(date +%s) - started ))
+  echo "[package] ${plat}: bytecode precompiled in ${elapsed}s" >&2
+}
+
 assemble_one() {
   local plat="$1"
   local runtime="${GREEN_RUNTIMES}/${plat}"
@@ -261,6 +294,8 @@ assemble_one() {
 
   # macOS: reject Homebrew-linked native extensions before zipping.
   verify_no_homebrew_dylibs "${staging}/packages" "$plat"
+
+  compile_staged_packages "$plat" "$staging"
 
   {
     echo "platform=${plat}"

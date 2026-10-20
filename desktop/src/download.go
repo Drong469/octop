@@ -68,6 +68,21 @@ func ensurePortable(locale Locale, status func(string)) error {
 }
 
 func replacePortable(root string) error {
+	// Fresh install: unpack straight into place. Windows refuses to rename a
+	// directory while scanners/indexers still hold handles on the ~40k files we
+	// just wrote ("Access is denied"), so the ".new + rename" dance only pays
+	// off when there is an existing tree to swap out.
+	if _, err := os.Stat(root); err != nil {
+		if err := extractPortable(root); err != nil {
+			_ = os.RemoveAll(root)
+			return err
+		}
+		if !launchReady(root) {
+			return fmt.Errorf("portable extract missing launch.py or python under %s", root)
+		}
+		return nil
+	}
+
 	next := root + ".new"
 	previous := root + ".previous"
 	_ = os.RemoveAll(next)
@@ -81,35 +96,81 @@ func replacePortable(root string) error {
 	}
 
 	_ = os.RemoveAll(previous)
-	hadCurrent := false
-	if _, err := os.Stat(root); err == nil {
-		if err := os.Rename(root, previous); err != nil {
-			_ = os.RemoveAll(next)
-			return err
-		}
-		hadCurrent = true
+	if err := os.Rename(root, previous); err != nil {
+		_ = os.RemoveAll(next)
+		return err
 	}
 	if err := os.Rename(next, root); err != nil {
-		// A freshly extracted 36k-file tree races realtime scanners
-		// (Defender, indexing, third-party AV): the rename can hit a
-		// transient sharing violation right after extraction. Retry with
-		// backoff before giving up; previous stays intact for restore.
+		// A freshly extracted 40k-file tree races realtime scanners
+		// (Defender, indexing, third-party AV): the rename can hit a sharing
+		// violation that outlives a short backoff. Retry for a minute, then
+		// fall back to a plain copy — copy only needs read access and always
+		// works, at the cost of writing the tree twice.
 		var retryErr error
-		for delay := 750 * time.Millisecond; delay <= 6*time.Second; delay *= 2 {
+		deadline := time.Now().Add(time.Minute)
+		for delay := 750 * time.Millisecond; time.Now().Before(deadline); delay *= 2 {
 			time.Sleep(delay)
 			if retryErr = os.Rename(next, root); retryErr == nil {
 				break
 			}
+			if delay > 15*time.Second {
+				delay = 15 * time.Second
+			}
 		}
 		if retryErr != nil {
-			if hadCurrent {
-				_ = os.Rename(previous, root)
-			}
+			retryErr = copyTree(next, root)
+		}
+		if retryErr != nil {
+			_ = os.Rename(previous, root)
 			return retryErr
 		}
+		_ = os.RemoveAll(next)
 	}
 	_ = os.RemoveAll(previous)
 	return nil
+}
+
+// copyTree duplicates src into dst tree-wise. Used when the portable tree
+// cannot be renamed because the freshly written files are still held open.
+func copyTree(src, dst string) error {
+	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if info.IsDir() {
+			return os.MkdirAll(target, info.Mode().Perm())
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			link, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(link, target)
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		in, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, info.Mode().Perm())
+		if err != nil {
+			in.Close()
+			return err
+		}
+		_, copyErr := io.Copy(out, in)
+		in.Close()
+		if closeErr := out.Close(); copyErr == nil {
+			copyErr = closeErr
+		}
+		return copyErr
+	})
 }
 
 func portableVersion(root string) string {
@@ -228,21 +289,18 @@ func metadataVersion(text string) string {
 }
 
 func extractPortable(root string) error {
-	if os.Getenv("OCTOP_DESKTOP_PORTABLE_ZIP") != "" {
-		zipPath, err := bundledPortableZip()
-		if err != nil {
-			return err
-		}
-		return unzipGreen(zipPath, root)
-	}
-	if len(embeddedPortable) > 0 {
-		return unzipGreenBytes(embeddedPortable, root)
-	}
-	zipPath, err := bundledPortableZip()
+	zipPath, cleanup, err := portableZipOnDisk()
 	if err != nil {
 		return err
 	}
-	return unzipGreen(zipPath, root)
+	defer cleanup()
+	// Split extraction: Go unpacks runtime/, the bundled interpreter unpacks
+	// packages/ (see extract_split.go for why).
+	if err := extractGreenSplit(zipPath, root); err != nil {
+		// Never block an install on an interpreter quirk: redo with the Go path.
+		return unzipGreen(zipPath, root)
+	}
+	return nil
 }
 
 func bundledPortableZip() (string, error) {
@@ -287,14 +345,6 @@ func unzipGreen(zipPath, dest string) error {
 	return unzipGreenFiles(r.File, dest)
 }
 
-func unzipGreenBytes(data []byte, dest string) error {
-	r, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil {
-		return err
-	}
-	return unzipGreenFiles(r.File, dest)
-}
-
 func unzipGreenFiles(files []*zip.File, dest string) error {
 	_ = os.RemoveAll(dest)
 	if err := os.MkdirAll(dest, 0o755); err != nil {
@@ -302,63 +352,58 @@ func unzipGreenFiles(files []*zip.File, dest string) error {
 	}
 	// Zip root is Octop-<plat>/… — strip that prefix.
 	for _, f := range files {
-		name := f.Name
-		parts := strings.SplitN(name, "/", 2)
-		if len(parts) < 2 {
+		parts := strings.SplitN(f.Name, "/", 2)
+		if len(parts) < 2 || parts[1] == "" {
 			continue
 		}
-		rel := parts[1]
-		if rel == "" {
-			continue
-		}
-		target := filepath.Join(dest, filepath.FromSlash(rel))
-		if !strings.HasPrefix(target, filepath.Clean(dest)+string(os.PathSeparator)) && target != filepath.Clean(dest) {
-			return fmt.Errorf("illegal zip path %s", name)
-		}
-		if f.FileInfo().IsDir() {
-			if err := os.MkdirAll(target, 0o755); err != nil {
-				return err
-			}
-			continue
-		}
-		if f.Mode()&os.ModeSymlink != 0 {
-			rc, err := f.Open()
-			if err != nil {
-				return err
-			}
-			linkTarget, err := io.ReadAll(rc)
-			rc.Close()
-			if err != nil {
-				return err
-			}
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				return err
-			}
-			if err := os.Symlink(string(linkTarget), target); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return err
-		}
-		out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, f.Mode())
-		if err != nil {
-			rc.Close()
-			return err
-		}
-		_, err = io.Copy(out, rc)
-		out.Close()
-		rc.Close()
-		if err != nil {
+		if err := writeZipEntry(f, dest, parts[1]); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// writeZipEntry materialises one archive entry under dest. rel is the path
+// with the zip's root directory already stripped.
+func writeZipEntry(f *zip.File, dest, rel string) error {
+	target := filepath.Join(dest, filepath.FromSlash(rel))
+	if !strings.HasPrefix(target, filepath.Clean(dest)+string(os.PathSeparator)) && target != filepath.Clean(dest) {
+		return fmt.Errorf("illegal zip path %s", f.Name)
+	}
+	if f.FileInfo().IsDir() {
+		return os.MkdirAll(target, 0o755)
+	}
+	if f.Mode()&os.ModeSymlink != 0 {
+		rc, err := f.Open()
+		if err != nil {
+			return err
+		}
+		linkTarget, err := io.ReadAll(rc)
+		rc.Close()
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		return os.Symlink(string(linkTarget), target)
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return err
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return err
+	}
+	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, f.Mode())
+	if err != nil {
+		rc.Close()
+		return err
+	}
+	_, err = io.Copy(out, rc)
+	out.Close()
+	rc.Close()
+	return err
 }
 
 func waitHealth(locale Locale, base string, timeout time.Duration) error {

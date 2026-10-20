@@ -179,6 +179,9 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
   const [variantGroup, setVariantGroup] = useState<PresetGroup | null>(null);
   const apiKeySectionRef = useRef<HTMLDivElement>(null);
 
+  // Connectivity is a property of the connection params (provider / type /
+  // base_url / api_key). Model-list edits must NOT invalidate it: the user
+  // proves the endpoint once, then picks models freely.
   const resetTest = () => setTestPassed(false);
 
   const scrollToApiKey = () => {
@@ -279,19 +282,16 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
     const modelIds = extraPresetModels.map((m) => m.id);
     setSelectedModelIds(modelIds);
     presetForm.setFieldsValue({ selectedModels: modelIds });
-    resetTest();
   };
 
   const handleDeselectAll = () => {
     setSelectedModelIds([]);
     presetForm.setFieldsValue({ selectedModels: [] });
-    resetTest();
   };
 
   const handleSelectedModelsChange = (ids: string[]) => {
     setSelectedModelIds(ids);
     presetForm.setFieldsValue({ selectedModels: ids });
-    resetTest();
   };
 
   const buildWizardModels = (
@@ -480,7 +480,6 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
         input: ["text"],
       }));
     if (added.length === 0) return 0;
-    resetTest();
     if (target === "custom") {
       setCustomModels([...customModels, ...added]);
       return added.length;
@@ -661,7 +660,6 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
       entry.reasoning = true;
     }
     setExtraPresetModels((prev) => [...prev, entry]);
-    resetTest();
     const nextSelected = [...selectedModelIds, id];
     setSelectedModelIds(nextSelected);
     presetForm.setFieldsValue({
@@ -693,7 +691,6 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
     if (!providerName) {
       customForm.setFieldsValue({ name: id });
     }
-    resetTest();
     modelForm.resetFields();
     setAddingCustomModel(false);
   };
@@ -1069,7 +1066,6 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      resetTest();
                       setExtraPresetModels((prev) =>
                         prev.filter((x) => x.id !== m.id),
                       );
@@ -1201,7 +1197,6 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
                   className={setupStyles.wizardModelDeleteFab}
                   icon={<Trash2 size={14} />}
                   onClick={() => {
-                    resetTest();
                     setCustomModels((prev) =>
                       prev.filter((x) => x.id !== m.id),
                     );
