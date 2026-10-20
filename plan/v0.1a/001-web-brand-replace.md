@@ -142,3 +142,28 @@ Octop（腾讯开源，v1.0.2b7，MIT）是元控智能的技术基座。本阶�
 | PWA manifest 来源 | `dashboard/vite.config.ts:182`（`manifest:false` → 用 `public/manifest.json`） |
 | 资产母版 | `D:\openclaw\openclaw\img\LOGO.png`（1080×1080 蓝底白字「元控」；openclaw 的 `manifest.webmanifest` 品牌名即「元控智能」） |
 | 阶段 0 基线截图 | `%TEMP%\octop-ui-check\01~06.png` |
+
+## 12. 跨平台适配调研（2026-10-15 调研；**ARM64 已于 2026-10-16 构建成功**）
+
+**ARM64 落地记录（2026-10-16）**：领导设备为 Win10 ARM64（无 x64 模拟，amd64 包装不上）→ 启用上游 CI 通道：仓库改为 **public**（用户拍板，ARM 构建机仅公开仓库免费）+ 默认分支 develop→**main**（Actions 只在默认分支注册 workflow）+ 提交 `requirements-windows-arm64.txt`（762 行冻结清单，.gitignore 加例外）+ workflow 产物 glob 适配品牌名（`*` 替代 `Octop-` 前缀）。产出：`元控智能-desktop-windows-arm64-1.0.2b7.exe`（186MB，含原生冒烟导入测试通过——tiktoken 等 ARM64 依赖实测可装）。上游 overrides（`_common.sh write_green_overrides`）自动处理 cryptography==46.0.0 与 psycopg/sqlite-vec 排除。**注意：Artifacts 保留 14 天**；OfficeCLI 无 ARM64 版，office-suite 技能在 ARM 上降级不可用。
+
+**现状**：仅产出 Windows 安装包。上游三平台通道齐全，缺的是品牌层移植 + 构建 + 测试。
+
+**上游既有通道**：
+- macOS：`desktop/src/build/darwin/`（Info.plist + dmg 背景 + Taskfile 全套 .app/dmg 流程）、`package.sh darwin-arm64`
+- Linux：`desktop/src/build/linux/Taskfile.yml`、`package-linux-docker.sh`（Windows 上有 Docker 即可交叉构建绿包）
+- 桌面壳打包同样内嵌绿包 zip（darwin Taskfile L150-160，与 Windows 同机制）
+
+**已有修复的可移植性**：P6/P8/P9/全局身份/人格/浏览器网址全是 Python/Go/前端，天然跨平台；P4（NSIS/杀进程/explorer 拉起）与 start.bat 是 Windows 层，mac/linux 有自己的安装惯例，无需移植。
+
+**Mac（darwin-arm64）待办清单**（有 Mac 的前提，量级 1~2 天）：
+1. 品牌移植：`Info.plist`/`Info.dev.plist` 各 4 处 Octop 字样 + bundle id `com.tencent.octop`（改 id 不影响新装用户）、`darwin/Taskfile.yml:47` tmpdir 前缀（共 ~9 处，半小时）
+2. OfficeCLI：`package.sh` 只实现了 Windows 分支（officecli.exe），需确认上游有无 darwin 二进制；没有则 office-suite 技能在 mac 上降级不可用，其余功能正常
+3. 签名：无 Apple 开发者账号 → Gatekeeper「无法验证」，需右键打开或 `xattr -cr`——比 Windows SmartScreen 凶，内部使用可接受
+4. 绿包 darwin-arm64 与 .app/dmg 打包建议在真 Mac 上执行；Go 虽可交叉编译，dmg 流程走 mac 最省事
+
+**Linux 两条路线**：
+- 路线 A（推荐，零开发）：服务器形态——`package-linux-docker.sh` 构建服务端，浏览器访问 8088，功能与桌面版等价
+- 路线 B（中）：桌面壳需 webkit2gtk + CGO，Windows 无法交叉构建，需 Linux 环境（WSL2 可试有坑）；无明确 Linux 桌面用户前不值
+
+**决策门**：先确认团队里是否有 Mac/Linux 用户；有 Mac 用户再排 v0.2（品牌移植半天 + Mac 构建半天 + 真机测试半天）。
