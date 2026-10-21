@@ -1,6 +1,6 @@
 # 008 · 侧边栏精简与设置中心（WorkBuddy 风格）
 
-> 背景：侧边栏条目过多，希望模仿 WorkBuddy——主界面极简，配置类页面全部收进「设置中心」，从左下角用户栏进入。
+> 背景：侧边栏条目过多，需模仿 WorkBuddy 的组织方式——主界面极简，配置类页面全部收进「设置中心」，从左下角用户栏进入。
 > 2026-10-19 立档。关联：005（打包）、007（模型设置 UI，同为 UI 改造）。
 
 ## 1. 需求
@@ -24,7 +24,7 @@
 | 页面壳 | 目标页面均为 `PageShell`（自带标题/内部 Tabs/`?tab=`/路径段 tab）；权限按 `location.pathname` 判定（`RequirePermission`） |
 | 关键耦合 | `?tab=` 单参数被 5 个页面共读；路径段 tab 会 `navigate` 跳转；工作台/远程桌面 keep-alive + `FULLSCREEN_PATHS`；`SIDEBAR_NAV_KEYS` 为前后端持久化契约 |
 
-## 3. 决策（2026-10-19 用户拍板）
+## 3. 决策（2026-10-19）
 
 | # | 决策 |
 |---|---|
@@ -72,13 +72,13 @@ MainLayout
 | S3 | 注释隐藏「应用设置」导航项 | 侧栏无应用设置；直接访问 `/admin/advanced` 仍可用 | ✅ 2026-10-19（见 6.3） |
 | S4 | 设置中心外壳（settingsNav + SettingsCenterLayout + MainLayout 分流 + 返回） | 设置域内左侧分类导航、右侧页面正常、返回可用 | ✅ 2026-10-19（TDD 5 测试红→绿；tsc CLEAN；产物同步 14:24:17；见 6.4） |
 | S5 | 账号分类页（抽 AvatarDropdown settingsBody）+ 用户栏菜单改造 | 「设置」进中心；修改密码/退出不变 | ✅ 2026-10-19（TDD 红→绿 5/5；tsc CLEAN；产物同步 14:41:56；见 6.5） |
-| S6 | i18n + 完整验收 + 构建同步（+ 打包提交另议） | tsc/测试绿；用户实机验收 | ✅ 2026-10-19（双轴 code-review 并修复 6 项；tsc CLEAN；13/13 绿；产物同步 14:57:06；见 6.6） |
+| S6 | i18n + 完整验收 + 构建同步（+ 打包提交另议） | tsc/测试绿；实机验收 | ✅ 2026-10-19（双轴 code-review 并修复 6 项；tsc CLEAN；13/13 绿；产物同步 14:57:06；见 6.6） |
 
 ## 6. 问题与改动记录（随做随记）
 
-### 2026-10-19 · 附加：Setup 向导模型步与 007 对齐（用户提出）
+### 2026-10-19 · 附加：Setup 向导模型步与 007 对齐（新增）
 
-**背景**：007 只改了设置页（当时决定「向导先保留卡片」）。用户核对向导发现两处未对齐，要求修正：预置模型预填要去掉、测试连通后要自动拉列表。
+**背景**：007 只改了设置页（当时决定「向导先保留卡片」）。核对向导后发现两处未对齐，需修正：预置模型预填要去掉、测试连通后要自动拉列表。
 
 **现状核对结论**：向导没有「默认模型」字段 ✓；但（a）预置模板模型仍会预填并勾选；（b）只有「测试连接」，**完全不拉模型列表**。
 
@@ -95,15 +95,15 @@ MainLayout
 - 新增 `mergeRemoteModels(models, target)`（preset → `extraPresetModels`；custom → `customModels`，去重 + 默认勾选）
 - i18n：`wizard.model.fetchSuccess` / `fetchNoNew` / `fetchEmptyHint`（zh/en）
 
-**验证**：`tsc` CLEAN；`py_compile` 通过；前端产物与 `setup.py` 已同步用户绿包（16:13:42 / 16:09:05）。
+**验证**：`tsc` CLEAN；`py_compile` 通过；前端产物与 `setup.py` 已同步本机绿包（16:13:42 / 16:09:05）。
 **验证限制**：向导仅在 setup 未完成时出现；当前实例已完成 setup，需新装（或清空 `~/.octop`）才能实测。
 
 ### 2026-10-19 · S4 补充：用户栏「设置」入口（提前自 S5）
 
-用户实测反馈「没有任何能进设置的入口」（S4 只做了设置域内的左侧导航，入口在 S5）。
+实测问题：没有任何能进设置的入口（S4 只做了设置域内的左侧导航，入口在 S5）。
 
 - `components/AvatarDropdown.tsx`：新增菜单项「设置」（`Settings2` 图标，置于「个人设置」上方）→ `openSettingsCenter()` = `navigate(firstSettingsPath)`；`firstSettingsPath` 由 `buildSettingsNav(can)` 取第一个可访问项（普通用户落到个性化，管理员/有权限者按权限）。
-- **临时状态**：原「个人设置」Drawer 入口暂留（账号信息/头像/语言/配色/SSO 的过渡入口），S5 完成账号分类页后移除该临时项；「修改密码」按用户要求保持不动。
+- **临时状态**：原「个人设置」Drawer 入口暂留（账号信息/头像/语言/配色/SSO 的过渡入口），S5 完成账号分类页后移除该临时项；「修改密码」按约定保持不动。
 - 验证：`tsc` CLEAN；构建产物同步绿包（14:31:10）。
 
 ### 2026-10-19 · S5 账号分类页 + 用户栏收口（TDD）
@@ -119,7 +119,7 @@ MainLayout
 **AvatarDropdown 瘦身**（账号能力整体迁出）：
 - 删除 `settingsBody`（8166 字符）、账号 Drawer、`settingsOpen/saving/ssoProviders/ssoBindingKind/profileForm`、`handleSaveProfile/handleLocaleChange/handleBindOauth/handleUnbindOauth`、两段 SSO useEffect、菜单「个人设置」项
 - 清理 imports（Segmented/preferencesApi/applyUserLocale/ssoPopup/PaletteSwitcher/ProfileAvatarPicker/渠道图标等 12 项）
-- **保留**：「修改密码」Drawer（用户明确要求不动）、退出登录、外观切换、自定义导航、「设置」入口（`Settings2`）
+- **保留**：「修改密码」Drawer（明确要求不动）、退出登录、外观切换、自定义导航、「设置」入口（`Settings2`）
 - `onUserChange` prop 保留但组件内不再使用（标注兼容）
 
 **验证**：`tsc` CLEAN；`settingsNav` 5/5 + `layoutModeStorage` 5/5 绿；构建产物同步绿包（14:41:56）。
@@ -145,13 +145,13 @@ MainLayout
 | 权限闭包 `can` 在 rail 与菜单重复 | ✅ 抽 `canAccessSettings(user, perm)` 到 `settingsNav.ts`，两处共用 |
 | 中文字面量 fallback（`t(key, "中文")`）与 `t(labelKey, labelKey)` 兜底 | ✅ 补齐 `settingsCenter.*` zh/en（含 back），改为纯 key 调用 |
 | `onUserChange` 保留但无人用（Speculative Generality / Middle Man） | ✅ 从 props 与所有调用点删除（Sidebar 同步清理 `useSetCurrentUser`） |
-| 注释死代码（AGENTS 建议删除孤儿 import） | ⚠️ 保留——**用户明确要求「注释可逆」**（D5），用户指令优先于该仓库规范；已在代码注释中标明恢复方式 |
+| 注释死代码（AGENTS 建议删除孤儿 import） | ⚠️ 保留——**要求「注释可逆」**（D5），该约定优先于本仓库规范；已在代码注释中标明恢复方式 |
 | 重复 i18n key（account/accountTitle/groupAccount 同值） | 暂留（语义区分：页面标题/组标题/菜单项），不阻塞 |
 | `minimalPane`/`saveLayoutMode` 成为无人读的写 | 暂留（经典模式可逆性依赖），台账记录 |
 
 **测试**：`AvatarDropdown.displayName.test.tsx` 重写为 3 用例（菜单身份展示 / 「设置」跳转 `/settings/account` 且无抽屉 / 修改密码 Drawer footer 保留）——原用例依赖已删除的账号 Drawer。合计 **13/13 绿**（layoutMode 5 + settingsNav 5 + avatar 3）。
 
-**验证**：`tsc` CLEAN；`npm run build` 通过；产物同步用户绿包（14:57:06）。
+**验证**：`tsc` CLEAN；`npm run build` 通过；产物同步本机绿包（14:57:06）。
 
 ### 2026-10-19 · S1 布局默认改极简
 
@@ -170,7 +170,7 @@ MainLayout
   - `minimalPane` 解构移除；records pane 显示条件简化为 `!isRailCollapsed`；两处 `overflow: isMinimal && minimalPane==="records" ? hidden : auto` → `isMinimal ? hidden : auto`
   - 折叠态 icon rail 只画 `minimalPrimaryItems`
 - 中间态提醒：S2 后设置类页面暂无侧栏入口（S4/S5 设置中心接入），属预期。
-- 验证：`npx tsc -b` CLEAN；构建产物同步用户绿包（14:11:02）。
+- 验证：`npx tsc -b` CLEAN；构建产物同步本机绿包（14:11:02）。
 
 ### 2026-10-19 · S3 隐藏「应用设置」导航项
 

@@ -1,8 +1,8 @@
 # 001 · 第一阶段技术方案：Web 层品牌换脸（元控智能 / MetaControl AI）
 
-> 状态：待用户确认开工
+> 状态：待评审（未开始）
 > 日期：2026-10-13
-> 前置：阶段 0（原版基线跑通）已完成；grill-with-docs 审问已完成，术语见仓库根 `CONTEXT.md`
+> 前置：阶段 0（原版基线跑通）已完成；需求澄清（grill-with-docs）已完成，术语见仓库根 `CONTEXT.md`
 
 ---
 
@@ -12,7 +12,7 @@ Octop（腾讯开源，v1.0.2b7，MIT）是元控智能的技术基座。本阶�
 
 目标：**外行用户感知不到 Octop 来源**。代码层痕迹（包名、`OCTOP_` 环境变量、依赖名、LICENSE）不在本阶段范围——MIT 许可依法要求保留原版权声明，体验层与代码层脱钩是刻意设计。
 
-## 2. 决策记录（grill-with-docs 审问共识）
+## 2. 决策记录（需求澄清结论）
 
 | # | 决策点 | 结论 |
 |---|---|---|
@@ -87,8 +87,8 @@ Octop（腾讯开源，v1.0.2b7，MIT）是元控智能的技术基座。本阶�
 | B2 | index.html / manifest / locale 品牌文案（含分类清单） | 无 | 1 小时 |
 | B3 | 资产加工与替换（PIL 脚本，纯文件同名覆盖） | openclaw 资产已就位 ✅ | 1 小时 |
 | B4 | `npx tsc -b` + vitest 相关测试 + `npm run build` | B1–B3 | 10 分钟 |
-| B5 | 服务重启（用户窗口）→ 系统 Edge 截图对比基线 + 功能点检 | B4 | 15 分钟 |
-| B6 | 汇报 diff + 截图 → 用户确认 → 提交推送 | B5 | 10 分钟 |
+| B5 | 服务重启（约定的时间窗口）→ 系统 Edge 截图对比基线 + 功能点检 | B4 | 15 分钟 |
+| B6 | 汇报 diff + 截图 → 评审确认 → 提交推送 | B5 | 10 分钟 |
 
 ## 7. 验证标准
 
@@ -104,7 +104,7 @@ Octop（腾讯开源，v1.0.2b7，MIT）是元控智能的技术基座。本阶�
 
 ## 8. 提交策略（遵守「未确认不提交」红线）
 
-- B5 验证通过 → 汇报 diff 摘要 + 换脸前后截图 → **用户确认**
+- B5 验证通过 → 汇报 diff 摘要 + 换脸前后截图 → **评审确认**
 - commit 风格：conventional commits（中文），如 `feat(brand): replace web identity with MetaControl AI (YuanKong)`
 - push：`origin main`（GitHub 主仓库）+ `gitee main`（备份）；`upstream` 永不推
 - 注意：本仓库**未启用** `.githooks`（`make install-hooks` 未跑，且 Windows 无 make）——提交不触发 pre-commit，质量由 B4 手动验证保证
@@ -145,7 +145,7 @@ Octop（腾讯开源，v1.0.2b7，MIT）是元控智能的技术基座。本阶�
 
 ## 12. 跨平台适配调研（2026-10-15 调研；**ARM64 已于 2026-10-16 构建成功**）
 
-**ARM64 落地记录（2026-10-16）**：领导设备为 Win10 ARM64（无 x64 模拟，amd64 包装不上）→ 启用上游 CI 通道：仓库改为 **public**（用户拍板，ARM 构建机仅公开仓库免费）+ 默认分支 develop→**main**（Actions 只在默认分支注册 workflow）+ 提交 `requirements-windows-arm64.txt`（762 行冻结清单，.gitignore 加例外）+ workflow 产物 glob 适配品牌名（`*` 替代 `Octop-` 前缀）。产出：`元控智能-desktop-windows-arm64-1.0.2b7.exe`（186MB，含原生冒烟导入测试通过——tiktoken 等 ARM64 依赖实测可装）。上游 overrides（`_common.sh write_green_overrides`）自动处理 cryptography==46.0.0 与 psycopg/sqlite-vec 排除。**注意：Artifacts 保留 14 天**；OfficeCLI 无 ARM64 版，office-suite 技能在 ARM 上降级不可用。
+**ARM64 落地记录（2026-10-16）**：业务方设备为 Win10 ARM64（无 x64 模拟，amd64 包装不上）→ 启用上游 CI 通道：仓库改为 **public**（决策依据：ARM 构建机仅公开仓库免费）+ 默认分支 develop→**main**（Actions 只在默认分支注册 workflow）+ 提交 `requirements-windows-arm64.txt`（762 行冻结清单，.gitignore 加例外）+ workflow 产物 glob 适配品牌名（`*` 替代 `Octop-` 前缀）。产出：`元控智能-desktop-windows-arm64-1.0.2b7.exe`（186MB，含原生冒烟导入测试通过——tiktoken 等 ARM64 依赖实测可装）。上游 overrides（`_common.sh write_green_overrides`）自动处理 cryptography==46.0.0 与 psycopg/sqlite-vec 排除。**注意：Artifacts 保留 14 天**；OfficeCLI 无 ARM64 版，office-suite 技能在 ARM 上降级不可用。
 
 **现状**：仅产出 Windows 安装包。上游三平台通道齐全，缺的是品牌层移植 + 构建 + 测试。
 

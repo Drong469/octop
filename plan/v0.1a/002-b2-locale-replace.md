@@ -1,6 +1,6 @@
 # 002 · B2 技术方案：品牌文案替换清单（index.html / manifest / locales）
 
-> 状态：待用户确认（未动手）
+> 状态：待评审（未开工）
 > 规则依据：`CONTEXT.md` Language 节 —— 中文品牌位 → **元控智能**，英文品牌位 → **MetaControl AI**；`_Avoid_: Octop`
 > Slogan（D7）：`元控智能 - 让 AI 融入你的工作`
 

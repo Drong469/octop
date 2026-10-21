@@ -7,11 +7,11 @@
 
 ## 1. 需求原文与分诊
 
-### 1.1 领导反馈（用户转述，2026-10-19）
+### 1.1 需求反馈（2026-10-19）
 
 | # | 反馈 | 截图位置 |
 |---|---|---|
-| R1 | 模型设置页「预置提供商」的**卡片形式太占地方**，优化为**下拉列表**（用户要求：下拉也要美观） | `Settings > 模型`：19 张卡片网格 |
+| R1 | 模型设置页「预置提供商」的**卡片形式太占地方**，优化为**下拉列表**（约束：下拉样式需保持美观） | `Settings > 模型`：19 张卡片网格 |
 | R2 | **不要默认模型**——"模型更迭速度快，默认模型跟不上速度" | `配置 Xiaomi MiMo` 抽屉：「默认模型」下拉 |
 | R3 | 「**测试连接**」与「**获取模型列表**」**合二为一**：表面测试连接，实则同时拉取模型列表 | 同抽屉「兼容性」区两个按钮 |
 
@@ -34,10 +34,10 @@
 | # | 决策点 | 结论 |
 |---|---|---|
 | D1 | 预置列表形态 | **下拉选择器**：展开面板内为**小卡片网格，只显示 logo + 名称**（不再显示站点数/模型数/base_url/配置按钮等卡片详情） |
-| D2 | 点击预置卡片后 | **不使用弹窗**（领导要求）：详情配置在**页面下方内联展开**（位置在「自定义提供商」区域），预置信息已预填 |
+| D2 | 点击预置卡片后 | **不使用弹窗**（业务方要求）：详情配置在**页面下方内联展开**（位置在「自定义提供商」区域），预置信息已预填 |
 | D3 | 改造范围 | **只改 `Settings > 模型` 页**；Setup 向导模型步保留卡片，后续再统一 |
 | D4 | 多站点品牌 | 品牌一张小卡（带"N 个站点"小字）→ 点击先走现有 `VariantPickerDrawer` 选站点 → 再内联展开详情 |
-| D5 | 已配置的预置 | 小卡片显示**已配置角标**（绿点）；点击编辑。**2026-10-19 修订**：编辑统一为**页面内联面板**（`ProviderConfigModal inline`），不再用抽屉——与新建体验一致（原「编辑抽屉」决策作废，用户实测后要求统一） |
+| D5 | 已配置的预置 | 小卡片显示**已配置角标**（绿点）；点击编辑。**2026-10-19 修订**：编辑统一为**页面内联面板**（`ProviderConfigModal inline`），不再用抽屉——与新建体验一致（原「编辑抽屉」决策作废，实测后统一为内联） |
 | D6 | 合并按钮行为 | 点一下：「测试连接」→ 先测连通（快失败）→ 成功再拉模型列表 → 一条汇总提示「连接成功 · 延迟 Xms · 新增 N 个模型」；失败只报错不拉列表 |
 | D7 | 新模型状态 | **2026-10-19 修订**：拉取到的新模型**默认全部关闭（未启用）**，由用户自行勾选要用的模型；保存时若存在启用模型则设为当前模型（全关闭则不设）。原「默认启用」决策作废 |
 | D7b | 预置预填范围 | **2026-10-19 修订**：预置提供商点击后**不预填任何模型**（"管理模型"为空列表），只预填名称/类型/Base URL；模型由「测试连接」从官网自动拉取 |
@@ -118,10 +118,10 @@ async function handleTestAndFetch() {
 |---|---|---|---|---|
 | S1 | 抽取 `ProviderFormPanel` + `PresetMiniCard` | 表单主体从 `CustomProviderModal` 抽出（受控 initialValues/onSubmit/onCancel）；小卡片组件 | `npx tsc -b` 绿；Render 冒烟（预填值正确） | ✅ 2026-10-19（tsc CLEAN；见 4.1） |
 | S2 | 预置下拉选择器 | `PresetProviderSelect`（分区分组：云端/本地；多站点"N 个站点"；已配置角标；站点选择联动 `VariantPickerDrawer`） | 点击三路分发正确：单站点→展开/多站点→选站点→展开/已配置→编辑抽屉 | ✅ 2026-10-19（轻量 TDD：5 测试红→绿；tsc CLEAN；见 4.2） |
-| S3 | 页面接线 | `index.tsx`：替换预置区、内联面板展开逻辑、`+ 添加`复用面板、清理旧网格代码 | 页面无旧卡片残留；未保存切换有提醒 | ✅ 2026-10-19（tsc CLEAN + 构建同步用户绿包，待用户目验；见 4.3） |
+| S3 | 页面接线 | `index.tsx`：替换预置区、内联面板展开逻辑、`+ 添加`复用面板、清理旧网格代码 | 页面无旧卡片残留；未保存切换有提醒 | ✅ 2026-10-19（tsc CLEAN + 构建同步本机绿包，待目视核验；见 4.3） |
 | S4 | 删默认模型 + 合并按钮 | `ProviderConfigModal` 与 panel 同步：删字段、`handleTestAndFetch`、新模型默认启用 | 测试连接一次点击产出 汇总提示；无 model 字段回显 | ✅ 2026-10-19（TDD 7 测试 + 回归 12/12 绿；tsc CLEAN；产物已同步绿包 10:40:32；见 4.4） |
 | S5 | i18n + 样式 | 新文案 zh/en；面板与下拉样式对齐设计体系 | 中英文切换无 missing key | ✅ 2026-10-19（5 key 补齐 zh/en，校验 PASS；fallback 清理；产物同步 11:16:02） |
-| S6 | 验证 + 打包 | `npx tsc -b`；相关 vitest；本机壳内目验；绿包 zip（7z）→ wails3 → NSIS | 用户验收通过 + 安装包落 `bin/new` 且 zip 结构校验过 | ✅ 2026-10-19（用户全部验收通过；打包 12:03:50，见 4.7） |
+| S6 | 验证 + 打包 | `npx tsc -b`；相关 vitest；本机壳内目视核验；绿包 zip（7z）→ wails3 → NSIS | 验收通过 + 安装包落 `bin/new` 且 zip 结构校验过 | ✅ 2026-10-19（验收全部通过；打包 12:03:50，见 4.7） |
 | S7 | 本地与在线形态统一 | 本地 Tab 改小卡片下拉 + 内联编辑面板 + 紧凑服务开关行（新增 `LocalServiceToggle`/`LocalPresetTab`） | 本地：点卡片自动建 provider → 内联面板；开关行启停；面板内 Ollama/ONNX 专属区保留 | ✅ 2026-10-19（tsc CLEAN；产物同步 11:26:24；见 4.5） |
 | S8 | 对话界面模型选择 + 语音/模型入口互换 | 模型选择移到输入框右下角（复用现有 modelMenu），语音移入「+」菜单；本地面板 footer 间距修复 | 底部模型按钮打开面板（搜索/分组/reasoning/管理模型）；「+」菜单含语音项；测试 13/13 | ✅ 2026-10-19（tsc CLEAN；测试 13/13；产物同步 11:55:34；见 4.6） |
 
@@ -167,11 +167,11 @@ async function handleTestAndFetch() {
 - 已配置预置点击 → `ProviderConfigModal`（`editProvider` state）
 - 新增 `presetInitialModels()` 转换（`ProviderPresetModel` → `ProviderModel`）
 
-**验证**：`npx tsc -b` CLEAN；`npm run build` 产物已 `robocopy /MIR` 同步至用户绿包（10:15:11，174 个 js 资产），待用户重启壳目验第一波。
+**验证**：`npx tsc -b` CLEAN；`npm run build` 产物已 `robocopy /MIR` 同步至本机绿包（10:15:11，174 个 js 资产），待重启壳后目视核验第一波。
 
 **已知待收口**：内联面板切换预置时未加"未保存提醒"（S6 验收时评估是否必要）；i18n 新 key 仍为 fallback 形式（S5 统一）。
 
-### 2026-10-19 · S3 修正（用户首轮目验反馈，D9/D10）
+### 2026-10-19 · S3 修正（首轮目视核验，D9/D10）
 
 **D9 · 恢复云端/本地分区**：S3 首版把本地（Ollama/ONNX）与云端混在一处、丢了原有「云端 / 本地」Tabs。修正：
 - 恢复 `Tabs`（`models.presetCloud` / `models.presetLocal`）
@@ -180,12 +180,12 @@ async function handleTestAndFetch() {
 - 删除不再使用的 `renderPresetCards` / `renderPresetGrid` / `PresetGroupCard` / `PresetProviderCard` 引用（组件文件保留，供其他页复用）
 - 新增 `.localCardSlot` 样式
 
-**D10 · 下拉面板高度与方向（用户反馈「上拉框、看不全、是否有滚动条」）**：首版无 max-height、无滚动，且 antd 自动翻转在下方空间不足时向上弹出。修正：
+**D10 · 下拉面板高度与方向（首轮问题：向上弹出、内容看不全、无滚动条）**：首版无 max-height、无滚动，且 antd 自动翻转在下方空间不足时向上弹出。修正：
 - `.presetPanel` 加 `max-height: 420px; overflow-y: auto`（8px 细滚动条 + `overscroll-behavior: contain`）——**此前确实没有滚动条**
 - Popover `autoAdjustOverflow={false}` 强制向下展开；`getPopupContainer` 锚定父容器使其随页面滚动
 - 弹层 `overlayStyle maxWidth: 720` 保留
 
-**验证**：`tsc` CLEAN；`PresetProviderSelect` 测试 5/5 回归通过；构建产物已同步绿包（10:27:53），待用户二次目验。
+**验证**：`tsc` CLEAN；`PresetProviderSelect` 测试 5/5 回归通过；构建产物已同步绿包（10:27:53），待二次目视核验。
 
 ### 2026-10-19 · S4 删默认模型 + 合并「测试连接」（TDD）
 
@@ -203,11 +203,11 @@ async function handleTestAndFetch() {
 
 **决策记录（D11）**：`ProviderTestDraftBody.model_id` 后端必填 → 新建时若无模型，合并按钮跳过 test、直接拉列表（拉列表本身验证连通），避免"必须先有模型才能测"的死锁。
 
-**验证**：`tsc` CLEAN；构建产物同步用户绿包（10:40:32），待用户实测（建议用已配置的 MiMo 编辑抽屉验证真实链路，无需提供新 key）。
+**验证**：`tsc` CLEAN；构建产物同步本机绿包（10:40:32），待实测（建议用已配置的 MiMo 编辑抽屉验证真实链路，无需提供新 key）。
 
-### 2026-10-19 · S4 修正（用户实测反馈，D7 修订 / D7b 新增）
+### 2026-10-19 · S4 修正（实测反馈，D7 修订 / D7b 新增）
 
-**用户反馈**：删除已配置的 MiMo 后模拟"新配置提供商"，发现预置点击后「管理模型」仍带着预置的 4 个模型且默认启用——领导说的"不要默认模型"指的就是**管理模型下的预置模型列表**。
+**问题**：删除已配置的 MiMo 后按新配置流程复现，预置点击后「管理模型」仍带出预置的 4 个模型且默认启用。原需求"不要默认模型"的实际范围是**管理模型下的预置模型列表**，不止新建时的默认值。
 
 **修正**：
 1. `index.tsx`：删除 `presetInitialModels()`，预置点击**不再传 `initialModels`**（管理模型为空）——只预填 name/kind/base_url；模型等「测试连接」拉取
@@ -217,7 +217,7 @@ async function handleTestAndFetch() {
 
 **验证**：`tsc` CLEAN；构建产物同步绿包（10:48:18）。
 
-**待用户确认**：Base URL 仍保留预填（免用户查官网地址）；若领导要求 Base URL 也留空手填，再调整。
+**待定**：Base URL 仍保留预填（免去查官网地址）；若要求 Base URL 也留空手填，再调整。
 
 ### 2026-10-19 · 007 双轴 code-review 与修复（提交 8144d9f6 回溯评审）
 
@@ -245,11 +245,11 @@ async function handleTestAndFetch() {
 | compact picker 的 `"model"` 分支不可达 | ✅ `CompactPickerKey` 去 model，删 case/标题/openCompactPicker 特判 |
 | `ProviderConfigModal` open+inline 双开关 | ✅ `open` 改可选（inline 时忽略），父级不再传 |
 | 误导注释（byte-for-byte / LocalServiceCard） | ✅ 更正 |
-| 注释死代码（规范建议删） | ⚠️ 保留（用户要求可逆，用户指令优先） |
+| 注释死代码（规范建议删） | ⚠️ 保留（要求可逆，该约定优先于本仓库规范） |
 
 **验证**：`tsc` CLEAN；6 个测试文件 **39/39 绿**（providerConnection 8 + PresetProviderSelect 5 + ChatInputActionsRow 13 + settingsNav 5 + layoutMode 5 + AvatarDropdown 3）；`JSON OK`（双语文件语法）；构建产物同步绿包（15:14:46）。
 
-### 2026-10-19 · 修复「保存后仍弹未保存提示」（用户实测反馈）
+### 2026-10-19 · 修复「保存后仍弹未保存提示」（实测反馈）
 
 **现象**：配置完成后点「保存」，仍弹出浏览器原生「有未保存的修改，确定放弃并继续吗？」。
 
@@ -259,11 +259,11 @@ async function handleTestAndFetch() {
 
 **验证**：`tsc` CLEAN；构建产物同步绿包（15:23:40）。
 
-**追加（同日用户决策）**：**「取消」不再弹确认**——取消按钮本身就是"放弃修改"的明确表达（用户原话：点了取消说明不想改）。`closeInline` 直接关闭并清脏标记；切换预置/打开其他编辑仍保留提醒（避免误丢未保存内容）。产物同步绿包（15:29:55）。
+**追加（同日决策）**：**「取消」不再弹确认**——取消按钮本身就是"放弃修改"的明确表达。`closeInline` 直接关闭并清脏标记；切换预置/打开其他编辑仍保留提醒（避免误丢未保存内容）。产物同步绿包（15:29:55）。
 
-**再追加（同日用户决策）**：**切换预置 / 打开其他编辑也不再弹**——「未保存提醒」机制整体移除（用户明确不需要任何确认弹窗）。清理：`index.tsx` 的 `inlineDirtyRef/confirmDiscardInline/updateInlineDirty` 全部删除（打开/关闭/编辑直接执行）；`ProviderFormPanel` 删除 `onDirtyChange` prop、`dirtyRef/markDirty` 及 4 处调用；i18n 删除 `models.discardUnsavedConfirm`（zh/en）。`tsc` CLEAN；产物同步绿包（15:58:29）。
+**再追加（同日决策）**：**切换预置 / 打开其他编辑也不再弹**——「未保存提醒」机制整体移除（不需要任何确认弹窗）。清理：`index.tsx` 的 `inlineDirtyRef/confirmDiscardInline/updateInlineDirty` 全部删除（打开/关闭/编辑直接执行）；`ProviderFormPanel` 删除 `onDirtyChange` prop、`dirtyRef/markDirty` 及 4 处调用；i18n 删除 `models.discardUnsavedConfirm`（zh/en）。`tsc` CLEAN；产物同步绿包（15:58:29）。
 
-### 2026-10-19 · S4 二次修正：编辑统一内联（D5 修订，用户实测反馈）
+### 2026-10-19 · S4 二次修正：编辑统一内联（D5 修订，实测反馈）
 
 **反馈**：配置完成的卡片点「笔」打开的是抽屉，而新建是页面内联——体验不统一。
 
@@ -276,7 +276,7 @@ async function handleTestAndFetch() {
 
 **验证**：`tsc` CLEAN；测试回归 12/12；构建产物同步绿包（10:59:39）。
 
-### 2026-10-19 · 面板自动滚动 + 互斥（用户确认编辑内联后追加）
+### 2026-10-19 · 面板自动滚动 + 互斥（编辑内联定稿后追加）
 
 **需求**：点「笔」时自动滚动到内联面板位置；**初次配置（点预置小卡片）时也要同样滚动**。
 
@@ -304,7 +304,7 @@ async function handleTestAndFetch() {
 
 **样式**：S2/S3 已随组件落地（`.miniCard*`/`.presetPanel*`/`.formPanel*`/`.localCardSlot`），本轮无追加。
 
-### 2026-10-19 · S7 本地运行时形态统一（用户新增需求）
+### 2026-10-19 · S7 本地运行时形态统一（新增需求）
 
 **需求**：本地（Ollama / ONNX）也要和在线一样的形式（小卡片下拉 + 内联面板），不是原来的完整卡片 + 抽屉。
 
@@ -325,9 +325,9 @@ async function handleTestAndFetch() {
 
 **验证**：`tsc` CLEAN；构建产物同步绿包（11:26:24）。
 
-### 2026-10-19 · S8 对话界面模型选择 + 语音/模型入口互换（用户需求）
+### 2026-10-19 · S8 对话界面模型选择 + 语音/模型入口互换（新增需求）
 
-**用户判断**：语音输入频率低，把底部语音位置让给模型选择，语音移入「+」菜单——两个入口互换。
+**依据**：语音输入频率低，把底部语音位置让给模型选择，语音移入「+」菜单——两个入口互换。
 
 **改动（`pages/Chat/components/ChatInputActionsRow.tsx`）**：
 - **模型选择移到底部工具栏**：新增受控 `Popover`（`modelPopoverOpen`，placement=topRight）+ `Cpu` 图标按钮（tooltip 显示当前模型名，有选择时高亮），content 直接复用现有 `modelMenu`（搜索/Auto/按 provider 分组/reasoning 二级/管理模型入口）。`showModelPicker` 门控。
@@ -336,7 +336,7 @@ async function handleTestAndFetch() {
 - **清理**：删除 `handleVoicePressStart/End`、`voiceHeldRef`（press-and-hold 仅适用于实体按钮，菜单项无法按住）。
 - **模型面板关闭逻辑**：新增 `closeModelSurfaces()`（同时关 plus 菜单与新模型 Popover），modelMenu 内 3 处 `closePlusMenu` 替换。
 
-**附带修复（用户反馈"本地配置页局促"）**：`.formPanel` 内 `.modalFooter` 加 `margin-top:20px; padding-top:14px; border-top`（内联面板的 footer 不再紧贴"下载模型"行）。
+**附带修复（本地配置页布局局促）**：`.formPanel` 内 `.modalFooter` 加 `margin-top:20px; padding-top:14px; border-top`（内联面板的 footer 不再紧贴"下载模型"行）。
 
 **测试**：`ChatInputActionsRow.test.tsx` 更新——"模型从底部按钮打开"2 例（含搜索过滤）、"语音在 + 菜单内"3 例（click-to-toggle / hold 模式点按 start / streaming 时可用）、"+ 菜单 flyout 含语音项"1 例；合计 **13/13 绿**（先因断言旧位置红 6 例，按新位置重写后全绿）。
 
@@ -354,7 +354,7 @@ async function handleTestAndFetch() {
 
 **噪音处理**：wails3 打包改写了 `desktop/src/go.mod`（已知坑），需在提交前 `git checkout -- desktop/src/go.mod` 还原（本次曾尝试但审批超时，留待提交时处理）。
 
-### 2026-10-19 · 覆盖安装支持（用户提出「不卸载能否直接装」）
+### 2026-10-19 · 覆盖安装支持（不卸载直接安装）
 
 **发现**：新旧包的绿包版本标记都是 `1.0.2b7`，而壳只在「内嵌版本 > 已装版本」时替换绿包 → **不卸载覆盖安装会保留旧绿包（旧前端）**，用户感知为"装了但没变化"。
 

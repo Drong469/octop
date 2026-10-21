@@ -1,8 +1,15 @@
 # 001 · UI 修改与设计（v0.1b 汇总台账）
 
 > 状态：骨架已建，待需求补充（2026-10-20）
-> 定位：**v0.1b 期间所有 UI 相关的修改与设计决策的唯一入口**。领导反馈、设计稿、逐轮实现与验收记录全部追加到本文件，不再另开文档。
+> 定位：**v0.1b 期间 UI 相关的修改与设计决策的总台账**。零散小需求全部追加到本文件；成体系的单页重构单列为专题文档，在本文件 §0 索引登记。
 > 前序：`plan/v0.1a/007-ui-adjustments.md`（模型设置页重构）、`plan/v0.1a/008-sidebar-slim.md`（侧边栏精简 + 设置中心）已完成，属上一版台账；本文件从本期新需求 `R1` 起编号。
+
+## 0. 文档索引
+
+| 文档 | 范围 | 状态 |
+|---|---|---|
+| `001-ui-changes.md`（本文件） | v0.1b 零散 UI 需求台账（R1~R9） | 持续追加 |
+| [`003-settings-ui-revamp.md`](003-settings-ui-revamp.md) | 应用设置页整体改版（大改，独立专题；方案确定后在本文件登记对应 R 编号） | 需求讨论中（2026-10-21 起） |
 
 ## 1. 文档使用规则
 
@@ -17,7 +24,7 @@
 
 ## 2. 需求清单
 
-| # | 反馈原文（用户转述） | 涉及页面 | 分诊（纯 UI / 需后端 / 需打包） | 状态 |
+| # | 需求原文（转述） | 涉及页面 | 分诊（纯 UI / 需后端 / 需打包） | 状态 |
 |---|---|---|---|---|
 | R1 | 新装用户进入模型设置引导页，点「测试连通性」后拉模型列表并默认全选；此时只要改动模型勾选（如取消某个），就得**重新测一次连通性**才允许下一步 —— 不合理，连通性测一次即可，改模型不应再测 | 首启向导 · 模型设置步（`dashboard/src/pages/Setup/steps/ModelStep.tsx`） | 纯 UI（前端状态机，后端零改动） | ✅ 已验收（2026-10-20） |
 | R2 | 客户端窗口不能自由拉伸（拖边框无效），只有最大化按钮可用；希望能拉宽/拉高窗口 | 桌面壳主窗口（`desktop/src/main.go` + `desktop/src/window_chrome.go`） | 纯壳（Wails 窗口层，前端仅光标反馈） | ✅ 已验收（2026-10-20） |
@@ -28,16 +35,18 @@
 | R7 | 万一仍停在登录页（token 丢失等），桌面端应能一键回到会话，而不是面对一个没人知道密码的表单 | `pages/Login/index.tsx` + `api/desktopAutoLogin.ts` | 纯 UI（复用壳注入的 secret）；不新增后端接口、不改密码策略 | ✅ 已验收（2026-10-21，成功/失败/非桌面三分支均手工验证） |
 | R8 | 托盘设置里「最小化到托盘」默认是开的，用户按 X/最小化会被藏进托盘；要求**默认关闭**，只有用户主动打开才生效 | 桌面壳设置（`desktop/src/settings.go` + `main.go` 最小化钩子） | 纯壳（Go）；需重打包才对新装生效 | ✅ 已验收（b14，2026-10-21） |
 | R9 | 客户端已运行时再点快捷方式会启动**第二个客户端**（两个窗口 + 两个托盘图标），要求单实例 | `desktop/src/main.go`（新增 Wails `SingleInstance`）+ `process.go`（端口探测） | 纯壳（Go）；需重打包才生效 | ✅ 已验收（b14，2026-10-21） |
+| R10 | 暗色模式下插画四周有白色残留边（抠图未净），亮色模式看不出来；不紧急，之后顺手修 | 吉祥物插画资源（候选：`dashboard/public/octop-mascot-empty.png`、`octop-mascot-tasks.png`，待确认是哪一张） | 纯资源（重新抠图/换 PNG，前端零逻辑改动） | 待修（2026-10-21 记录，低优先级） |
+| R11 | 设置中心大改：账号 + 应用设置合并为「应用设置」，5 个 tab 隐藏入口保留逻辑；新增字体大小 / 网络代理 / 存储（含默认工作空间路径） | 设置中心（`pages/Settings/Account`、`settingsNav.ts`）+ `api/routers/settings.py` + Go 壳（目录对话框） | **跨端**：前端重构 + 后端新增 5 端点 + 壳改动；详见 `003-settings-ui-revamp.md` | 方案待确认（2026-10-21，见 003 §8） |
 
 ## 3. 决策记录
 
 | # | 决策点 | 结论 | 裁定日期 |
 |---|---|---|---|
-| D1 | 连通性结果的失效条件 | 只有**连接参数**变化才重置：切预置、切「预置/自定义」、改名称/API Key/Base URL；**模型列表的一切操作（勾选、全选、全不选、手动增删）不再重置** | 2026-10-20 用户确认 |
-| D2 | 测试通过后把模型全取消勾选，还能点「继续」吗 | 保持可点，由现有草稿校验兜底报「请先添加模型」（`collectPresetDraft` :347）；不新增按钮禁用规则 | 2026-10-20 按建议默认执行（用户未单独提出异议；如需改为禁用再说） |
-| D3 | R2 实现路径 | **A（推荐）**：注入 JS 监听窗口四边 6px 内的 mousedown → 走 Wails 既有 `wails:resize:<edge>` 消息；**B**：给主窗开 `Windows.WebView2CompositionHosting` 走 Wails 原生边缘命中；**C**：放弃无边框（不推荐） | 待用户选择 |
-| D4 | 边缘感应宽度 / 最大化时行为 | 6 CSS px；最大化态由壳注入 `window.__octopMaximised` 标志，边缘不响应（与 Wails 自身命中逻辑一致） | 待用户确认 |
-| D5 | R3 删除范围 | 输入框预览条的 chip 与历史消息上方的 chip **两处都删**；清空选择的能力由模型选择器里的「自动 / 使用智能体默认模型」承担（`ChatInputActionsRow.tsx:580-588` → `onModelChange(null)`），功能不丢 | 2026-10-20 用户确认「两处都删」 |
+| D1 | 连通性结果的失效条件 | 只有**连接参数**变化才重置：切预置、切「预置/自定义」、改名称/API Key/Base URL；**模型列表的一切操作（勾选、全选、全不选、手动增删）不再重置** | 2026-10-20 定稿 |
+| D2 | 测试通过后把模型全取消勾选，还能点「继续」吗 | 保持可点，由现有草稿校验兜底报「请先添加模型」（`collectPresetDraft` :347）；不新增按钮禁用规则 | 2026-10-20 按建议默认执行（未提出异议；如需改为禁用另行评估） |
+| D3 | R2 实现路径 | **A（推荐）**：注入 JS 监听窗口四边 6px 内的 mousedown → 走 Wails 既有 `wails:resize:<edge>` 消息；**B**：给主窗开 `Windows.WebView2CompositionHosting` 走 Wails 原生边缘命中；**C**：放弃无边框（不推荐） | 待定 |
+| D4 | 边缘感应宽度 / 最大化时行为 | 6 CSS px；最大化态由壳注入 `window.__octopMaximised` 标志，边缘不响应（与 Wails 自身命中逻辑一致） | 待定 |
+| D5 | R3 删除范围 | 输入框预览条的 chip 与历史消息上方的 chip **两处都删**；清空选择的能力由模型选择器里的「自动 / 使用智能体默认模型」承担（`ChatInputActionsRow.tsx:580-588` → `onModelChange(null)`），功能不丢 | 2026-10-20 定稿：两处都删 |
 
 ## 4. 技术方案
 
@@ -138,15 +147,15 @@
 | 编号 | 事项 | 实施要点 | 验证口径 | 状态 |
 |---|---|---|---|---|
 | S1 | 移除模型列表相关的 `resetTest` | 按 §4 表格删 8 行；在 `resetTest` 定义处补注释说明「仅连接参数变更才重置」 | `grep resetTest` 只剩连接参数类调用点；`npx tsc -b` 零错误 | ✅ 2026-10-20（剩 5 处：applyPreset / handleTest 入口 / 两表单 onValuesChange / 模式切换；tsc EXIT=0） |
-| S2 | 手工验收 | 需 setup 未完成的实例（新 `OCTOP_HOME` 或新装包）：测试连通 → 取消勾选/全不选/删模型/加模型 → 按钮仍可点、无需复测；改 API Key → 按钮回到禁用 | 逐项手工过一遍 | ✅ 2026-10-20 用户确认（b13 全新首启白板实例已测） |
+| S2 | 手工验收 | 需 setup 未完成的实例（新 `OCTOP_HOME` 或新装包）：测试连通 → 取消勾选/全不选/删模型/加模型 → 按钮仍可点、无需复测；改 API Key → 按钮回到禁用 | 逐项手工过一遍 | ✅ 2026-10-20 核验通过（b13 全新首启白板实例已测） |
 | S3 | R2 壳侧边缘缩放 | `window_chrome.go` 注入脚本加边缘判定与 `wails:resize:*`；`main.go` 挂最大化/还原状态注入 | `go build ./...` + `go vet` 绿；`window_chrome_test.go` 既有断言不破 | ✅ 2026-10-20（build/vet 绿；window_chrome_test 3/3 绿） |
 | S4 | R2 前端同款逻辑 | `desktopChrome.ts` 加边缘判定（与壳注入保持同阈值、同消息） | `npx tsc -b` 绿 | ✅ 2026-10-20（tsc EXIT=0；desktopChrome.test 14/14 绿） |
-| S5 | R2 手工验收 | 起开发壳：拖四边/四角可缩放、光标形态正确、最大化后边缘不响应、标题栏拖拽与双击最大化不受影响 | 用户目验 | ✅ 2026-10-20 用户实测「可以拖动了」（壳 `元控智能-resize-test.exe`） |
+| S5 | R2 手工验收 | 起开发壳：拖四边/四角可缩放、光标形态正确、最大化后边缘不响应、标题栏拖拽与双击最大化不受影响 | 人工目视核验 | ✅ 2026-10-20 实测通过：四边/四角可拖动（壳 `元控智能-resize-test.exe`） |
 | S6 | R3 移除两处模型 chip | 按 §4 R3 删预览条与历史标签的 model 分支，清理失效 props/import | `npx tsc -b` 绿；`ChatInput.prefill` / `MessageBubble.userAvatar` / `ChatInputActionsRow` 三文件全绿 | ✅ 2026-10-20（tsc EXIT=0；3 文件 20 用例全绿） |
-| S7 | R3 手工验收 | 选一个模型 → 输入框上方不再出现 chip；发一条消息 → 历史里也不出现；选择器「自动」仍能清空 | 用户目验 | ✅ 2026-10-20 用户实测「验证没问题」（前端已构建并同步进本机绿包） |
-| S8 | R5 移除「自定义导航」入口 | 删 `AvatarDropdown` 的 `onCustomizeNav` prop/菜单项；`Sidebar` 去掉 customizer 挂载与状态；删除 `SidebarNavCustomizer.tsx` + `.module.less`；清理 19 个失效 i18n 键 | `tsc` / `eslint` 绿；`sidebarNavLayout.test.ts` 7/7；前端已构建并同步 | ✅ 2026-10-21（管理员按用户下发的 `sidebar_nav` 布局仍生效；**用户已目验通过**） |
-| S9 | R6 移除「修改密码 / 退出登录」 | 删两个菜单项 + 整个改密 Drawer + `handleLogout`；清理 15 个失效 import、2 个失效 hook；单测改为断言两入口不存在 | `tsc` / `eslint` 绿；`AvatarDropdown.displayName.test.tsx` 3/3 | ✅ 2026-10-21（**用户已目验通过**） |
-| S10 | R7 登录页「使用本机账户登录」 | 按钮 + 失败提示；`desktopAutoLogin` 成功后保留 secret | 三分支手工验证：成功 / 失败 / 非桌面环境 | ✅ 2026-10-21（**用户已目验通过**，验完已删除临时退出入口并重建前端） |
+| S7 | R3 手工验收 | 选一个模型 → 输入框上方不再出现 chip；发一条消息 → 历史里也不出现；选择器「自动」仍能清空 | 人工目视核验 | ✅ 2026-10-20 实测通过（前端已构建并同步进本机绿包） |
+| S8 | R5 移除「自定义导航」入口 | 删 `AvatarDropdown` 的 `onCustomizeNav` prop/菜单项；`Sidebar` 去掉 customizer 挂载与状态；删除 `SidebarNavCustomizer.tsx` + `.module.less`；清理 19 个失效 i18n 键 | `tsc` / `eslint` 绿；`sidebarNavLayout.test.ts` 7/7；前端已构建并同步 | ✅ 2026-10-21（管理员按用户下发的 `sidebar_nav` 布局仍生效；**已目视核验通过**） |
+| S9 | R6 移除「修改密码 / 退出登录」 | 删两个菜单项 + 整个改密 Drawer + `handleLogout`；清理 15 个失效 import、2 个失效 hook；单测改为断言两入口不存在 | `tsc` / `eslint` 绿；`AvatarDropdown.displayName.test.tsx` 3/3 | ✅ 2026-10-21（**已目视核验通过**） |
+| S10 | R7 登录页「使用本机账户登录」 | 按钮 + 失败提示；`desktopAutoLogin` 成功后保留 secret | 三分支手工验证：成功 / 失败 / 非桌面环境 | ✅ 2026-10-21（**已目视核验通过**，验完已删除临时退出入口并重建前端） |
 
 ## 6. 问题与改动记录（随做随记）
 
@@ -169,7 +178,7 @@
 
 **装完要验的三件事**：①设置面板里「最小化到托盘」默认关闭；②双击快捷方式两次只出现一个窗口、一个托盘图标；③托盘菜单/窗口关闭仍能保活（回归）。
 
-**验收结果（2026-10-21，用户实测 b14）**：三项全部通过 —— 开关默认关闭、二次启动只剩一个窗口一个托盘图标、关窗保活行为未变。
+**验收结果（2026-10-21，b14 实测）**：三项全部通过 —— 开关默认关闭、二次启动只剩一个窗口一个托盘图标、关窗保活行为未变。
 
 ### 2026-10-21 · R9 单实例 + 顺带修掉一个 Windows 端口探测 bug
 
@@ -212,8 +221,8 @@ errors.Is(err, syscall.EADDRINUSE) = false
 
 ### 2026-10-21 · R5 / R6 验收通过（补记）
 
-- 用户在重建后的客户端里确认：侧边栏头像菜单只剩「外观 / 设置」，「自定义导航」「修改密码」「退出登录」三项均已消失，无功能异常。
-- 文档内所有「待目验」标记已清除（含 R2 的历史遗留状态）。
+- 验收（重建后的客户端）：侧边栏头像菜单只剩「外观 / 设置」，「自定义导航」「修改密码」「退出登录」三项均已消失，无功能异常。
+- 文档内所有「待目视核验」标记已清除（含 R2 的历史遗留状态）。
 
 ### 2026-10-21 · R7 登录页「使用本机账户登录」
 
@@ -245,7 +254,7 @@ errors.Is(err, syscall.EADDRINUSE) = false
 
 **踩到的坑（给以后验证的人）**：只让自动登录失败还不够——WebView 的 `localStorage` 里若还留着上一个 `auth_token`，`AuthGuard` 会直接放行，根本到不了登录页。彻底制造"无 token"状态要清 `%APPDATA%\元控智能.exe\EBWebView\Default\Local Storage\leveldb`（改名即可，验完改回）。同理，secret 若只是删掉，壳下次启动会重新生成，必须用**同名文件夹占位**才能让它写失败。
 
-**明确没做（用户要求控制范围，避免过度加工）**：`POST /api/desktop/repair`、启动静默预检、壳层"重置运行环境"。若将来确实出现"壳没注入 secret"的场景再排期。
+**明确不做（控制范围，避免过度加工）**：`POST /api/desktop/repair`、启动静默预检、壳层"重置运行环境"。若将来确实出现"壳没注入 secret"的场景再排期。
 
 ### 2026-10-21 · R6 移除「修改密码 / 退出登录」
 
@@ -283,9 +292,9 @@ errors.Is(err, syscall.EADDRINUSE) = false
 
 ### 2026-10-21 · R4 收官
 
-- 用户验收通过：「token 页可以收官了」。
+- 验收通过，token 页完成。
 - 最终形态：汇总页 = KPI 行 + **两张固定 300px 的图**（Token 消耗含双视图切换 / 请求次数），页面滚动；「按专家 / 按模型」保留环图 + 柱图 + 明细表；导出多一张「按天×模型」表。
-- 交付口径：解压、日期口径（当月整月、本地日）、Top3+其他、双视图、十字准线 tooltip、31 天上限、颜色统一，全部有测试或用户目验兜底。
+- 交付口径：解压、日期口径（当月整月、本地日）、Top3+其他、双视图、十字准线 tooltip、31 天上限、颜色统一，全部有测试或人工核验兜底。
 - 测试资产：`api.test.ts` 3、`trendData.test.ts` 8、`TrendChart.test.tsx` 2、`UsageStats.test.tsx` 5；后端 `test_usage_by_day_model.py` 4 + 集成 1。
 - 遗留（非阻塞）：**未打包**（后端改动只在源码与本机绿包）、**未提交 git**。
 
@@ -318,7 +327,7 @@ errors.Is(err, syscall.EADDRINUSE) = false
 
 ### 2026-10-20 · R4 / S12b 双图布局（Token 消耗 + 请求次数）
 
-- 问题：删掉环图后汇总页只剩一张固定高度的图，下方大片空白（用户截图红框）。
+- 问题：删掉环图后汇总页只剩一张固定高度的图，下方大片空白（见截图红框）。
 - 事实：`by_day_model` 每个桶本来就带 `model_calls`，无需新接口即可画「请求次数」。
 - 改动：
   - `trendData.ts` 增加 `TrendMetric = "tokens" | "calls"`，`buildTrendSeries(..., metric)` 按指标取值；新增单测「calls 按 model_calls 汇总」。
@@ -359,15 +368,15 @@ errors.Is(err, syscall.EADDRINUSE) = false
 
 **验证**：`trendData.test.ts` 7/7、`TrendChart.test.tsx` 2/2、`UsageStats.test.tsx` 5/5（合计 14 绿）；`npx tsc -b` EXIT=0；`eslint src/pages/Control/TokenUsage` EXIT=0。
 
-**同步到本机绿包**（便于目验）：前端 `npm run build` 后 robocopy 到 `~/.octop/portable/packages/octop/dashboard`；后端源码同步到 `packages/octop` 并清掉该包下 68 个 `__pycache__`（哈希校验 pyc 在源码被就地替换时不会自动失效，必须手动清）。
+**同步到本机绿包**（便于人工核验）：前端 `npm run build` 后 robocopy 到 `~/.octop/portable/packages/octop/dashboard`；后端源码同步到 `packages/octop` 并清掉该包下 68 个 `__pycache__`（哈希校验 pyc 在源码被就地替换时不会自动失效，必须手动清）。
 
-**视觉返工（同日，用户反馈"有点丑"）**：
+**视觉返工（同日，首版观感未达预期）**：
 - 默认区间改为**当月整月**（`defaultCurrentMonthRange()`，含 1 号到月末；测试 `api.test.ts` 锁定），`thisMonth` 快捷项同步改为整月。
 - 图表视觉对齐参考图：顶部水平图例（圆点 + 12px）、总计改为**面积曲线**（`Area` + 垂直渐变，蓝 #4f6ef7）、堆叠柱收窄到 9px 且带 2px 圆角、Y 轴改成紧凑格式（`formatCompact`：1.4万 / 12.3k）、X 轴按天数自动隔一天一个刻度、网格只留横向虚线。
 - 自定义 tooltip：日期标题 + 按值倒序的系列明细 + 分隔线下的总计行。
 - 验证：`api.test.ts` 1/1、`trendData.test.ts` 7/7、`TrendChart.test.tsx` 2/2、`UsageStats.test.tsx` 5/5；`tsc` / `eslint` 绿；已重建前端并同步进本机绿包。
 
-**第二轮视觉返工（同日，用户反馈"总计和模型同色/图例多余/柱子太细/曲线不够柔和"）**：
+**第二轮视觉返工（同日：总计与模型同色、图例冗余、柱子过细、曲线偏硬）**：
 - 总计曲线从图例移除（`legendType="none"`），描边改中性灰 `#94a3b8`（不再占用任何模型色），渐变填充同步改灰。
 - 曲线类型 `monotone` → **`basis`**（更松的样条，包络更柔）。
 - 堆叠柱 9px → **14px**、圆角 3px、透明度 0.9。
@@ -399,7 +408,7 @@ errors.Is(err, syscall.EADDRINUSE) = false
 - `src/octop/api/common/usage_xlsx.py`：`build_usage_xlsx()` 新增可选参数 `by_day_model`，追加一张纯表格 sheet（日期 / 模型 / 输入 / 命中缓存 / 未命中缓存 / 输出 / 总计 / 轮数），带合计行与自动筛选，不画图（目标态：让趋势图的数字可核对）。
 - `src/octop/api/routers/usage.py`：导出前多取一次 `by_day_model` 并传入 builder。
 - `src/octop/i18n/{zh,en}.json`：新增 `usage_export.sheet_by_day_model`（按天×模型 / By day × model）。
-- **口径统一（用户裁定「改吧」）**：`by_day` 的日期桶也改为按查看者本地时区截断（原为 UTC），避免与新的 `by_day_model` 差一天；`day_expr` 上移到分支外统一计算。新增 `test_by_day_buckets_use_local_day` 锁定行为。
+- **口径统一（决策）**：`by_day` 的日期桶也改为按查看者本地时区截断（原为 UTC），避免与新的 `by_day_model` 差一天；`day_expr` 上移到分支外统一计算。新增 `test_by_day_buckets_use_local_day` 锁定行为。
 - 测试：`tests/integration/test_usage_api.py::test_user_export_xlsx` 增断言（表名「按天×模型」、列头、单行、合计 22）；`pytest tests/integration/test_usage_api.py` 22/22；`pytest tests/unit/db/*usage*` 16/16；ruff / mypy 均通过。
 
 ### 2026-10-20 · R4 / S8 后端 `by_day_model` 完成
@@ -414,7 +423,7 @@ errors.Is(err, syscall.EADDRINUSE) = false
 
 ### 2026-10-20 · R4 需求对齐（grill 11 轮）
 
-- 用户给出目标态：小米 MIMO 用量面板（KPI 一行 + 大趋势图；总消耗按模型堆叠 + 总计曲线；单模型按缓存命中/未命中/输出堆叠）。
+- 目标态：小米 MIMO 用量面板（KPI 一行 + 大趋势图；总消耗按模型堆叠 + 总计曲线；单模型按缓存命中/未命中/输出堆叠）。
 - 关键事实核查：用量接口只有单维度聚合（`by_day`/`by_agent`/`by_model`），缺「天 × 模型」交叉 → 需新增 `by_day_model`（`infra/db/repos/usage.py:266-380` 加一个 `elif`）。
 - 计量语义确认：`total = input + output`（写入时算好，`:188`）；`input` 含缓存命中部分；命中率 = `cache_read / input`（`:382-386`）。
 - 产出：§7.3 需求规格（R4-1~R4-10）、§7.4 决策 D-R4-1~11、§7.5 技术方案（含接口 JSON 样例、计量语义表、前端实现要点、文件结构）、§7.6 验收标准 A1~A9、§7.7 步骤 S8~S14。
@@ -422,8 +431,8 @@ errors.Is(err, syscall.EADDRINUSE) = false
 
 ### 2026-10-20 · R1 验收通过（补记）
 
-- 用户在 b13 全新首启的白板实例上完成验证：连通性测试一次后，取消勾选/改动模型不再要求重测，「继续」保持可点。
-- 说明：此前 S2 一直标「待目验」，实际已在首启向导中验过，现补记为通过。
+- 验证（b13 全新首启白板实例）：连通性测试一次后，取消勾选/改动模型不再要求重测，「继续」保持可点。
+- 说明：此前 S2 一直标「待目视核验」，实际已在首启向导中验过，现补记为通过。
 
 ### 2026-10-20 · R3 实施（S6 完成）
 
@@ -435,9 +444,9 @@ errors.Is(err, syscall.EADDRINUSE) = false
 
 ### 2026-10-20 · R2 验收通过 + 启动慢的归因复核
 
-- 用户实测：窗口四边可拖动缩放，验收通过。
-- 期间用户报「一直停在加载界面」，实为**冷启动慢**，非本次改动引入：壳进程 10:14:52 启动 → 后端 10:15:53 开始建目录/编工具图 → 10:16:30 agent 起来 → 约 110s 后进界面。该 exe 是首次冷启动（旧客户端已关闭，后端由新壳完全自起），与 005 记录的「全新首建 ~70s + 现场编译 ~59s、冷机更慢」一致；改动只涉及注入 JS 与窗口事件钩子，不参与 boot 链路。
-- 后续启动应回落到 10~15s（热缓存）。compileall 首启加速仍按用户此前裁定「先记着」。
+- 实测结果：窗口四边可拖动缩放，验收通过。
+- 期间反馈「一直停在加载界面」，实为**冷启动慢**，非本次改动引入：壳进程 10:14:52 启动 → 后端 10:15:53 开始建目录/编工具图 → 10:16:30 agent 起来 → 约 110s 后进界面。该 exe 是首次冷启动（旧客户端已关闭，后端由新壳完全自起），与 005 记录的「全新首建 ~70s + 现场编译 ~59s、冷机更慢」一致；改动只涉及注入 JS 与窗口事件钩子，不参与 boot 链路。
+- 后续启动应回落到 10~15s（热缓存）。compileall 首启加速仍按此前结论「先记着」。
 
 ### 2026-10-20 · R2 实施（S3/S4 完成）
 
@@ -455,7 +464,7 @@ errors.Is(err, syscall.EADDRINUSE) = false
 - `dashboard/src/pages/Setup/steps/ModelStep.tsx`：删除 8 处 `resetTest()`（全选 / 全不选 / 单项勾选 / 手动加模型 ×2 / 删模型 ×2 / `mergeRemoteModels` 内部冗余）；`resetTest` 定义处补注释写明「连通性只与连接参数有关，模型列表变更不失效」。
 - 剩余 5 处调用点均为连接参数类：`applyPreset` / `handleTest` 入口 / 预设表单 `onValuesChange` / 自定义表单 `onValuesChange` / 模式切换。
 - 验证：Node 24 下 `npx tsc -b` **EXIT=0**。
-- 未做：未跑全量 vitest（该文件无既有测试，Setup 目录零测试文件）；未打包（按用户节奏，验收后统一打包）。
+- 未做：未跑全量 vitest（该文件无既有测试，Setup 目录零测试文件）；未打包（按既定节奏，验收后统一打包）。
 
 ### 2026-10-20 · 立档
 
@@ -516,7 +525,7 @@ errors.Is(err, syscall.EADDRINUSE) = false
 | D-R4-4 | 单模型下拉 | 列全部有消耗模型；默认消耗最高者；「其他」不可选；从总消耗切换时带过去已点选模型 | 2026-10-20 |
 | D-R4-5 | 时间轴 | 连续日期轴，刻度隔一天；缺数据补 0 | 2026-10-20 |
 | D-R4-6 | 区间与筛选器 | 上限 1 个月；保留 RangePicker + 快捷项；不做年/月选择器 | 2026-10-20 |
-| D-R4-6b | **「按月」的口径** | 指的是**当月整月**（10-01 → 10-31），不是"近 30 天"或"月至今"；默认区间改为当月整月，`thisMonth` 快捷项同步改为整月 | 2026-10-20（用户纠正） |
+| D-R4-6b | **「按月」的口径** | 指的是**当月整月**（10-01 → 10-31），不是"近 30 天"或"月至今"；默认区间改为当月整月，`thisMonth` 快捷项同步改为整月 | 2026-10-20（修正） |
 | D-R4-7 | 汇总页布局 | KPI → 趋势图（占满环图区域）；删按天 tab、删 I/O 环图；分布环图下沉 | 2026-10-20 |
 | D-R4-8 | KPI 卡片 | 7 项保留，仅视觉微调 | 2026-10-20 |
 | D-R4-9 | 导出 | 加「按天×模型」明细工作表 | 2026-10-20 |
@@ -613,6 +622,6 @@ pages/Control/TokenUsage/
 
 | 我此前的说法 | 事实 | 依据 |
 |---|---|---|
-| 「顶部第 7 项是『总费用』，数值等于总 Token 数（13,480），没有真实计价」 | **错**。第 7 项是「平均每轮」tokens（`tokenUsage.avgPerTurn`），页面从未有过费用卡片 | `dashboard/src/pages/Control/TokenUsage/index.tsx:272-276`；用户实机截图确认 |
+| 「顶部第 7 项是『总费用』，数值等于总 Token 数（13,480），没有真实计价」 | **错**。第 7 项是「平均每轮」tokens（`tokenUsage.avgPerTurn`），页面从未有过费用卡片 | `dashboard/src/pages/Control/TokenUsage/index.tsx:272-276`；实机截图确认 |
 
 教训：截图里被截断的卡片标签不能靠猜，应当直接查 `usageStatItems()` 的字段来源再下结论。
