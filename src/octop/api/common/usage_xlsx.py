@@ -332,6 +332,7 @@ def build_usage_xlsx(
     by_day: list[dict[str, Any]],
     by_agent: list[dict[str, Any]],
     by_model: list[dict[str, Any]],
+    by_day_model: list[dict[str, Any]] | None = None,
     agent_names: dict[str, str],
     usernames: dict[int, str],
     timezone: str,
@@ -557,6 +558,65 @@ def build_usage_xlsx(
         chart_anchor="G3",
         chart_kind="col",
     )
+
+    # --- By day × model (plain detail table, mirrors the dashboard trend chart) ---
+    if by_day_model is not None:
+        cross = wb.create_sheet(_label(loc, "sheet_by_day_model"))
+        cross_headers = [
+            _label(loc, "col_date"),
+            _label(loc, "col_model"),
+            _label(loc, "col_input_tokens"),
+            _label(loc, "col_cache_read_tokens"),
+            _label(loc, "col_uncached_input_tokens"),
+            _label(loc, "col_output_tokens"),
+            _label(loc, "col_total_tokens"),
+            _label(loc, "col_turns"),
+        ]
+        cross.append(cross_headers)
+        ordered = sorted(
+            by_day_model,
+            key=lambda b: (
+                str(b.get("key") or ""),
+                -int(b.get("total_tokens") or 0),
+            ),
+        )
+        for bucket in ordered:
+            cross.append(
+                [
+                    str(bucket.get("key") or ""),
+                    str(bucket.get("model") or ""),
+                    int(bucket.get("input_tokens") or 0),
+                    int(bucket.get("cache_read_tokens") or 0),
+                    int(bucket.get("uncached_input_tokens") or 0),
+                    int(bucket.get("output_tokens") or 0),
+                    int(bucket.get("total_tokens") or 0),
+                    int(bucket.get("turns") or 0),
+                ]
+            )
+        n_cross = len(ordered)
+        ncols_cross = len(cross_headers)
+        _style_header_row(cross, ncols_cross)
+        if n_cross:
+            _style_data_cells(
+                cross,
+                start_row=2,
+                end_row=1 + n_cross,
+                ncols=ncols_cross,
+                int_cols={3, 4, 5, 6, 7, 8},
+            )
+            _append_total_row(
+                cross,
+                locale=loc,
+                label_col=1,
+                sum_cols=[3, 4, 5, 6, 7, 8],
+                data_start=2,
+                data_end=1 + n_cross,
+                ncols=ncols_cross,
+            )
+            cross.auto_filter.ref = (
+                f"A1:{get_column_letter(ncols_cross)}{1 + n_cross}"
+            )
+        _autosize_columns(cross, ncols_cross)
 
     buf = BytesIO()
     wb.save(buf)

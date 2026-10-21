@@ -801,6 +801,7 @@
     "sheet_by_day": "By day",
     "sheet_by_agent": "By expert",
     "sheet_by_model": "By model",
+    "sheet_by_day_model": "By day × model",
     "chart_daily": "Daily tokens",
     "chart_by_agent": "Tokens by expert",
     "chart_by_model": "Tokens by model",

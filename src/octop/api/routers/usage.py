@@ -11,7 +11,9 @@ Query params:
   window      = today | yesterday | last_7d | last_30d | all
                 | day:YYYY-MM-DD | month:YYYY-MM
                 | range:YYYY-MM-DD:YYYY-MM-DD   (default last_30d)
-  granularity = total | by_day | by_agent | by_model            (default by_day)
+  granularity = total | by_day | by_agent | by_model | by_day_model  (default by_day)
+                by_day_model is a cross-tab (day × model); each bucket also
+                carries `model`.
 """
 
 from __future__ import annotations
@@ -172,12 +174,22 @@ def _export_response(
         window=window,
         granularity="by_model",
     )["buckets"]
+    # Cross-tab sheet: the numbers behind the dashboard's trend chart, so the
+    # chart can be reconciled without re-deriving them by hand.
+    by_day_model = _summary_or_raise(
+        server=server,
+        user_id=user_id,
+        agent_id=agent_id,
+        window=window,
+        granularity="by_day_model",
+    )["buckets"]
 
     payload = build_usage_xlsx(
         rows=rows,
         by_day=by_day,
         by_agent=by_agent,
         by_model=by_model,
+        by_day_model=by_day_model,
         agent_names=_agent_name_map(server),
         usernames=_username_map(server),
         timezone=timezone,

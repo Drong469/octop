@@ -28,9 +28,6 @@ import {
   CartesianGrid,
   Tooltip as RechartsTooltip,
   ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
   Legend,
 } from "recharts";
 import dayjs, { type Dayjs } from "dayjs";
@@ -39,106 +36,42 @@ import { useTranslation } from "react-i18next";
 import PageShell from "../../../layouts/PageShell";
 import { useIsMobile } from "../../../hooks/useIsMobile";
 import { UsageStats, type UsageStatItem } from "./UsageStats";
+import DonutCard from "./components/DonutCard";
+import TrendChart from "./components/TrendChart";
+import { daysFromWindow } from "./trendData";
 import { useUserRole } from "../../../hooks/useUserRole";
 import { request, requestBlob } from "../../../api/request";
 import { useAgent } from "../../../context/AgentContext";
-import { useTheme } from "../../../context/ThemeContext";
-import { brandPrimary } from "../../../styles/themePalettes";
 import { message } from "../../../utils/antdMessage";
 import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
+import {
+  AXIS_LINE,
+  AXIS_TICK,
+  BAR_MARGIN,
+  BAR_MARGIN_WITH_LEGEND,
+  CHART_HEIGHT,
+  CHART_TOOLTIP_STYLE,
+  IO_COLORS,
+  formatNumber,
+} from "./constants";
+import {
+  MAX_RANGE_DAYS,
+  clampRange,
+  defaultCurrentMonthRange,
+  fetchSummary,
+  rangeToWindowKey,
+  withinMaxRange,
+  usageExportFilename,
+  usageExportPath,
+  type UsageBucket,
+  type UsageSummary,
+  type UsageUserOption,
+} from "./api";
 import styles from "./index.module.less";
 
-interface UsageUserOption {
-  id: number;
-  username: string;
-  display_name: string | null;
-}
-
-interface UsageBucket {
-  key: string;
-  label: string;
-  input_tokens: number;
-  uncached_input_tokens: number;
-  cache_read_tokens: number;
-  cache_write_tokens: number;
-  output_tokens: number;
-  reasoning_tokens: number;
-  total_tokens: number;
-  model_calls: number;
-  turns: number;
-}
-
-interface UsageSummary {
-  window: string;
-  granularity: string;
-  range_start: number;
-  range_end: number;
-  input_tokens: number;
-  uncached_input_tokens: number;
-  cache_read_tokens: number;
-  cache_write_tokens: number;
-  output_tokens: number;
-  reasoning_tokens: number;
-  total_tokens: number;
-  model_calls: number;
-  cache_hit_percent: number;
-  turns: number;
-  avg_per_turn: number;
-  buckets: UsageBucket[];
-}
-
-type ViewMode = "summary" | "by_day" | "by_agent" | "by_model";
+// "by day" is gone: the summary trend chart already answers it.
+type ViewMode = "summary" | "by_agent" | "by_model";
 type DimGranularity = Exclude<ViewMode, "summary">;
-
-const CHART_COLORS = [
-  "#4f6ef7",
-  "#a06ef7",
-  "#22c55e",
-  "#f59e0b",
-  "#ef4444",
-  "#06b6d4",
-  "#ec4899",
-  "#84cc16",
-  "#64748b",
-  "#8b5cf6",
-];
-
-const IO_COLORS = {
-  input: "#4f6ef7",
-  output: "#a06ef7",
-};
-
-const CHART_TOOLTIP_STYLE = {
-  background: "var(--fn-bg-elevated)",
-  border: "1px solid var(--fn-border-secondary)",
-  borderRadius: 6,
-  fontSize: 12,
-};
-
-/** Shared axis / legend styling so ticks + legend never collide or clip. */
-const AXIS_TICK = { fontSize: 11, fill: "var(--fn-text-tertiary)" } as const;
-const AXIS_LINE = { stroke: "var(--fn-border-primary)" } as const;
-/** Plot insets: leave room for X ticks (bottom) and optional top legend. */
-const BAR_MARGIN = { top: 12, right: 16, bottom: 8, left: 4 } as const;
-const BAR_MARGIN_WITH_LEGEND = {
-  top: 32,
-  right: 16,
-  bottom: 8,
-  left: 4,
-} as const;
-
-const CHART_HEIGHT = {
-  bar: 280,
-} as const;
-
-function formatNumber(n: number): string {
-  return n.toLocaleString();
-}
-
-function formatDayTick(label: string): string {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(label)) return label.slice(5);
-  return label;
-}
 
 interface UsageBarSeries {
   dataKey: "input_tokens" | "output_tokens" | "turns" | "total_tokens";
@@ -281,7 +214,6 @@ function bucketColumnTitle(
   granularity: DimGranularity,
   t: (key: string) => string,
 ): string {
-  if (granularity === "by_day") return t("tokenUsage.date");
   if (granularity === "by_agent") return t("tokenUsage.expert");
   return t("tokenUsage.model");
 }
@@ -294,98 +226,6 @@ function resolveAgentLabels(
     ...b,
     label: agentNameById.get(b.key) ?? b.label ?? b.key,
   }));
-}
-
-/** By-day view: token stacked bars + turns bars side-by-side. */
-function DailyTrendCharts({
-  data,
-  emptyText,
-  tokensTitle,
-  turnsTitle,
-  inputLabel,
-  outputLabel,
-  turnsLabel,
-}: {
-  data: UsageBucket[];
-  emptyText: string;
-  tokensTitle: string;
-  turnsTitle: string;
-  inputLabel: string;
-  outputLabel: string;
-  turnsLabel: string;
-}) {
-  const { palette, isDark, customColor } = useTheme();
-  const turnsColor = brandPrimary(palette, isDark, customColor);
-  const empty = data.length === 0;
-
-  return (
-    <div className={styles.trendGrid}>
-      <Card
-        size="small"
-        title={tokensTitle}
-        className={`${styles.chartCard} ${styles.trendCard}`}
-      >
-        {empty ? (
-          <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description={emptyText}
-            style={{ padding: "24px 0" }}
-          />
-        ) : (
-          <UsageBarChart
-            data={data}
-            height={CHART_HEIGHT.bar}
-            showLegend
-            tickFormatter={formatDayTick}
-            series={[
-              {
-                dataKey: "input_tokens",
-                name: inputLabel,
-                fill: IO_COLORS.input,
-                stackId: "a",
-              },
-              {
-                dataKey: "output_tokens",
-                name: outputLabel,
-                fill: IO_COLORS.output,
-                stackId: "a",
-                radius: [3, 3, 0, 0],
-              },
-            ]}
-          />
-        )}
-      </Card>
-
-      <Card
-        size="small"
-        title={turnsTitle}
-        className={`${styles.chartCard} ${styles.trendCard}`}
-      >
-        {empty ? (
-          <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description={emptyText}
-            style={{ padding: "24px 0" }}
-          />
-        ) : (
-          <UsageBarChart
-            data={data}
-            height={CHART_HEIGHT.bar}
-            tickFormatter={formatDayTick}
-            series={[
-              {
-                dataKey: "turns",
-                name: turnsLabel,
-                fill: turnsColor,
-                radius: [3, 3, 0, 0],
-                maxBarSize: 36,
-              },
-            ]}
-          />
-        )}
-      </Card>
-    </div>
-  );
 }
 
 function toPieData(buckets: UsageBucket[], limit = 8) {
@@ -411,177 +251,25 @@ function toPieData(buckets: UsageBucket[], limit = 8) {
   ];
 }
 
-function fetchSummary(
-  windowKey: string,
-  granularity: string,
-  agentFilter: string | "all",
-  userFilter: number | "all" | null,
-): Promise<UsageSummary> {
-  const params = new URLSearchParams({ window: windowKey, granularity });
-  if (agentFilter !== "all") {
-    params.set("agent_id", agentFilter);
-  }
-  if (userFilter === "all") {
-    return request<UsageSummary>(`/admin/usage/summary?${params}`);
-  }
-  if (typeof userFilter === "number") {
-    params.set("user_id", String(userFilter));
-    return request<UsageSummary>(`/admin/usage/summary?${params}`);
-  }
-  return request<UsageSummary>(`/usage/summary?${params}`);
-}
-
-function usageExportPath(
-  windowKey: string,
-  agentFilter: string | "all",
-  userFilter: number | "all" | null,
-): string {
-  const params = new URLSearchParams({ window: windowKey });
-  if (agentFilter !== "all") {
-    params.set("agent_id", agentFilter);
-  }
-  if (userFilter === "all") {
-    return `/admin/usage/export.xlsx?${params}`;
-  }
-  if (typeof userFilter === "number") {
-    params.set("user_id", String(userFilter));
-    return `/admin/usage/export.xlsx?${params}`;
-  }
-  return `/usage/export.xlsx?${params}`;
-}
-
-/** ``{title}_{YYYY-MM-DD-YYYY-MM-DD}.xlsx`` — strip ``range:`` / ``day:`` kind tags. */
-function usageExportFilename(prefix: string, windowKey: string): string {
-  const rangeMatch = /^range:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/.exec(
-    windowKey,
-  );
-  if (rangeMatch) {
-    return `${prefix}_${rangeMatch[1]}-${rangeMatch[2]}.xlsx`;
-  }
-  const dayMatch = /^day:(\d{4}-\d{2}-\d{2})$/.exec(windowKey);
-  if (dayMatch) {
-    return `${prefix}_${dayMatch[1]}.xlsx`;
-  }
-  const monthMatch = /^month:(\d{4}-\d{2})$/.exec(windowKey);
-  if (monthMatch) {
-    return `${prefix}_${monthMatch[1]}.xlsx`;
-  }
-  const period =
-    windowKey.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_|_$/g, "") ||
-    "usage";
-  return `${prefix}_${period}.xlsx`;
-}
-
 const { RangePicker } = DatePicker;
-
-function rangeToWindowKey(range: [Dayjs, Dayjs] | null): string {
-  if (range === null) return "all";
-  const [start, end] = range;
-  return `range:${start.format("YYYY-MM-DD")}:${end.format("YYYY-MM-DD")}`;
-}
-
-function defaultLast30dRange(): [Dayjs, Dayjs] {
-  return [dayjs().add(-29, "day").startOf("day"), dayjs().endOf("day")];
-}
-
-function DonutCard({
-  title,
-  data,
-  emptyText,
-  colors = CHART_COLORS,
-}: {
-  title: string;
-  data: { name: string; value: number }[];
-  emptyText: string;
-  colors?: string[] | Record<string, string>;
-}) {
-  const colorFor = (name: string, index: number) => {
-    if (Array.isArray(colors)) return colors[index % colors.length];
-    return colors[name] ?? CHART_COLORS[index % CHART_COLORS.length];
-  };
-
-  const empty = data.length === 0 || data.every((d) => d.value === 0);
-
-  return (
-    <Card
-      size="small"
-      title={title}
-      className={`${styles.chartCard} ${styles.donutCard}`}
-    >
-      {empty ? (
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />
-      ) : (
-        <div className={styles.donutBody}>
-          {/* Plot flex-fills the card (same height as sibling charts); legend is fixed below. */}
-          <div className={styles.donutPlot}>
-            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-              <PieChart margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
-                <Pie
-                  data={data}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  innerRadius="50%"
-                  outerRadius="90%"
-                  paddingAngle={2}
-                  stroke="none"
-                >
-                  {data.map((entry, i) => (
-                    <Cell key={entry.name} fill={colorFor(entry.name, i)} />
-                  ))}
-                </Pie>
-                <RechartsTooltip
-                  formatter={(value) => formatNumber(Number(value ?? 0))}
-                  contentStyle={CHART_TOOLTIP_STYLE}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-          <ul className={styles.donutLegend}>
-            {data.map((entry, i) => (
-              <li key={entry.name} className={styles.donutLegendItem}>
-                <span
-                  className={styles.donutLegendSwatch}
-                  style={{ background: colorFor(entry.name, i) }}
-                  aria-hidden
-                />
-                <span className={styles.donutLegendLabel}>{entry.name}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </Card>
-  );
-}
 
 function SummaryView({
   totals,
-  byExpert,
-  byModel,
-  byDay,
+  crossBuckets,
+  windowKey,
   isMobile,
 }: {
   totals: UsageSummary;
-  byExpert: UsageBucket[];
-  byModel: UsageBucket[];
-  byDay: UsageBucket[];
+  crossBuckets: UsageBucket[];
+  windowKey: string;
   isMobile: boolean;
 }) {
   const { t } = useTranslation();
 
-  const ioData = useMemo(
-    () => [
-      { name: t("tokenUsage.input"), value: totals.input_tokens },
-      { name: t("tokenUsage.output"), value: totals.output_tokens },
-    ],
-    [totals.input_tokens, totals.output_tokens, t],
+  const trendDays = useMemo(
+    () => daysFromWindow(windowKey, crossBuckets.map((bucket) => bucket.key)),
+    [windowKey, crossBuckets],
   );
-
-  const expertPie = useMemo(() => toPieData(byExpert), [byExpert]);
-  const modelPie = useMemo(() => toPieData(byModel), [byModel]);
-  const dayBars = useMemo(() => [...byDay].reverse().slice(-14), [byDay]);
 
   return (
     <div className={styles.summaryBody}>
@@ -590,67 +278,26 @@ function SummaryView({
         overflowEnabled={!isMobile}
       />
 
-      <div
-        className={styles.pieGrid}
-        style={{
-          gridTemplateColumns: isMobile ? "1fr" : "repeat(3, minmax(0, 1fr))",
-        }}
-      >
-        <DonutCard
-          title={t("tokenUsage.ioBreakdown")}
-          data={ioData}
-          emptyText={t("tokenUsage.noRecordsInRange")}
-          colors={{
-            [t("tokenUsage.input")]: IO_COLORS.input,
-            [t("tokenUsage.output")]: IO_COLORS.output,
-          }}
+      {/* Two stacked panels, like the reference dashboard: tokens on top,
+          request count below. Heights are fixed on purpose — flexing them to
+          the leftover space squashes the charts into unreadable strips when the
+          window is not maximised; the page scrolls instead. */}
+      <div className={styles.summaryCharts}>
+        <TrendChart
+          buckets={crossBuckets}
+          days={trendDays}
+          height={300}
+          title={t("tokenUsage.trendTokensPanel")}
         />
-        <DonutCard
-          title={t("tokenUsage.expertBreakdown")}
-          data={expertPie}
-          emptyText={t("tokenUsage.noRecordsInRange")}
-        />
-        <DonutCard
-          title={t("tokenUsage.modelBreakdown")}
-          data={modelPie}
-          emptyText={t("tokenUsage.noRecordsInRange")}
+        <TrendChart
+          buckets={crossBuckets}
+          days={trendDays}
+          height={300}
+          metric="calls"
+          allowSingleView={false}
+          title={t("tokenUsage.trendCallsPanel")}
         />
       </div>
-
-      <Card
-        size="small"
-        title={t("tokenUsage.dailyTrend")}
-        className={`${styles.chartCard} ${styles.summaryTrendCard}`}
-      >
-        {dayBars.length === 0 ? (
-          <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description={t("tokenUsage.noRecordsInRange")}
-            style={{ padding: "24px 0" }}
-          />
-        ) : (
-          <UsageBarChart
-            data={dayBars}
-            fillParent
-            showLegend
-            series={[
-              {
-                dataKey: "input_tokens",
-                name: t("tokenUsage.input"),
-                fill: IO_COLORS.input,
-                stackId: "a",
-              },
-              {
-                dataKey: "output_tokens",
-                name: t("tokenUsage.output"),
-                fill: IO_COLORS.output,
-                stackId: "a",
-                radius: [3, 3, 0, 0],
-              },
-            ]}
-          />
-        )}
-      </Card>
     </div>
   );
 }
@@ -668,15 +315,11 @@ function DimensionView({
 }) {
   const { t } = useTranslation();
 
-  const chartBuckets = useMemo(() => {
-    if (granularity === "by_day") return [...buckets].reverse();
-    return buckets.slice(0, 20);
-  }, [buckets, granularity]);
+  const chartBuckets = useMemo(() => buckets.slice(0, 20), [buckets]);
 
   const pieData = useMemo(
-    () =>
-      granularity === "by_day" ? [] : toPieData(buckets, isMobile ? 6 : 10),
-    [buckets, granularity, isMobile],
+    () => toPieData(buckets, isMobile ? 6 : 10),
+    [buckets, isMobile],
   );
 
   return (
@@ -686,7 +329,7 @@ function DimensionView({
         overflowEnabled={!isMobile}
       />
 
-      {granularity !== "by_day" && pieData.length > 0 && (
+      {pieData.length > 0 && (
         <div
           className={styles.dimChartRow}
           style={{
@@ -729,18 +372,6 @@ function DimensionView({
             />
           </Card>
         </div>
-      )}
-
-      {granularity === "by_day" && (
-        <DailyTrendCharts
-          data={chartBuckets}
-          emptyText={t("tokenUsage.noRecordsInRange")}
-          tokensTitle={t("tokenUsage.dailyTrend")}
-          turnsTitle={t("tokenUsage.turnsDailyTrend")}
-          inputLabel={t("tokenUsage.input")}
-          outputLabel={t("tokenUsage.output")}
-          turnsLabel={t("tokenUsage.turns")}
-        />
       )}
 
       <Card
@@ -834,7 +465,7 @@ export default function TokenUsagePage() {
   const isAdmin = role === "admin";
   const isMobile = useIsMobile();
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(() =>
-    defaultLast30dRange(),
+    defaultCurrentMonthRange(),
   );
   const [view, setView] = useState<ViewMode>("summary");
   const [agentFilter, setAgentFilter] = useState<string | "all">("all");
@@ -844,9 +475,7 @@ export default function TokenUsagePage() {
 
   const [totals, setTotals] = useState<UsageSummary | null>(null);
   const [dimBuckets, setDimBuckets] = useState<UsageBucket[]>([]);
-  const [summaryExpert, setSummaryExpert] = useState<UsageBucket[]>([]);
-  const [summaryModel, setSummaryModel] = useState<UsageBucket[]>([]);
-  const [summaryDay, setSummaryDay] = useState<UsageBucket[]>([]);
+  const [summaryCross, setSummaryCross] = useState<UsageBucket[]>([]);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -886,14 +515,15 @@ export default function TokenUsagePage() {
       },
       {
         label: t("tokenUsage.last30d"),
-        value: defaultLast30dRange(),
+        value: [
+          dayjs().add(-29, "day").startOf("day"),
+          dayjs().endOf("day"),
+        ] as [Dayjs, Dayjs],
       },
       {
+        // "按月" means the calendar month: 10-01 → 10-31, not month-to-date.
         label: t("tokenUsage.thisMonth"),
-        value: [dayjs().startOf("month"), dayjs().endOf("day")] as [
-          Dayjs,
-          Dayjs,
-        ],
+        value: defaultCurrentMonthRange(),
       },
       {
         label: t("tokenUsage.lastMonth"),
@@ -928,7 +558,6 @@ export default function TokenUsagePage() {
   const viewOptions = useMemo(
     () => [
       { value: "summary", label: t("tokenUsage.summary") },
-      { value: "by_day", label: t("tokenUsage.byDay") },
       { value: "by_agent", label: t("tokenUsage.byExpert") },
       { value: "by_model", label: t("tokenUsage.byModel") },
     ],
@@ -961,15 +590,13 @@ export default function TokenUsagePage() {
     setError(null);
     try {
       if (view === "summary") {
-        const [expertRes, modelRes, dayRes] = await Promise.all([
-          fetchSummary(windowKey, "by_agent", agentFilter, adminUserFilter),
-          fetchSummary(windowKey, "by_model", agentFilter, adminUserFilter),
-          fetchSummary(windowKey, "by_day", agentFilter, adminUserFilter),
+        const [totalsRes, crossRes] = await Promise.all([
+          fetchSummary(windowKey, "total", agentFilter, adminUserFilter),
+          // Cross-tab feeds the trend chart (day axis × model stacks).
+          fetchSummary(windowKey, "by_day_model", agentFilter, adminUserFilter),
         ]);
-        setTotals(expertRes);
-        setSummaryExpert(resolveAgentLabels(expertRes.buckets, agentNameById));
-        setSummaryModel(modelRes.buckets);
-        setSummaryDay(dayRes.buckets);
+        setTotals(totalsRes);
+        setSummaryCross(crossRes.buckets);
         setDimBuckets([]);
       } else {
         const res = await fetchSummary(
@@ -1052,14 +679,30 @@ export default function TokenUsagePage() {
               value={dateRange}
               onChange={(values) => {
                 if (values?.[0] && values[1]) {
-                  setDateRange([values[0], values[1]]);
+                  const picked: [Dayjs, Dayjs] = [values[0], values[1]];
+                  if (!withinMaxRange(picked)) {
+                    message.warning(t("tokenUsage.rangeTooLong"));
+                    setDateRange(clampRange(picked));
+                    return;
+                  }
+                  setDateRange(picked);
                 } else {
                   setDateRange(null);
                 }
               }}
-              disabledDate={(current) =>
-                current != null && current.isAfter(dayjs().endOf("day"))
-              }
+              disabledDate={(current, info) => {
+                if (current == null) return false;
+                // No "future dates" rule: "本月" is the whole calendar month,
+                // which necessarily includes days that have not happened yet.
+                // Only the 31-day span is enforced, anchored on the date being
+                // picked (`info.from`) rather than the committed range — a
+                // stale start would grey out every later date and silently
+                // swallow preset clicks.
+                const from = info?.from;
+                if (!from) return false;
+                const upper = from.add(MAX_RANGE_DAYS - 1, "day").endOf("day");
+                return current.isAfter(upper);
+              }}
               presets={rangePresets}
               allowClear
               className={styles.toolbarFilterSelect}
@@ -1106,9 +749,8 @@ export default function TokenUsagePage() {
             view === "summary" ? (
               <SummaryView
                 totals={totals}
-                byExpert={summaryExpert}
-                byModel={summaryModel}
-                byDay={summaryDay}
+                crossBuckets={summaryCross}
+                windowKey={windowKey}
                 isMobile={isMobile}
               />
             ) : (

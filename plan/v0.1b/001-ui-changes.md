@@ -19,8 +19,10 @@
 
 | # | 反馈原文（用户转述） | 涉及页面 | 分诊（纯 UI / 需后端 / 需打包） | 状态 |
 |---|---|---|---|---|
-| R1 | 新装用户进入模型设置引导页，点「测试连通性」后拉模型列表并默认全选；此时只要改动模型勾选（如取消某个），就得**重新测一次连通性**才允许下一步 —— 不合理，连通性测一次即可，改模型不应再测 | 首启向导 · 模型设置步（`dashboard/src/pages/Setup/steps/ModelStep.tsx`） | 纯 UI（前端状态机，后端零改动） | 已实现，待目验 |
-| R2 | 客户端窗口不能自由拉伸（拖边框无效），只有最大化按钮可用；希望能拉宽/拉高窗口 | 桌面壳主窗口（`desktop/src/main.go` + `desktop/src/window_chrome.go`） | 纯壳（Wails 窗口层，前端仅光标反馈） | 方案待确认 |
+| R1 | 新装用户进入模型设置引导页，点「测试连通性」后拉模型列表并默认全选；此时只要改动模型勾选（如取消某个），就得**重新测一次连通性**才允许下一步 —— 不合理，连通性测一次即可，改模型不应再测 | 首启向导 · 模型设置步（`dashboard/src/pages/Setup/steps/ModelStep.tsx`） | 纯 UI（前端状态机，后端零改动） | ✅ 已验收（2026-10-20） |
+| R2 | 客户端窗口不能自由拉伸（拖边框无效），只有最大化按钮可用；希望能拉宽/拉高窗口 | 桌面壳主窗口（`desktop/src/main.go` + `desktop/src/window_chrome.go`） | 纯壳（Wails 窗口层，前端仅光标反馈） | 已实现，待目验 |
+| R3 | 对话界面支持主动选择模型后，输入框左上角会出现一个模型名 chip；历史消息上方也有同款。希望**都不要出现** | 对话页 · 输入框预览条 + 用户消息标签（`ChatInputPreviewBar.tsx` / `UserMessageComposerTags.tsx`） | 纯 UI（前端渲染，后端零改动） | ✅ 已验收（2026-10-20） |
+| R4 | Token 统计页整体改版：现状看不到日期、图不好看；目标态对齐小米 MIMO 用量面板（KPI + 大趋势图、按模型堆叠细柱 + 总计曲线、十字准线 tooltip） | Token 统计页（`pages/Control/TokenUsage/*`）+ 用量接口 | **跨端**：后端新增聚合粒度、导出加表，前端重构图表 | ✅ 已验收收官（2026-10-21），见 §7 |
 
 ## 3. 决策记录
 
@@ -30,6 +32,7 @@
 | D2 | 测试通过后把模型全取消勾选，还能点「继续」吗 | 保持可点，由现有草稿校验兜底报「请先添加模型」（`collectPresetDraft` :347）；不新增按钮禁用规则 | 2026-10-20 按建议默认执行（用户未单独提出异议；如需改为禁用再说） |
 | D3 | R2 实现路径 | **A（推荐）**：注入 JS 监听窗口四边 6px 内的 mousedown → 走 Wails 既有 `wails:resize:<edge>` 消息；**B**：给主窗开 `Windows.WebView2CompositionHosting` 走 Wails 原生边缘命中；**C**：放弃无边框（不推荐） | 待用户选择 |
 | D4 | 边缘感应宽度 / 最大化时行为 | 6 CSS px；最大化态由壳注入 `window.__octopMaximised` 标志，边缘不响应（与 Wails 自身命中逻辑一致） | 待用户确认 |
+| D5 | R3 删除范围 | 输入框预览条的 chip 与历史消息上方的 chip **两处都删**；清空选择的能力由模型选择器里的「自动 / 使用智能体默认模型」承担（`ChatInputActionsRow.tsx:580-588` → `onModelChange(null)`），功能不丢 | 2026-10-20 用户确认「两处都删」 |
 
 ## 4. 技术方案
 
@@ -97,17 +100,199 @@
 
 **工作量**：壳注入脚本 ~30 行 + 前端同款 ~25 行 + 壳侧 2 个事件钩子；`go build` / `tsc` 各一次。
 
+### R3 · 移除模型名 chip（输入框 + 历史消息）
+
+**现状实证**：
+
+| 事实 | 位置 |
+|---|---|
+| 输入框上方 chip：只要「有选中模型」就渲染，与是否有附件无关 | `ChatInputPreviewBar.tsx:103-107`（条件）、`:259-266`（JSX） |
+| 该 chip 还参与整条预览条的显隐（`hasContent` 含 `showModelChip`） | `ChatInputPreviewBar.tsx:109-116` |
+| 历史消息上方 chip：`context.model` 存在就 push 一个 `variant="model"` 标签 | `UserMessageComposerTags.tsx:118-125` |
+| 该函数还用于决定是否渲染标签行（`hasUserComposerTags` 含 `context.model`） | `UserMessageComposerTags.tsx:29-38`；调用点 `MessageBubble.tsx:674-675` |
+| 清空模型选择的能力另有入口：选择器顶部「自动 / 使用智能体默认模型」→ `onModelChange(null)` | `ChatInputActionsRow.tsx:580-588` |
+| 无单测断言这两个 chip | 全仓 grep `ChatInputPreviewBar` / `contextChipModel` 无测试引用 |
+
+**方案**：两处芯片整体移除，顺带清掉随之失效的 props/import：
+
+- `ChatInputPreviewBar.tsx`：删 `showModelChip` 与 chip JSX、`selectedModel` / `onModelChange` 两个 props、`Cpu` 与 `modelShortLabel` import；`hasContent` 去掉 model 项。
+- `ChatInput.tsx:810-818`：不再向预览条传 `selectedModel` / `onModelChange`（`ChatInput` 内部其它逻辑照常用这两个值）。
+- `UserMessageComposerTags.tsx`：删 model 标签块、`hasUserComposerTags` 里的 `context.model`、`Cpu` 与 `modelShortLabel` import。
+
+**不做的事**：
+- 不删 `ContextChip` 的 `model` 变体与 `.contextChipModel` 样式（其它位置可能复用，删了反而引入风险）。
+- 不改模型选择器的交互与「自动」项。
+- 不改 `composerContext` 里仍然记录 `model` 的字段（属于消息元数据，只是不再展示）。
+
+**已知取舍**：聊天记录里将看不出「这条消息用了哪个模型」。如需追溯，可看轨迹/用量面板（`TrajectoryMetricsBar` 等），不依赖 chip。
+
+**工作量**：3 个文件、约 20 行删除；`tsc -b` + 3 个相关测试文件。
+
 ## 5. 步骤执行表
 
 | 编号 | 事项 | 实施要点 | 验证口径 | 状态 |
 |---|---|---|---|---|
 | S1 | 移除模型列表相关的 `resetTest` | 按 §4 表格删 8 行；在 `resetTest` 定义处补注释说明「仅连接参数变更才重置」 | `grep resetTest` 只剩连接参数类调用点；`npx tsc -b` 零错误 | ✅ 2026-10-20（剩 5 处：applyPreset / handleTest 入口 / 两表单 onValuesChange / 模式切换；tsc EXIT=0） |
-| S2 | 手工验收 | 需 setup 未完成的实例（新 `OCTOP_HOME` 或新装包）：测试连通 → 取消勾选/全不选/删模型/加模型 → 按钮仍可点、无需复测；改 API Key → 按钮回到禁用 | 逐项手工过一遍 | 待用户目验（需未完成 setup 的实例） |
+| S2 | 手工验收 | 需 setup 未完成的实例（新 `OCTOP_HOME` 或新装包）：测试连通 → 取消勾选/全不选/删模型/加模型 → 按钮仍可点、无需复测；改 API Key → 按钮回到禁用 | 逐项手工过一遍 | ✅ 2026-10-20 用户确认（b13 全新首启白板实例已测） |
 | S3 | R2 壳侧边缘缩放 | `window_chrome.go` 注入脚本加边缘判定与 `wails:resize:*`；`main.go` 挂最大化/还原状态注入 | `go build ./...` + `go vet` 绿；`window_chrome_test.go` 既有断言不破 | ✅ 2026-10-20（build/vet 绿；window_chrome_test 3/3 绿） |
 | S4 | R2 前端同款逻辑 | `desktopChrome.ts` 加边缘判定（与壳注入保持同阈值、同消息） | `npx tsc -b` 绿 | ✅ 2026-10-20（tsc EXIT=0；desktopChrome.test 14/14 绿） |
 | S5 | R2 手工验收 | 起开发壳：拖四边/四角可缩放、光标形态正确、最大化后边缘不响应、标题栏拖拽与双击最大化不受影响 | 用户目验 | ✅ 2026-10-20 用户实测「可以拖动了」（壳 `元控智能-resize-test.exe`） |
+| S6 | R3 移除两处模型 chip | 按 §4 R3 删预览条与历史标签的 model 分支，清理失效 props/import | `npx tsc -b` 绿；`ChatInput.prefill` / `MessageBubble.userAvatar` / `ChatInputActionsRow` 三文件全绿 | ✅ 2026-10-20（tsc EXIT=0；3 文件 20 用例全绿） |
+| S7 | R3 手工验收 | 选一个模型 → 输入框上方不再出现 chip；发一条消息 → 历史里也不出现；选择器「自动」仍能清空 | 用户目验 | ✅ 2026-10-20 用户实测「验证没问题」（前端已构建并同步进本机绿包） |
 
 ## 6. 问题与改动记录（随做随记）
+
+### 2026-10-21 · R4 收官
+
+- 用户验收通过：「token 页可以收官了」。
+- 最终形态：汇总页 = KPI 行 + **两张固定 300px 的图**（Token 消耗含双视图切换 / 请求次数），页面滚动；「按专家 / 按模型」保留环图 + 柱图 + 明细表；导出多一张「按天×模型」表。
+- 交付口径：解压、日期口径（当月整月、本地日）、Top3+其他、双视图、十字准线 tooltip、31 天上限、颜色统一，全部有测试或用户目验兜底。
+- 测试资产：`api.test.ts` 3、`trendData.test.ts` 8、`TrendChart.test.tsx` 2、`UsageStats.test.tsx` 5；后端 `test_usage_by_day_model.py` 4 + 集成 1。
+- 遗留（非阻塞）：**未打包**（后端改动只在源码与本机绿包）、**未提交 git**。
+
+### 2026-10-21 · R4 / S13c 「本月」仍失效 + 两视图配色不统一
+
+- **「本月」失效**：`disabledDate` 里还留着「禁止选择未来日期」。当今天是 10-21 时，「本月 = 10-01~10-31」含未来日期 → 整个 preset 被判非法并静默丢弃。修法：**移除未来日期限制**，只保留 31 天跨度上限（与"按月 = 当月整月"的定义一致）。
+- **配色不统一**：总消耗按 `TREND_PALETTE[i]` 取色，单模型却写死了三段色（且顺序错位）。修法：单模型的三个分段也改用 `TREND_PALETTE[0..2]`，两个视图共用同一调色板与顺序——颜色含义统一为「第 N 个系列」，与参考产品一致。
+- 验证：`tsc`/`eslint` 绿；前端重建同步（2026-10-21 08:51）。
+
+### 2026-10-20 · R4 / S13b 快捷项失效（我自己引入的回归）
+
+- 现象：点「今天 / 昨天 / 近 7 天 / 本月 / 上月」无任何反应，日历输入框数值不变。
+- 根因：`disabledDate` 用**已提交区间的起点** `dateRange[0]` 当上界锚点。当前选中 09-01~09-30 时上界被算成 10-01，antd 在应用 presets 时会用 `disabledDate` 校验新值，于是「本月 10-01~10-31」被判为不可选并**静默丢弃**。
+- 修法：改用 antd 回调参数 `info.from`（正在选的起点）作锚点；无 `from` 时只禁未来日期。这样快捷项与手动选择的校验口径一致，也不会出现"旧起点锁死新选择"。
+- 验证：`tsc`/`eslint` 绿，前端重建同步（18:00）。教训：**受控组件里用自身状态参与"候选值"的校验，会把后续选择一起锁死**。
+
+### 2026-10-20 · R4 / S13 区间上限（TDD）
+
+- 测试缝：`rangeDayCount` / `withinMaxRange` / `clampRange`（`api.ts`，纯函数）。
+- 先红后绿：①整月（10-01..10-31）判定通过、多一天（10-01..11-01）不通过；②超限区间收窄为「起始日 + 30 天」。
+- 交互落地：`RangePicker.onChange` 超限时 `message.warning` 并 `clampRange`；`disabledDate` 在选完起始日后把「起始 + 31 天」之后的日期置灰，让上限**可见**而不只是被拦截。
+- i18n：`tokenUsage.rangeTooLong`（中英）。
+- 验证：`api.test` 3/3、`trendData` 8/8、`TrendChart` 2/2、`UsageStats` 5/5；`tsc`/`eslint` 绿；已重建前端并同步（17:54）。
+
+### 2026-10-20 · R4 / S12c 图表锁定高度（非最大化窗口被压扁）
+
+- 现象：`fill` + `flex: 1 1 0` 在非最大化窗口把两张图各压到 ~150px，坐标轴挤成一团。
+- 结论：**与 MIMO 一致——图表固定高度、页面整体滚动**，不做弹性伸缩。
+- 改动：两张图 `height={300}`（去掉 `fill`）；`.summaryCharts` 改为 `flex: 0 0 auto`；`fill` 能力保留在组件里（`trendFillCard`），供将来需要撑满的场景使用。
+
+### 2026-10-20 · R4 / S12b 双图布局（Token 消耗 + 请求次数）
+
+- 问题：删掉环图后汇总页只剩一张固定高度的图，下方大片空白（用户截图红框）。
+- 事实：`by_day_model` 每个桶本来就带 `model_calls`，无需新接口即可画「请求次数」。
+- 改动：
+  - `trendData.ts` 增加 `TrendMetric = "tokens" | "calls"`，`buildTrendSeries(..., metric)` 按指标取值；新增单测「calls 按 model_calls 汇总」。
+  - `TrendChart` 增加 `metric` / `title` / `allowSingleView` / `fill` 四个 props：请求次数图不显示"单模型"切换（该分解只对 token 有意义），并用 `fill` 撑满剩余高度。
+  - 汇总页改为上下两张：`Token 消耗`（含视图切换）+ `请求次数`（按模型堆叠）。
+  - 新增样式 `.summaryCharts` / `.trendFillCard` / `.trendTitle` / `.trendControls`；新增 i18n `trendTokensPanel` / `trendCallsPanel`。
+- 验证：`trendData` 8/8、`TrendChart` 2/2；`tsc` / `eslint` 绿；已重建前端并同步（17:43）。
+
+### 2026-10-20 · R4 / S12 布局调整（删按天、环图下沉）
+
+- `ViewMode` 收敛为 `summary | by_agent | by_model`，删除「按天」tab 与 `DailyTrendCharts`（约 92 行）、`dayBars` 相关分支。
+- 汇总页只留「KPI + 趋势图」：删掉三个环图（I/O 占比、专家分布、模型分布）与旧的每日柱图卡片；`SummaryView` 的 props 从 7 个减到 4 个。
+- 专家/模型分布环图**本就在** `DimensionView` 里（`by_agent`/`by_model` 页各有一个环图 + 柱图 + 明细表），因此无需新建，只删掉 `granularity === "by_day"` 的分支条件。
+- 汇总页取数简化为 `total` + `by_day_model` 两次并发请求（原先 4 次：by_agent / by_model / by_day / by_day_model），少两次往返。
+- 清理失效导入：`useTheme`、`brandPrimary`、`formatDayTick`；`bucketColumnTitle` 去掉 `by_day` 分支。
+- 验证：`tsc` EXIT=0、`eslint` EXIT=0；`api.test` 1 + `trendData` 7 + `TrendChart` 2 + `UsageStats` 5 = **15 例全绿**；已重建前端并同步进本机绿包（17:36）。
+
+### 2026-10-20 · R4 / S11 趋势图（TDD，含原 S14）
+
+**测试缝（动手前声明，取自 §7.6 A1~A5）**：①`buildTrendSeries`（连续日期 + Top3/其他 + 总计）；②`buildSingleModelSeries`（命中/未命中/输出三段）；③`daysFromWindow`（窗口 → 完整日期序列）；④`TrendChart` 组件（视图切换、默认模型、空态）。
+
+**红绿循环（每步先写失败测试）**：
+
+| 循环 | 测试 | 实现 |
+|---|---|---|
+| 1 | 日期轴连续、缺失日补 0 | `buildTrendSeries` 最小实现 |
+| 2 | Top3 + 「其他」聚合 | 按模型总量排序取前 3，其余折叠 |
+| 3 | 单模型三段 + 总计 | `buildSingleModelSeries` |
+| 4 | 单模型下拉按消耗排序 | `listModelOptions` |
+| 5 | 窗口 → 完整日期（range/month/day/回退） | `daysFromWindow` |
+| 6 | 组件：默认总消耗视图、切单模型、默认选最高消耗模型、空态 | `TrendChart.tsx` + i18n 键 + 两个 less 类 |
+
+**落地细节**：
+- 新增 `trendData.ts`（纯函数，无 recharts 依赖）、`components/TrendChart.tsx`（`ComposedChart`：`Bar` 细柱 `maxBarSize=10` + `Line type="monotone"` + 虚线 `cursor`）。
+- `index.tsx`：汇总视图并行多拉一次 `by_day_model`，`SummaryView` 接收 `crossBuckets` + `windowKey`，在 KPI 下方渲染趋势图（S12 会再调整布局、删环图）。
+- i18n：`tokenUsage.trendTotal / trendSingleModel / trendCachedInput / trendUncachedInput / trendTotalLine`（中英各 5 条）。
+- 样式：`.trendHeader`、`.trendModelPicker`。
+
+**验证**：`trendData.test.ts` 7/7、`TrendChart.test.tsx` 2/2、`UsageStats.test.tsx` 5/5（合计 14 绿）；`npx tsc -b` EXIT=0；`eslint src/pages/Control/TokenUsage` EXIT=0。
+
+**同步到本机绿包**（便于目验）：前端 `npm run build` 后 robocopy 到 `~/.octop/portable/packages/octop/dashboard`；后端源码同步到 `packages/octop` 并清掉该包下 68 个 `__pycache__`（哈希校验 pyc 在源码被就地替换时不会自动失效，必须手动清）。
+
+**视觉返工（同日，用户反馈"有点丑"）**：
+- 默认区间改为**当月整月**（`defaultCurrentMonthRange()`，含 1 号到月末；测试 `api.test.ts` 锁定），`thisMonth` 快捷项同步改为整月。
+- 图表视觉对齐参考图：顶部水平图例（圆点 + 12px）、总计改为**面积曲线**（`Area` + 垂直渐变，蓝 #4f6ef7）、堆叠柱收窄到 9px 且带 2px 圆角、Y 轴改成紧凑格式（`formatCompact`：1.4万 / 12.3k）、X 轴按天数自动隔一天一个刻度、网格只留横向虚线。
+- 自定义 tooltip：日期标题 + 按值倒序的系列明细 + 分隔线下的总计行。
+- 验证：`api.test.ts` 1/1、`trendData.test.ts` 7/7、`TrendChart.test.tsx` 2/2、`UsageStats.test.tsx` 5/5；`tsc` / `eslint` 绿；已重建前端并同步进本机绿包。
+
+**第二轮视觉返工（同日，用户反馈"总计和模型同色/图例多余/柱子太细/曲线不够柔和"）**：
+- 总计曲线从图例移除（`legendType="none"`），描边改中性灰 `#94a3b8`（不再占用任何模型色），渐变填充同步改灰。
+- 曲线类型 `monotone` → **`basis`**（更松的样条，包络更柔）。
+- 堆叠柱 9px → **14px**、圆角 3px、透明度 0.9。
+- 新增 `TREND_PALETTE` 粉彩配色（`#a5b4fc / #c4b5fd / #86efac / #fdba74`），单模型三段同步改粉彩（`#86efac / #a5b4fc / #c4b5fd`）。
+- 结论留档：观感受限不在语言/框架，而在**饱和度、曲线类型、以及"总计"这种冗余系列抢视觉**。
+
+**第三轮修正（同日）**：
+- 曲线峰顶低于柱子：`basis` 是不穿点样条，峰值被抹平 → 改回 `monotone`（穿点、不过冲，峰值必然等于柱顶），描边加粗到 1.8。
+- 拉伸窗口时曲线与柱子错位：recharts 入场动画在容器尺寸变化时按各自节奏补间 → Bar/Area 统一 `isAnimationActive={false}`。
+
+**第四轮：窄窗口下曲线"穿过柱体"**：
+- 现象：窗口缩窄后单日尖峰只占几像素，"0 → 峰值"的上升几乎垂直，看起来像曲线穿过柱子。
+- 结论（写进文档以免反复讨论）：**"峰值贴顶"与"陡峭度"在窄宽度下互斥**——`basis` 柔但峰值低于柱顶，`monotone` 贴顶但窄时必然陡。
+- 取舍：图表加**最小宽度 24px/天 + 横向滚动**，窄窗口改为滚动而不是压缩，曲线在任何宽度下保持可读、峰值仍贴顶。
+
+**未做**：`composer` 级细节（图例可点击隐藏某个模型）留到 S12。
+
+### 2026-10-20 · R4 / S10 前端拆文件（行为不变）
+
+- 新增 `pages/Control/TokenUsage/api.ts`：`UsageUserOption` / `UsageBucket`（`model` 改为可选）/ `UsageSummary` / `UsageGranularity`、`fetchSummary`、`usageExportPath`、`usageExportFilename`、`rangeToWindowKey`、`defaultLast30dRange`。
+- 新增 `pages/Control/TokenUsage/constants.ts`：`CHART_COLORS`、`IO_COLORS`、`CHART_TOOLTIP_STYLE`、`AXIS_TICK/AXIS_LINE`、`BAR_MARGIN(_WITH_LEGEND)`、`CHART_HEIGHT`（新增 `trend: 320` 供 S11 用）、`formatNumber`、`formatDayTick`。
+- 新增 `pages/Control/TokenUsage/components/DonutCard.tsx`：原页面内的环图卡片组件。
+- `index.tsx` 只保留页面骨架与图表格子：**1,067 → 872 行**；未改动任何渲染结果。
+- 验证：`npx tsc -b` EXIT=0；`eslint src/pages/Control/TokenUsage` EXIT=0；`UsageStats.test.tsx` 5/5 通过。
+- 备注：`TrendChart.tsx` 没有在 S10 建空壳——空文件会误导读者以为已有实现，留到 S11 与真实逻辑一起落。
+
+### 2026-10-20 · R4 / S9 导出加「按天×模型」+ 统一本地日口径
+
+- `src/octop/api/common/usage_xlsx.py`：`build_usage_xlsx()` 新增可选参数 `by_day_model`，追加一张纯表格 sheet（日期 / 模型 / 输入 / 命中缓存 / 未命中缓存 / 输出 / 总计 / 轮数），带合计行与自动筛选，不画图（目标态：让趋势图的数字可核对）。
+- `src/octop/api/routers/usage.py`：导出前多取一次 `by_day_model` 并传入 builder。
+- `src/octop/i18n/{zh,en}.json`：新增 `usage_export.sheet_by_day_model`（按天×模型 / By day × model）。
+- **口径统一（用户裁定「改吧」）**：`by_day` 的日期桶也改为按查看者本地时区截断（原为 UTC），避免与新的 `by_day_model` 差一天；`day_expr` 上移到分支外统一计算。新增 `test_by_day_buckets_use_local_day` 锁定行为。
+- 测试：`tests/integration/test_usage_api.py::test_user_export_xlsx` 增断言（表名「按天×模型」、列头、单行、合计 22）；`pytest tests/integration/test_usage_api.py` 22/22；`pytest tests/unit/db/*usage*` 16/16；ruff / mypy 均通过。
+
+### 2026-10-20 · R4 / S8 后端 `by_day_model` 完成
+
+- `src/octop/infra/db/repos/usage.py`：`summary()` 新增 `elif granularity == "by_day_model"`——`GROUP BY bucket, model`，bucket 额外带 `model`，`ORDER BY bucket ASC, total_tokens DESC`，`LIMIT 3000`。
+- `src/octop/infra/db/repos/_base.py`：`sql_unix_day_bucket()` 新增 `offset_minutes` 参数（默认 0，保持既有 `by_day` 行为不变）。
+- 跨天桶按**查看者本地时区**截断：窗口边界本来就是本地时间，若按 UTC 截断，晚上 8 点后的消耗会被记到前一天。已由 `test_by_day_model_buckets_use_local_day` 锁定。
+- `src/octop/api/routers/usage.py`：模块文档串补枚举与 `by_day_model` 说明（路由本身是透传，无白名单）。
+- 测试：`tests/unit/db/test_usage_by_day_model.py` 4 例（多行合并 / 本地日切分 / 空区间 / `(unknown)` 桶）+ `tests/integration/test_usage_api.py::test_api_summary_by_day_model`。
+- 验证：`pytest tests/unit/db/test_usage_by_day_model.py` 4/4；`pytest tests/integration/test_usage_api.py` 22/22；`ruff check` 与 `mypy` 均通过。
+- **已知口径差异（待定）**：老 `by_day`（旧「按天」tab 与 Excel 的「按天」表）仍按 UTC 截断，新 `by_day_model` 按本地。旧 tab 本期会删除，但 Excel 的「按天」表仍在——是否一并改成本地日，需在 S9 决定。
+
+### 2026-10-20 · R4 需求对齐（grill 11 轮）
+
+- 用户给出目标态：小米 MIMO 用量面板（KPI 一行 + 大趋势图；总消耗按模型堆叠 + 总计曲线；单模型按缓存命中/未命中/输出堆叠）。
+- 关键事实核查：用量接口只有单维度聚合（`by_day`/`by_agent`/`by_model`），缺「天 × 模型」交叉 → 需新增 `by_day_model`（`infra/db/repos/usage.py:266-380` 加一个 `elif`）。
+- 计量语义确认：`total = input + output`（写入时算好，`:188`）；`input` 含缓存命中部分；命中率 = `cache_read / input`（`:382-386`）。
+- 产出：§7.3 需求规格（R4-1~R4-10）、§7.4 决策 D-R4-1~11、§7.5 技术方案（含接口 JSON 样例、计量语义表、前端实现要点、文件结构）、§7.6 验收标准 A1~A9、§7.7 步骤 S8~S14。
+- 纠错：把第 7 张 KPI 卡片误判为「总费用」，实为「平均每轮」，已记入 §7.8。
+
+### 2026-10-20 · R1 验收通过（补记）
+
+- 用户在 b13 全新首启的白板实例上完成验证：连通性测试一次后，取消勾选/改动模型不再要求重测，「继续」保持可点。
+- 说明：此前 S2 一直标「待目验」，实际已在首启向导中验过，现补记为通过。
+
+### 2026-10-20 · R3 实施（S6 完成）
+
+- `ChatInputPreviewBar.tsx`：移除 model chip 渲染与 `selectedModel` / `onModelChange` props，`hasContent` 不再含 model；顺便去掉 `Cpu`、`modelShortLabel` 两个 import。
+- `ChatInput.tsx`：预览条调用处不再传上述两个 props。
+- `UserMessageComposerTags.tsx`：移除历史消息的 model 标签、`hasUserComposerTags` 中的 `context.model` 判据，以及失效 import。
+- 验证：`npx tsc -b` EXIT=0；`ChatInput.prefill.test.tsx` + `MessageBubble.userAvatar.test.tsx` + `ChatInputActionsRow.test.tsx` 共 **3 文件 / 20 用例全绿**。
+- 未做：未构建前端产物、未打包（按「攒着」的节奏）。
 
 ### 2026-10-20 · R2 验收通过 + 启动慢的归因复核
 
@@ -138,3 +323,157 @@
 - `plan/v0.1b/` 原为空目录，本期起作为进行中版本的文档目录。
 - 结构沿用 007（需求分诊 → 决策 → 方案 → 步骤 → 记录），因本文件横跨整个 v0.1b 周期，把「需求清单」提升为常驻章节而非一次性分诊。
 - 与 v0.1a 的 007/008 无内容重叠：那两篇是已交付的历史，本文件只记本期新增项。
+
+## 7. 专题：Token 统计页改版（R4）
+
+> 定位：**不是小修小补**——涉及信息架构、图表形态、统计口径与导出，单独立节。流程：先对齐需求 → 再出方案 → 分批交付。
+
+### 7.1 现状实证
+
+| 事实 | 位置 |
+|---|---|
+| 页面主体是**单文件 1,067 行**（筛选 + 顶部指标 + 四个维度视图 + 导出） | `dashboard/src/pages/Control/TokenUsage/index.tsx` |
+| 顶部指标卡片由 `UsageStats` 渲染，列数按容器宽度自适应 | `UsageStats.tsx:54`；`visibleStatCount` :18 |
+| 图表库 = **recharts**；柱图统一封装为 `UsageBarChart`（自带轴/图例边距处理） | `index.tsx:23-35`、`:156` |
+| 汇总页三个环形图：输入/输出、专家分布、模型分布；分布超 8 项折叠为「…」 | `toPieData` :391-412 |
+| 「按天」视图 = 两张并排柱图（Token 堆叠 + 对话轮数） | `DailyTrendCharts` :300-389 |
+| 数据来源 `/usage/*`（封装在页面内的 `fetchSummary` 等函数） | :414 起 |
+| 顶部口径提示：部分消耗（记忆总结、召回等）尚未纳入 | `tokenUsage` 文案段 |
+
+### 7.2 已确认的渲染缺陷（对应截图）
+
+| 现象 | 根因 | 位置 |
+|---|---|---|
+| 「每日消耗趋势」变成一整块蓝色矩形 | Token 堆叠柱**没设 `maxBarSize`**，只有一天数据时柱子撑满绘图区（对照轮数图设了 36） | `index.tsx:340-354` vs `:381` |
+| 三个环形图几乎为空：满环 + 单个图例 | 只有一天/一个专家/一个模型时，`toPieData` 只产出单个分片，环图失去意义 | `:391-412` |
+| 卡片高度不齐、图例占位过大、右侧大片留白 | `chartCard` 固定高度 + `PieChart` 尺寸写死 | `index.module.less` |
+
+### 7.3 需求规格（已对齐，2026-10-20）
+
+目标态：对齐小米 MIMO 用量面板——**KPI 一行 + 一张大趋势图**，图上看得见日期、看得见每个模型的消耗。
+
+| # | 需求 | 具体形态 |
+|---|---|---|
+| R4-1 | 趋势图数据 | 新增后端粒度「天 × 模型」，返回每日每模型的各分量；前端一次拉取后 pivot |
+| R4-2 | 总消耗视图 | X 轴日期；每天一根**细堆叠柱**，按模型分色；其上叠一条**总计平滑曲线**；十字准线 + 分层 tooltip（日期 → 总计 → 各模型明细） |
+| R4-3 | 单模型视图 | 顶部切「单模型 Token 消耗」后：选一个模型，柱按「命中缓存输入 / 未命中缓存输入 / 输出」堆叠，曲线为该模型当日总计 |
+| R4-4 | 模型分色 | **Top 3 + 「其他」**（灰色），不是 Top 8 |
+| R4-5 | 时间轴 | 连续日期轴，**刻度隔一天一个**（10-01、10-03…）；无数据的日期补 0 占位，有消耗就在该日出柱 |
+| R4-6 | 区间 | 上限 **1 个月**；保留日期区间选择器（`range:` 契约不变）+「今天 / 近 7 天 / 本月」快捷项 |
+| R4-7 | 布局 | KPI 行 → 新趋势图（占满原三环图区域，不留空白）；删「按天」tab、删「输入/输出占比」环图；专家/模型分布环图下沉到各自 tab |
+| R4-8 | KPI | 7 项原样保留，仅视觉微调 |
+| R4-9 | 导出 | Excel 增加「按天×模型」明细工作表（纯表格，放最后） |
+| R4-10 | 范围 | 本次只重做汇总页；另两个 tab 仅做环图下沉与卡片对齐，不改其柱图/表格逻辑 |
+
+**本期不做（非目标）**：按专家/按模型 tab 的图形重做、图表下钻（点专家看其趋势）、费用/单价体系、「记忆总结/召回」埋点补齐（顶部提示文案保留原样）。
+
+### 7.4 决策记录
+
+| # | 决策点 | 结论 | 日期 |
+|---|---|---|---|
+| D-R4-1 | 图表数据形态 | 新增后端粒度 `by_day_model`，一次返回全量，前端 pivot 出两个视图；不改表结构、不改现有契约 | 2026-10-20 |
+| D-R4-2 | 图表交互 | 两个视图都要（总消耗 / 单模型），都要十字准线 + 分层 tooltip | 2026-10-20 |
+| D-R4-3 | 模型分色数量 | Top 3 + 「其他」 | 2026-10-20 |
+| D-R4-4 | 单模型下拉 | 列全部有消耗模型；默认消耗最高者；「其他」不可选；从总消耗切换时带过去已点选模型 | 2026-10-20 |
+| D-R4-5 | 时间轴 | 连续日期轴，刻度隔一天；缺数据补 0 | 2026-10-20 |
+| D-R4-6 | 区间与筛选器 | 上限 1 个月；保留 RangePicker + 快捷项；不做年/月选择器 | 2026-10-20 |
+| D-R4-6b | **「按月」的口径** | 指的是**当月整月**（10-01 → 10-31），不是"近 30 天"或"月至今"；默认区间改为当月整月，`thisMonth` 快捷项同步改为整月 | 2026-10-20（用户纠正） |
+| D-R4-7 | 汇总页布局 | KPI → 趋势图（占满环图区域）；删按天 tab、删 I/O 环图；分布环图下沉 | 2026-10-20 |
+| D-R4-8 | KPI 卡片 | 7 项保留，仅视觉微调 | 2026-10-20 |
+| D-R4-9 | 导出 | 加「按天×模型」明细工作表 | 2026-10-20 |
+| D-R4-10 | 改动边界 | 本轮只重做汇总页，另两 tab 仅轻量对齐 | 2026-10-20 |
+| D-R4-11 | 文件结构 | 拆分 `index.tsx`（页面/筛选/状态）、`components/TrendChart.tsx`、`components/DonutCard.tsx`、`api.ts`（取数/导出） | 2026-10-20 |
+
+### 7.5 技术方案
+
+#### 7.5.1 接口契约
+
+`GET /admin/usage/summary?window=range:2026-09-21:2026-10-20&granularity=by_day_model[&agent_id=…][&user_id=…]`
+
+```jsonc
+{
+  "granularity": "by_day_model",
+  "range_start": 1758384000, "range_end": 1760975999,
+  "total_tokens": 13480, "input_tokens": 13318, /* …同现有 totals… */
+  "buckets": [
+    { "key": "2026-10-01", "label": "2026-10-01", "model": "mimo-v2.6-flash",
+      "input_tokens": 7158816, "uncached_input_tokens": 900000,
+      "cache_read_tokens": 6258816, "cache_write_tokens": 0,
+      "output_tokens": 98069, "reasoning_tokens": 0,
+      "total_tokens": 7256885, "model_calls": 12, "turns": 12 }
+  ]
+}
+```
+
+实现：`infra/db/repos/usage.py::summary()` 增加 `elif granularity == "by_day_model"`，`GROUP BY bucket, model`，`LIMIT 2000`；bucket dict 多一个 `model` 字段。导出侧复用同一次调用。
+
+#### 7.5.2 计量语义（写代码前必须对齐，来自 `usage.py:145-192/381-386`）
+
+| 字段 | 含义 | 用途 |
+|---|---|---|
+| `input_tokens` | prompt 总 token（**含**缓存命中部分） | KPI「输入」、命中率分母 |
+| `uncached_input_tokens` | 未命中缓存的输入 | 单模型视图第二段 |
+| `cache_read_tokens` | 命中缓存读入 | 单模型视图第一段、命中率分子 |
+| `cache_write_tokens` | 写入缓存 | **本期不画**（MIMO 也没这一段） |
+| `output_tokens` | 输出 | 单模型视图第三段 |
+| `total_tokens` | 写入时即 `input + output` | 曲线与堆叠高度 |
+
+单模型三段之和 ≈ `total_tokens`（不含 cache_write），这一点要在 tooltip 合计行标注口径。
+
+#### 7.5.3 前端实现要点
+
+| 点 | 做法 |
+|---|---|
+| 补齐日期 | 用 `dayjs` 遍历 `range_start..range_end` 生成完整日期序列，缺失日补 0 |
+| Top3 + 其他 | 按区间总量排序取前 3，其余在**前端**聚合为 `其他`（后端不做，避免口径再分叉） |
+| 双视图 pivot | 一次 `by_day_model` 数据 → 总消耗：按 model 分组求和 `total_tokens`；单模型：筛出该 model，堆叠 `cache_read / uncached / output` |
+| 组件 | recharts `ComposedChart`：`Bar`（stackId，`maxBarSize≈10`）+ `Line`（`type="monotone"`，`dot` 仅 hover 显示）+ 自定义 `Tooltip` + `cursor` 虚线 |
+| 刻度 | `XAxis interval={1}`（隔一天），`tickFormatter` 输出 `MM-DD`，首尾必显示 |
+| 空态 | 区间内无任何消耗 → 卡片内 `Empty`；有日期但某天为 0 → 该天柱高 0，不留空位 |
+| 币种/单位 | 统一 `formatNumber`，tooltip 与 KPI 保持同一格式 |
+
+#### 7.5.4 放在哪里
+
+```
+pages/Control/TokenUsage/
+  index.tsx            // 页面骨架、筛选、tab 状态、取数
+  api.ts               // summary / export 请求与 window key 组装
+  components/
+    TrendChart.tsx     // 新趋势图（双视图 + tooltip + 十字准线）
+    DonutCard.tsx      // 下沉后的分布环图
+  index.module.less
+```
+
+### 7.6 验收标准
+
+| # | 验点 | 通过口径 |
+|---|---|---|
+| A1 | 日期可见 | 选 1 个月区间后，X 轴连续显示日期刻度（隔一天一个），最左最右都有标注 |
+| A2 | 每天有柱 | 中间某天有消耗即在该日出柱；无消耗的日期留空位但轴不断 |
+| A3 | 总消耗视图 | 柱按模型分色，Top 3 + 其他；曲线压在柱顶；tooltip 分层显示日期/总计/各模型 |
+| A4 | 单模型视图 | 切换后可选模型，柱变为「命中缓存/未命中缓存/输出」三段，曲线为该模型总计；「其他」不可选 |
+| A5 | 模型 > 3 | 第 4 名及以后合并进「其他」，颜色为灰，tooltip 里可展开看「其他」构成（可选） |
+| A6 | 区间上限 | 选超过 1 个月时给提示并收窄，不发起超范围请求 |
+| A7 | 布局 | 汇总页 KPI 下方即趋势图，原环图区域无空白；「按天」tab 已移除 |
+| A8 | 导出 | Excel 多一张「按天×模型」表，行数与页面口径一致 |
+| A9 | 回归 | 按专家/按模型两 tab 仍正常，环图下沉后位置正确 |
+
+### 7.7 步骤执行表
+
+| # | 事项 | 实施要点 | 验证口径 | 状态 |
+|---|---|---|---|---|
+| S8 | 后端 `by_day_model` | `usage.py` 加分支（`GROUP BY bucket, model`，`LIMIT 3000`）；`sql_unix_day_bucket` 增 `offset_minutes`；router 文档串补枚举；单测 4 例 + 集成 1 例 | 单测覆盖：多行合并 / 本地日切分 / 空区间 / 无 model；集成覆盖接口可达与 `model` 字段 | ✅ 2026-10-20（ruff+mypy 绿；unit 4/4、integration 22/22） |
+| S9 | 导出多一张表 | `usage_xlsx.py` 增「按天×模型」纯表格 sheet（无图，含合计行与筛选）；router 传新 buckets；`by_day` 一并改本地日口径 | 集成测试断言表名/列头/行数/合计 | ✅ 2026-10-20（集成 22/22；ruff+mypy 绿） |
+| S10 | 前端拆文件 | 拆出 `api.ts`（类型 + 取数/导出 + 窗口键）、`constants.ts`（配色/边距/格式化）、`components/DonutCard.tsx`；`TrendChart.tsx` 留到 S11 与实现一起落 | `tsc` 绿 + `eslint` 绿 + `UsageStats.test.tsx` 通过 | ✅ 2026-10-20（tsc EXIT=0、eslint EXIT=0、5/5 绿；`index.tsx` 1,067 → 872 行） |
+| S11 | 趋势图实现（TDD） | `trendData.ts`（纯函数）+ `components/TrendChart.tsx`（ComposedChart：细堆叠柱 + 总计曲线 + 十字准线）；接入 SummaryView 并新增 `by_day_model` 取数 | A1~A5 逐条 | ✅ 2026-10-20（先红后绿：7 纯函数用例 + 2 组件用例；tsc/eslint 绿） |
+| S12 | 布局调整 | 删按天 tab、删 I/O 环图、环图下沉、新图占位 | A7、A9 | ✅ 2026-10-20（tsc/eslint 绿；4 个测试文件 15 例全绿） |
+| S13 | 筛选器与上限 | 1 个月上限（31 天）+ 日历禁用超限日期 + 超限自动收窄并提示；快捷项沿用现有（今天/昨天/近7天/近30天/本月=整月/上月） | A6 | ✅ 2026-10-20（TDD：3 例区间用例；tsc/eslint 绿） |
+| S14 | 前端单测 | 并入 S11 按 TDD 先行（不再单列） | vitest 全绿 | ✅ 2026-10-20（见 S11） |
+
+### 7.8 勘误记录（我的错误）
+
+| 我此前的说法 | 事实 | 依据 |
+|---|---|---|
+| 「顶部第 7 项是『总费用』，数值等于总 Token 数（13,480），没有真实计价」 | **错**。第 7 项是「平均每轮」tokens（`tokenUsage.avgPerTurn`），页面从未有过费用卡片 | `dashboard/src/pages/Control/TokenUsage/index.tsx:272-276`；用户实机截图确认 |
+
+教训：截图里被截断的卡片标签不能靠猜，应当直接查 `usageStatItems()` 的字段来源再下结论。

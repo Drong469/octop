@@ -64,10 +64,28 @@ def sql_in_placeholders(count: int) -> str:
     return ", ".join("?" * count)
 
 
-def sql_unix_day_bucket(column: str, *, dialect: str = "sqlite") -> str:
-    """Expression that buckets a unix-epoch integer column into YYYY-MM-DD."""
+def sql_unix_day_bucket(
+    column: str,
+    *,
+    dialect: str = "sqlite",
+    offset_minutes: int = 0,
+) -> str:
+    """Expression that buckets a unix-epoch integer column into YYYY-MM-DD.
+
+    ``offset_minutes`` shifts the instant before truncating, so callers can bucket
+    by the *viewer's* local day instead of UTC (the default keeps legacy
+    behaviour for existing aggregates).
+    """
+    shift_seconds = offset_minutes * 60
     if dialect == "postgresql":
+        if offset_minutes:
+            return (
+                f"to_char(to_timestamp({column}) + interval "
+                f"'{offset_minutes} minutes', 'YYYY-MM-DD')"
+            )
         return f"to_char(to_timestamp({column}), 'YYYY-MM-DD')"
+    if shift_seconds:
+        return f"date({column} + {shift_seconds}, 'unixepoch')"
     return f"date({column}, 'unixepoch')"
 
 

@@ -118,6 +118,35 @@ async def test_repo_summary_by_model(env: Any) -> None:
     assert "(unknown)" in by_key
 
 
+async def test_api_summary_by_day_model(env: Any) -> None:
+    """Cross-tab granularity is reachable through the API and keeps ``model``."""
+    c, srv, _admin_auth, alice_auth, ctx = env
+    repo = srv.services.usage_repo
+    repo.record(
+        agent_id="x",
+        user_id=ctx["alice_id"],
+        model="m-a",
+        input_tokens=10,
+        output_tokens=5,
+    )
+    repo.record(
+        agent_id="x",
+        user_id=ctx["alice_id"],
+        model="m-b",
+        input_tokens=4,
+        output_tokens=1,
+    )
+    r = await c.get(
+        "/api/usage/summary?granularity=by_day_model&window=last_30d",
+        headers=alice_auth,
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["granularity"] == "by_day_model"
+    assert {b["model"] for b in body["buckets"]} == {"m-a", "m-b"}
+    assert sum(b["total_tokens"] for b in body["buckets"]) == body["total_tokens"]
+
+
 # --- /api/usage/summary -----------------------------------------------------
 
 
@@ -255,6 +284,20 @@ async def test_user_export_xlsx(env: Any) -> None:
     assert "按天" in wb.sheetnames
     assert "按专家" in wb.sheetnames
     assert "按模型" in wb.sheetnames
+    # Cross-tab sheet backs the dashboard trend chart.
+    assert "按天×模型" in wb.sheetnames
+    cross = wb["按天×模型"]
+    cross_headers = [cell.value for cell in cross[1]]
+    assert cross_headers[0] == "日期"
+    assert cross_headers[1] == "模型"
+    cross_rows = [
+        row
+        for row in cross.iter_rows(min_row=2, max_row=cross.max_row - 2)
+        if row[1].value
+    ]
+    assert len(cross_rows) == 1  # one model, one day
+    assert cross_rows[0][1].value == "openai:gpt-4o-mini"
+    assert sum(row[6].value for row in cross_rows) == 22
     detail = wb["明细"]
     headers = [cell.value for cell in detail[1]]
     assert "专家名称" in headers

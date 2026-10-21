@@ -263,9 +263,22 @@ class UsageRepo:
                 "turns": int(row["turns"]),
             }
 
+            # Day buckets follow the *viewer's* timezone: the window bounds are
+            # local too, so truncating at UTC would file evening rows under the
+            # previous date (23:30 CST belongs to today, not yesterday in UTC).
+            day_offset_minutes = 0
+            if start:
+                delta = datetime.fromtimestamp(start, _zoneinfo(timezone)).utcoffset()
+                if delta is not None:
+                    day_offset_minutes = int(delta.total_seconds() // 60)
+            day_expr = sql_unix_day_bucket(
+                "ts",
+                dialect=self._db.dialect,
+                offset_minutes=day_offset_minutes,
+            )
+
             buckets: list[dict[str, Any]] = []
             if granularity == "by_day":
-                day_expr = sql_unix_day_bucket("ts", dialect=self._db.dialect)
                 bucket_rows = conn.execute(
                     f"""
                     SELECT
@@ -364,6 +377,48 @@ class UsageRepo:
                     {
                         "key": r["bucket"],
                         "label": r["bucket"],
+                        "input_tokens": int(r["input_tokens"] or 0),
+                        "uncached_input_tokens": int(r["uncached_input_tokens"] or 0),
+                        "cache_read_tokens": int(r["cache_read_tokens"] or 0),
+                        "cache_write_tokens": int(r["cache_write_tokens"] or 0),
+                        "output_tokens": int(r["output_tokens"] or 0),
+                        "reasoning_tokens": int(r["reasoning_tokens"] or 0),
+                        "total_tokens": int(r["total_tokens"] or 0),
+                        "model_calls": int(r["model_calls"] or 0),
+                        "turns": int(r["turns"] or 0),
+                    }
+                    for r in bucket_rows
+                ]
+            elif granularity == "by_day_model":
+                # Cross-tab (day × model). The dashboard pivots this single
+                # payload into two chart views — "stacked by model" and
+                # "one model, stacked by token kind" — so it stays one request.
+                bucket_rows = conn.execute(
+                    f"""
+                    SELECT
+                        {day_expr} AS bucket,
+                        COALESCE(NULLIF(model, ''), '(unknown)') AS model,
+                        SUM(input_tokens)  AS input_tokens,
+                        SUM(uncached_input_tokens) AS uncached_input_tokens,
+                        SUM(cache_read_tokens) AS cache_read_tokens,
+                        SUM(cache_write_tokens) AS cache_write_tokens,
+                        SUM(output_tokens) AS output_tokens,
+                        SUM(reasoning_tokens) AS reasoning_tokens,
+                        SUM(total_tokens)  AS total_tokens,
+                        SUM(model_calls) AS model_calls,
+                        COUNT(*)            AS turns
+                    FROM usage_log WHERE {where_sql}
+                    GROUP BY bucket, model
+                    ORDER BY bucket ASC, total_tokens DESC
+                    LIMIT 3000
+                    """,
+                    params,
+                ).fetchall()
+                buckets = [
+                    {
+                        "key": r["bucket"],
+                        "label": r["bucket"],
+                        "model": r["model"],
                         "input_tokens": int(r["input_tokens"] or 0),
                         "uncached_input_tokens": int(r["uncached_input_tokens"] or 0),
                         "cache_read_tokens": int(r["cache_read_tokens"] or 0),

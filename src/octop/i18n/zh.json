@@ -801,6 +801,7 @@
     "sheet_by_day": "按天",
     "sheet_by_agent": "按专家",
     "sheet_by_model": "按模型",
+    "sheet_by_day_model": "按天×模型",
     "chart_daily": "每日 Token",
     "chart_by_agent": "按专家 Token",
     "chart_by_model": "按模型 Token",
