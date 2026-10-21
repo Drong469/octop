@@ -20,9 +20,14 @@
 | # | 反馈原文（用户转述） | 涉及页面 | 分诊（纯 UI / 需后端 / 需打包） | 状态 |
 |---|---|---|---|---|
 | R1 | 新装用户进入模型设置引导页，点「测试连通性」后拉模型列表并默认全选；此时只要改动模型勾选（如取消某个），就得**重新测一次连通性**才允许下一步 —— 不合理，连通性测一次即可，改模型不应再测 | 首启向导 · 模型设置步（`dashboard/src/pages/Setup/steps/ModelStep.tsx`） | 纯 UI（前端状态机，后端零改动） | ✅ 已验收（2026-10-20） |
-| R2 | 客户端窗口不能自由拉伸（拖边框无效），只有最大化按钮可用；希望能拉宽/拉高窗口 | 桌面壳主窗口（`desktop/src/main.go` + `desktop/src/window_chrome.go`） | 纯壳（Wails 窗口层，前端仅光标反馈） | 已实现，待目验 |
+| R2 | 客户端窗口不能自由拉伸（拖边框无效），只有最大化按钮可用；希望能拉宽/拉高窗口 | 桌面壳主窗口（`desktop/src/main.go` + `desktop/src/window_chrome.go`） | 纯壳（Wails 窗口层，前端仅光标反馈） | ✅ 已验收（2026-10-20） |
 | R3 | 对话界面支持主动选择模型后，输入框左上角会出现一个模型名 chip；历史消息上方也有同款。希望**都不要出现** | 对话页 · 输入框预览条 + 用户消息标签（`ChatInputPreviewBar.tsx` / `UserMessageComposerTags.tsx`） | 纯 UI（前端渲染，后端零改动） | ✅ 已验收（2026-10-20） |
 | R4 | Token 统计页整体改版：现状看不到日期、图不好看；目标态对齐小米 MIMO 用量面板（KPI + 大趋势图、按模型堆叠细柱 + 总计曲线、十字准线 tooltip） | Token 统计页（`pages/Control/TokenUsage/*`）+ 用量接口 | **跨端**：后端新增聚合粒度、导出加表，前端重构图表 | ✅ 已验收收官（2026-10-21），见 §7 |
+| R5 | 侧边栏用户菜单里的「自定义导航」入口不再需要（大部分导航项已收进「设置」），要求隐藏不出现 | `components/AvatarDropdown.tsx` + `layouts/Sidebar.tsx` | 纯 UI（前端渲染，后端零改动） | ✅ 已验收（2026-10-21） |
+| R6 | 单机单账号、密码安装时随机生成并自动登录，因此「修改密码」「退出登录」不应出现——误触退出后将无人知晓密码而无法登录 | `components/AvatarDropdown.tsx`（菜单 + 改密抽屉） | 纯 UI；后端 `POST /users/{id}/reset-password` 与 `octop user passwd` 保留为恢复通道 | ✅ 已验收（2026-10-21） |
+| R7 | 万一仍停在登录页（token 丢失等），桌面端应能一键回到会话，而不是面对一个没人知道密码的表单 | `pages/Login/index.tsx` + `api/desktopAutoLogin.ts` | 纯 UI（复用壳注入的 secret）；不新增后端接口、不改密码策略 | ✅ 已验收（2026-10-21，成功/失败/非桌面三分支均手工验证） |
+| R8 | 托盘设置里「最小化到托盘」默认是开的，用户按 X/最小化会被藏进托盘；要求**默认关闭**，只有用户主动打开才生效 | 桌面壳设置（`desktop/src/settings.go` + `main.go` 最小化钩子） | 纯壳（Go）；需重打包才对新装生效 | ✅ 已验收（b14，2026-10-21） |
+| R9 | 客户端已运行时再点快捷方式会启动**第二个客户端**（两个窗口 + 两个托盘图标），要求单实例 | `desktop/src/main.go`（新增 Wails `SingleInstance`）+ `process.go`（端口探测） | 纯壳（Go）；需重打包才生效 | ✅ 已验收（b14，2026-10-21） |
 
 ## 3. 决策记录
 
@@ -139,8 +144,142 @@
 | S5 | R2 手工验收 | 起开发壳：拖四边/四角可缩放、光标形态正确、最大化后边缘不响应、标题栏拖拽与双击最大化不受影响 | 用户目验 | ✅ 2026-10-20 用户实测「可以拖动了」（壳 `元控智能-resize-test.exe`） |
 | S6 | R3 移除两处模型 chip | 按 §4 R3 删预览条与历史标签的 model 分支，清理失效 props/import | `npx tsc -b` 绿；`ChatInput.prefill` / `MessageBubble.userAvatar` / `ChatInputActionsRow` 三文件全绿 | ✅ 2026-10-20（tsc EXIT=0；3 文件 20 用例全绿） |
 | S7 | R3 手工验收 | 选一个模型 → 输入框上方不再出现 chip；发一条消息 → 历史里也不出现；选择器「自动」仍能清空 | 用户目验 | ✅ 2026-10-20 用户实测「验证没问题」（前端已构建并同步进本机绿包） |
+| S8 | R5 移除「自定义导航」入口 | 删 `AvatarDropdown` 的 `onCustomizeNav` prop/菜单项；`Sidebar` 去掉 customizer 挂载与状态；删除 `SidebarNavCustomizer.tsx` + `.module.less`；清理 19 个失效 i18n 键 | `tsc` / `eslint` 绿；`sidebarNavLayout.test.ts` 7/7；前端已构建并同步 | ✅ 2026-10-21（管理员按用户下发的 `sidebar_nav` 布局仍生效；**用户已目验通过**） |
+| S9 | R6 移除「修改密码 / 退出登录」 | 删两个菜单项 + 整个改密 Drawer + `handleLogout`；清理 15 个失效 import、2 个失效 hook；单测改为断言两入口不存在 | `tsc` / `eslint` 绿；`AvatarDropdown.displayName.test.tsx` 3/3 | ✅ 2026-10-21（**用户已目验通过**） |
+| S10 | R7 登录页「使用本机账户登录」 | 按钮 + 失败提示；`desktopAutoLogin` 成功后保留 secret | 三分支手工验证：成功 / 失败 / 非桌面环境 | ✅ 2026-10-21（**用户已目验通过**，验完已删除临时退出入口并重建前端） |
 
 ## 6. 问题与改动记录（随做随记）
+
+### 2026-10-21 · 打包 b14（含 R5~R9）
+
+按 `002 §8.2` 流程出包（**没有**重跑 `package.sh`，只同步源码 + 7z + wails）：
+
+| 步骤 | 结果 |
+|---|---|
+| 前端构建 | 10:21:34 |
+| 源码同步（`robocopy src\octop → staging\packages\octop /MIR /XD __pycache__`） | 验证 `by_day_model` 已在 staging |
+| VERSION | `1.0.2b13` → **`1.0.2b14`** |
+| 启动路径预编译 | `boot modules precompiled=3753 failed=0`（110s） |
+| 7z 绿包 | 32s，**44,859 条目**，229MiB |
+| wails3 安装器 | 2.5 分钟，`Total size 234,280,757` |
+| 交付 | `desktop\src\bin\new\v0.1b\元控智能-desktop-windows-amd64-0.1.0-b14.exe` |
+| 收尾 | `git checkout -- desktop/src/go.mod`；清理 `D:\temp\pc-b14` |
+
+**b14 相对 b13 的内容**：后端 `by_day_model` 交叉聚合 + 导出「按天×模型」表 + 本地时区日期桶；前端 R5（删自定义导航）、R6（删改密/退出）、R7（登录页本机登录）；壳 R8（最小化到托盘默认关）、R9（单实例 + Windows 端口探测修复）。
+
+**装完要验的三件事**：①设置面板里「最小化到托盘」默认关闭；②双击快捷方式两次只出现一个窗口、一个托盘图标；③托盘菜单/窗口关闭仍能保活（回归）。
+
+**验收结果（2026-10-21，用户实测 b14）**：三项全部通过 —— 开关默认关闭、二次启动只剩一个窗口一个托盘图标、关窗保活行为未变。
+
+### 2026-10-21 · R9 单实例 + 顺带修掉一个 Windows 端口探测 bug
+
+**症状**：客户端已在运行时，再点快捷方式会开出第二个窗口（截图里两个客户端叠在一起）。
+
+**根因 1（主因）**：壳里**完全没有单实例逻辑**——全仓没有任何 `SingleInstance` / 互斥锁。Wails v3 原生支持，只是没启用。
+
+**根因 2（顺带发现，影响更大）**：`listenProbe()` 在 Windows 上永远返回"端口空闲"。
+
+```
+实际 bind 错误 errno = 10048 (WSAEADDRINUSE)
+syscall.EADDRINUSE     = 536870914
+errors.Is(err, syscall.EADDRINUSE) = false
+```
+
+于是 `chooseFreePort(8088)` 每次都返回 8088，第二个实例会去抢同一个端口。这个 bug 一直存在（`process.go` 未改动过），只是被"没有单实例"掩盖了。
+
+**修法**：
+- `main.go`：`application.Options` 增加 `SingleInstance{UniqueID: "com.yuankong.octop.desktop", OnSecondInstanceLaunch: restoreMainAfterDockClick(...), ExitCode: 0}`。第二次启动只唤醒已运行窗口（复用 macOS 点 Dock 的恢复逻辑），然后自身退出。
+- 新增 `errno_windows.go` / `errno_other.go`：`isAddrInUse()` 在 Windows 比较 `windows.WSAEADDRINUSE`（10048），其他平台返回 false；`process.go` 的判定改为 `errors.Is(err, syscall.EADDRINUSE) || isAddrInUse(err)`。
+
+**测试**：`go build` / `go vet` / `go test .` 全绿——注意其中 `TestListenProbeSeesOpenListener` **在我改之前就是红的**（就是这个 bug 的证据），修完后转绿。
+
+**验证方式**：单实例属于壳行为，无法热更/前端验证，必须重打包后：双击快捷方式两次 → 只有一个窗口、一个托盘图标；第二个进程立即退出。
+
+### 2026-10-21 · R8「最小化到托盘」默认关闭
+
+**需求**：托盘设置里的「最小化到托盘」默认应为关闭，只有用户主动打开才隐藏窗口。
+
+**实现**（`desktop/src/settings.go`）：
+- `defaultSettings()` 里 `MinimizeToTray: true` → `false`。
+- **新增 `schemaVersion`（=2）并做一次性迁移**：老配置文件里明确写着 `"minimizeToTray": true`，只改默认值对已装用户无效。`loadSettings()` 读取**文件里的** schemaVersion（注意：不能读合并后的结构体，那份已经被默认值标成 2 了），小于 2 时强制置为 false。
+- `save()` 统一写入当前 schemaVersion，避免 UI 保存时把旧值带回来。
+
+**测试**（`desktop/src/settings_test.go`，新增 3 例）：老文件迁移为 false、v2 文件保留用户显式开启、默认值为 false。`go build` / `go vet` / `go test` 全绿。
+
+**本机立即验证**：直接把 `~/.octop/desktop-settings.json` 的 `minimizeToTray` 改成 `false` 并加 `schemaVersion: 2`，重启客户端即生效（不改代码也能验，因为壳启动时读文件）。
+
+**待确认（未改动）**：点窗口右上角 **X** 仍然会隐藏到托盘（`main.go:474-483` 是无条件 `hideToTray()`，与「关窗保活」的设计一致）。本次只改了"最小化"的默认，**没有动关闭按钮**——如果希望「开关关闭时点 X 直接退出」，需要单独确认，因为这会放弃关窗保活（冷启动成本会回来）。
+
+### 2026-10-21 · R5 / R6 验收通过（补记）
+
+- 用户在重建后的客户端里确认：侧边栏头像菜单只剩「外观 / 设置」，「自定义导航」「修改密码」「退出登录」三项均已消失，无功能异常。
+- 文档内所有「待目验」标记已清除（含 R2 的历史遗留状态）。
+
+### 2026-10-21 · R7 登录页「使用本机账户登录」
+
+**背景**：密码安装时随机生成、从不对用户展示，所以登录页一旦出现就是死路。R6 删掉了退出入口，但 token 丢失（清缓存、异常）仍可能落到登录页。
+
+**为什么不用"固定密码 123456 + 页面显示密码"**：
+- `validate_password_policy`（`infra/users/password.py:48-70`）要求 ≥8 位、字母+数字、且不在弱口令 denylist（`12345678` 已在列）——`123456` 三条都违反，要改就得**削弱全产品共用的策略**；
+- 产品支持 `OCTOP_BIND_HOST=0.0.0.0`（手机/远程）。一旦开启，固定弱口令 = 局域网内任何人可登录，而登录后即可调用 `terminal` / `filesystem`；
+- 在登录页明文展示密码，等于把口令公开写在墙上。
+
+**做法**（复用已有机制，零新接口）：
+- 现状：壳把一次性 secret 写进 `localStorage["octop:desktop-secret"]`，前端用它换 JWT（`api/desktopAutoLogin.ts`）。
+- `api/desktopAutoLogin.ts`：成功后**不再删除** secret（原来第 57 行会删）。理由：登录页的按钮要能重新换一次；壳每次启动都会重写 secret，生命周期本来就短。
+- `pages/Login/index.tsx`：`isDesktopShell()` 为真时，在登录按钮上方渲染「使用本机账户登录」+ 一行说明；点击调用 `tryDesktopAutoLogin(8000)`，成功 `navigate("/chat")`，失败提示「本机凭据不可用，请重启客户端后重试」。浏览器访问时该按钮不渲染（没有 secret，也不会成为后门）。
+- i18n：`login.desktopLogin / desktopLoginHint / desktopLoginFailed`（中英）。
+
+**验证**：
+- `api/desktopAutoLogin.test.ts` 7/7（两条既有断言由"secret 被删除"改为"secret 保留"，附注释说明原因）；
+- 新增 `pages/Login/Login.desktopLogin.test.tsx` 2/2（桌面壳内按钮存在且点击后跳转；浏览器模式不渲染）；
+- `npx tsc -b` / `eslint` 绿；前端已构建并同步进本机绿包（09:44）。
+
+**手工验收（2026-10-21，全部通过）**：
+
+| 分支 | 怎么造场景 | 结果 |
+|---|---|---|
+| 失败分支 | 把 `~/.octop/desktop-secret` 改名、原位建**同名文件夹**（壳写不进）→ 启动 → 登录页出现，点按钮提示「本机凭据不可用」 | ✅ |
+| 成功分支 | 前端临时加一个「退出登录（临时验证）」菜单项（只 `clearAuthToken()` + 跳 `/login`）→ 登录 → 点它 → 登录页 → 点「使用本机账户登录」→ **直接进对话页** | ✅（入口已删除，前端已重建还原） |
+| 非桌面环境 | 浏览器访问 `127.0.0.1:8088` | ✅ 登录页正常，按钮不渲染 |
+
+**踩到的坑（给以后验证的人）**：只让自动登录失败还不够——WebView 的 `localStorage` 里若还留着上一个 `auth_token`，`AuthGuard` 会直接放行，根本到不了登录页。彻底制造"无 token"状态要清 `%APPDATA%\元控智能.exe\EBWebView\Default\Local Storage\leveldb`（改名即可，验完改回）。同理，secret 若只是删掉，壳下次启动会重新生成，必须用**同名文件夹占位**才能让它写失败。
+
+**明确没做（用户要求控制范围，避免过度加工）**：`POST /api/desktop/repair`、启动静默预检、壳层"重置运行环境"。若将来确实出现"壳没注入 secret"的场景再排期。
+
+### 2026-10-21 · R6 移除「修改密码 / 退出登录」
+
+**需求**：单机单账号（账号名取电脑用户名、密码安装时随机生成、自动登录），改密无意义，退出登录会导致无人知晓密码而无法进入。
+
+**实现**：
+- `components/AvatarDropdown.tsx`：删除「修改密码」菜单项与整个改密 `Drawer`（含 `pwForm`、`handleChangePw`、`passwordPolicyMessage`、`PASSWORD_FIELD_ICON_PROPS`）、删除「退出登录」菜单项与 `handleLogout`；随之清理 `Drawer/Form/Input/Button/message/authApi/clearAuthToken/applyGuestLocale/apiErrorMessage/passwordPolicy` 等 15 个失效导入与 `useCallback/useIsMobile` 两个失效 hook。
+- 菜单现在只剩：身份头 → 外观（主题切换）→ 设置。
+- `AvatarDropdown.displayName.test.tsx`：原「改密抽屉有底部按钮」用例改为「两个入口都不存在」，并去掉不再需要的 auth / useIsMobile mock。3/3 通过。
+
+**恢复通道现状（已核实，不需要新增任何东西）**：
+
+| 通道 | 位置 | 是否**不依赖旧密码** | 能否救「登录失效」 |
+|---|---|---|---|
+| 「用户管理」重置密码按钮 | `UsersListPanel.tsx:1142` / `:1825` → `POST /users/{id}/reset-password` | ✅（`manager.py:589` 注释 `no old-password check`） | ❌ 调它需要已登录 token，锁死时点不到 |
+| 离线 CLI 改密 | `octop user passwd <username> --password …`（`cli/commands/user.py:94`） | ✅ | ✅ 唯一可行的救急通道 |
+
+**结论修正（此前我在汇报里写错过）**：
+- 「单账号下的『管理员可见』」是错误措辞——唯一用户就是管理员，两者无区别。
+- 「建议在用户管理页新增重置按钮」不需要——该按钮**本来就有**，且它在锁死场景下用不上（要求已登录）。
+- 真正要做的只有一件事：**把离线 CLI 改密命令写进运维文档**，这是唯一能救「自动登录失效」的口子。
+
+**风险评估**：删掉 UI 退出入口后，登录失效只剩自动登录一条链路（v0.1a D20 已修「JWT 过期不回退自动登录」）。该链路若回归，用离线 CLI 设新密码即可恢复，不会真锁死。
+
+**已知未做**：`AvatarDropdown.module.less` 里 `.settingsDrawer*` / `.sso*` 等样式在 008 迁入设置中心后已无引用，本次未做 CSS 清理（与本需求无关，单独排期）。
+
+### 2026-10-21 · R5 移除侧边栏「自定义导航」
+
+- `dashboard/src/components/AvatarDropdown.tsx`：删除 `onCustomizeNav` prop、`openCustomizeNav()` 处理函数、菜单项 JSX，以及 `SlidersHorizontal` 图标导入。
+- `dashboard/src/layouts/Sidebar.tsx`：删除 `customizerOpen` 状态、`customizer` 元素及其两处挂载（移动端底栏 + 桌面底栏）、`SidebarNavCustomizer` 导入。
+- 删除文件：`layouts/SidebarNavCustomizer.tsx`、`layouts/SidebarNavCustomizer.module.less`（唯一引用点已移除，无测试引用）。
+- **保留**：`layouts/sidebarNavLayout.ts` 与 `sectionsFromLayout()` —— 管理员在「用户管理」里给单个用户下发的导航布局（`preferences.sidebar_nav`）仍需要它生效；`Sidebar` 依旧读取并应用该布局，只是用户自己不再能编辑。
+- 清理 i18n：`nav.customize / customizeTitle / ungrouped / ungroupedHint / hiddenItems / hiddenEmpty / newGroup / newGroupDefault / deleteGroup / deleteGroupConfirm / resetLayout / resetLayoutConfirm / dropHere / showInNav / hideFromNav / groupNamePlaceholder / groupNameRequired / saveFailed / dragToReorder`（中英各 19 条，全仓已无引用）。
+- 验证：`npx tsc -b` EXIT=0；`eslint src/layouts src/components/AvatarDropdown.tsx` EXIT=0；`sidebarNavLayout.test.ts` 7/7；locale JSON 解析通过；前端已构建并同步进本机绿包（2026-10-21 09:08）。
 
 ### 2026-10-21 · R4 收官
 

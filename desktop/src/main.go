@@ -387,6 +387,16 @@ func main() {
 		Services: []application.Service{
 			application.NewService(api),
 		},
+		// One window, one tray icon, one boot. Clicking the shortcut again must
+		// surface the running instance instead of starting a second client
+		// (which used to produce two windows fighting over the same backend).
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: desktopSingleInstanceID,
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+				restoreMainAfterDockClick(api.window, api.settingsWindow)
+			},
+			ExitCode: 0,
+		},
 		Assets: application.AssetOptions{
 			Handler: application.BundledAssetFileServer(assets),
 		},

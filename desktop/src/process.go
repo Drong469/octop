@@ -226,7 +226,7 @@ func listenProbe(host string, port int) (bool, error) {
 		_ = ln.Close()
 		return false, nil
 	}
-	if errors.Is(err, syscall.EADDRINUSE) {
+	if errors.Is(err, syscall.EADDRINUSE) || isAddrInUse(err) {
 		return true, nil
 	}
 	return false, err

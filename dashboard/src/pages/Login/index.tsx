@@ -18,6 +18,8 @@ import {
 import { apiErrorMessage } from "../../utils/apiError";
 import { refreshServerLabels } from "../../i18n";
 import { applyUserLocale, applyGuestLocale } from "../../utils/locale";
+import { tryDesktopAutoLogin } from "../../api/desktopAutoLogin";
+import { isDesktopShell } from "../../utils/desktopChrome";
 import {
   isSsoPopup,
   isSsoPopupMessage,
@@ -85,6 +87,10 @@ export default function LoginPage() {
   const [captchaReady, setCaptchaReady] = useState(false);
   const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const [showForgotHelp, setShowForgotHelp] = useState(false);
+  const [desktopLoggingIn, setDesktopLoggingIn] = useState(false);
+  // Desktop shell = single machine account with a generated, unknown password;
+  // offering "sign in with this device" there is the only usable way back in.
+  const desktopShell = isDesktopShell();
   const [captcha, setCaptcha] = useState<PublicCaptchaConfig>({
     provider: "slider",
   });
@@ -215,6 +221,23 @@ export default function LoginPage() {
     }
   };
 
+  const handleDesktopLogin = async () => {
+    setDesktopLoggingIn(true);
+    try {
+      // Re-run the shell's secret exchange. This is the only way back in when
+      // the session was lost, because the account password is generated at
+      // install time and never shown to anyone.
+      const ok = await tryDesktopAutoLogin(8_000);
+      if (!ok) {
+        message.warning(t("login.desktopLoginFailed"));
+        return;
+      }
+      navigate("/chat", { replace: true });
+    } finally {
+      setDesktopLoggingIn(false);
+    }
+  };
+
   const handleLogin = async () => {
     if (!username || !password || !captchaReady) return;
     setLoading(true);
@@ -342,6 +365,40 @@ export default function LoginPage() {
           unsupportedLabel={t("login.unsupportedCaptcha")}
           onReadyChange={setCaptchaReady}
         />
+
+        {desktopShell ? (
+          <div
+            style={{
+              width: "100%",
+              display: "flex",
+              flexDirection: "column",
+              gap: 6,
+            }}
+          >
+            <Button
+              type="primary"
+              size="large"
+              block
+              loading={desktopLoggingIn}
+              onClick={handleDesktopLogin}
+              data-testid="login-desktop-login"
+              style={{ borderRadius: 10, height: 44, fontWeight: 500 }}
+            >
+              {t("login.desktopLogin")}
+            </Button>
+            <p
+              style={{
+                margin: 0,
+                fontSize: 12,
+                lineHeight: 1.5,
+                textAlign: "center",
+                color: "var(--fn-text-tertiary)",
+              }}
+            >
+              {t("login.desktopLoginHint")}
+            </p>
+          </div>
+        ) : null}
 
         <Button
           type="primary"

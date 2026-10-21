@@ -18,17 +18,6 @@ vi.mock("../hooks/useUserRole", () => ({
   useUserRole: () => "user",
 }));
 
-vi.mock("../hooks/useIsMobile", () => ({
-  useIsMobile: () => false,
-}));
-
-vi.mock("../api/modules/auth", () => ({
-  authApi: {
-    changePassword: vi.fn(),
-    logout: vi.fn(),
-  },
-}));
-
 vi.mock("./ThemeSwitcher", () => ({ default: () => null }));
 
 vi.mock("../pages/Admin/Users/ProfileAvatar", () => ({
@@ -77,22 +66,18 @@ describe("AvatarDropdown menu (008)", () => {
     expect(document.querySelector(".ant-drawer-content")).toBeNull();
   });
 
-  it("keeps the change-password drawer with footer actions", async () => {
+  it("hides change-password and sign-out for single-account installs", async () => {
     const view = userEvent.setup();
     render(<AvatarDropdown user={user} placement="sidebar" />);
     await view.click(screen.getByRole("button", { name: /Ada/ }));
 
-    const menuItems = screen.getAllByRole("button", {
-      name: "account.changePassword",
-    });
-    await view.click(menuItems[0]);
-
-    const cancel = await screen.findByRole("button", { name: "common.cancel" });
-    const submit = screen.getByRole("button", {
-      name: "account.changePassword",
-    });
-    expect(cancel.closest(".ant-drawer-footer")).toContainElement(submit);
-    expect(document.querySelector(".ant-drawer-right")).toBeTruthy();
-    expect(document.querySelector(".ant-modal")).toBeNull();
+    // The password is generated at install time and the session is restored
+    // automatically, so neither entry may be offered — pressing "sign out"
+    // would lock the user out of a credential nobody knows.
+    expect(
+      screen.queryByRole("button", { name: "account.changePassword" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "auth.logout" })).toBeNull();
+    expect(document.querySelector(".ant-drawer-content")).toBeNull();
   });
 });

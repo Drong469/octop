@@ -37,7 +37,6 @@ import {
   type NavSection,
 } from "./sidebarNav";
 import { sectionsFromLayout, type SidebarNavLayout } from "./sidebarNavLayout";
-import SidebarNavCustomizer from "./SidebarNavCustomizer";
 import styles from "./Sidebar.module.less";
 import { typeSize } from "../utils/mobileTypeScale";
 import { DESKTOP_DRAG_REGION_CLASS } from "../utils/desktopChrome";
@@ -403,7 +402,6 @@ export default function Sidebar({
     [user, mobileEnabled],
   );
   const [savedLayout, setSavedLayout] = useState<SidebarNavLayout | null>(null);
-  const [customizerOpen, setCustomizerOpen] = useState(false);
   const navSections = useMemo(
     () => sectionsFromLayout(catalog, savedLayout),
     [catalog, savedLayout],
@@ -534,19 +532,8 @@ export default function Sidebar({
         placement="sidebar"
         compact={isRailCollapsed}
         onBeforeOpenSettings={isMobile && !collapsed ? onToggle : undefined}
-        onCustomizeNav={() => setCustomizerOpen(true)}
       />
     </div>
-  );
-
-  const customizer = (
-    <SidebarNavCustomizer
-      open={customizerOpen}
-      catalog={catalog}
-      layout={savedLayout}
-      onClose={() => setCustomizerOpen(false)}
-      onSaved={setSavedLayout}
-    />
   );
 
   const primaryItems = navSections.find((section) => !section.id)?.items ?? [];
@@ -721,7 +708,6 @@ export default function Sidebar({
           }}
         >
           {userFooter}
-          {customizer}
         </div>
       </div>
     );
@@ -776,7 +762,6 @@ export default function Sidebar({
       </div>
 
       {userFooter}
-      {customizer}
     </div>
   );
 }

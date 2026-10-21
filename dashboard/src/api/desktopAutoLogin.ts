@@ -54,7 +54,10 @@ export async function tryDesktopAutoLogin(
     const body = (await response.json()) as { access_token?: string };
     if (!body.access_token) return false;
     setAuthToken(body.access_token, true);
-    localStorage.removeItem(DESKTOP_SECRET_KEY);
+    // Keep the secret in place: the login page offers a "sign in with this
+    // device" button, and re-running this exchange is the only way back in
+    // without a password (the password is generated and never shown). The
+    // shell rewrites the secret on every launch, so it is short-lived anyway.
     return true;
   } catch {
     return false;

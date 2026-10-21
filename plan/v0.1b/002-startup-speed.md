@@ -469,3 +469,19 @@ powershell -File .artifacts\package-installer-b10.ps1    # PORTABLE_ZIP 改成�
 | 两段式解压 | `OCTOP_EXTRACT_BENCH_ZIP=<zip> OCTOP_EXTRACT_BENCH_DEST=<临时目录> go test -run TestExtractGreenSplit -v .`（`desktop/src` 下） |
 | 导入耗时 | `.artifacts/profile_boot.py`（用绿包 runtime 跑，`OCTOP_HOME` 指向副本，勿用真实数据） |
 | 首启总时长 | `.artifacts/monitor-first-launch.ps1`（注意：脚本里含中文进程名，PowerShell 5.1 读 UTF-8 无 BOM 会乱码，先另存为 UTF-8 BOM） |
+
+### 8.6 密码与登录恢复（单账号离线部署）
+
+本产品的部署形态是**单机单账号**：账号名取电脑用户名，密码安装时随机生成，客户端靠自动登录，用户从不需要输入密码。因此 UI 上没有「修改密码 / 退出登录」（v0.1b R6 已移除）。
+
+**当自动登录失效、卡在登录页时的唯一救急手段**（不需要旧密码）：
+
+```powershell
+# 用绿包自带的解释器执行；<user> 一般就是电脑用户名
+& "$env:USERPROFILE\.octop\portable\runtime\python.exe" -m octop.cli.main user passwd <user> --password <新密码>
+```
+
+| 通道 | 是否需要已登录 | 能否救急 |
+|---|---|---|
+| 「用户管理」→ 重置密码按钮（`POST /users/{id}/reset-password`，不校验旧密码） | 需要 | ❌ 进不了界面就点不到 |
+| 上面这条离线 CLI | 不需要 | ✅ 唯一可行 |

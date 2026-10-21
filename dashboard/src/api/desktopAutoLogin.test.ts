@@ -50,10 +50,11 @@ describe("desktop auto-login", () => {
     expect(ok).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem("auth_token")).toBe("fresh-jwt");
-    expect(localStorage.getItem(DESKTOP_SECRET_KEY)).toBeNull();
+    // The secret is deliberately kept so the login page can re-exchange it.
+    expect(localStorage.getItem(DESKTOP_SECRET_KEY)).toBe("shell-secret");
   });
 
-  it("exchanges the shell secret for a JWT and removes the secret", async () => {
+  it("exchanges the shell secret for a JWT and keeps it for re-login", async () => {
     localStorage.setItem(DESKTOP_SECRET_KEY, "shell-secret");
     fetchMock.mockResolvedValue(
       new Response(JSON.stringify({ access_token: "jwt-1" }), { status: 200 }),
@@ -65,7 +66,7 @@ describe("desktop auto-login", () => {
       headers: { "X-Desktop-Secret": "shell-secret" },
     });
     expect(localStorage.getItem("auth_token")).toBe("jwt-1");
-    expect(localStorage.getItem(DESKTOP_SECRET_KEY)).toBeNull();
+    expect(localStorage.getItem(DESKTOP_SECRET_KEY)).toBe("shell-secret");
   });
 
   it("returns false when the backend rejects the secret", async () => {

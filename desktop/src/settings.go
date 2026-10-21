@@ -18,8 +18,18 @@ const (
 	LocaleEN Locale = "en"
 )
 
+// settingsSchemaVersion bumps when a default changes in a way that must also
+// apply to settings files written by older builds. v2: minimise-to-tray is off
+// by default (it used to be on).
+const settingsSchemaVersion = 2
+
+// desktopSingleInstanceID identifies the desktop shell for the single-instance
+// lock. Keep it stable: changing it lets an old build run alongside a new one.
+const desktopSingleInstanceID = "com.yuankong.octop.desktop"
+
 // Settings is persisted at ~/.octop/desktop-settings.json
 type Settings struct {
+	SchemaVersion  int    `json:"schemaVersion,omitempty"`
 	Locale         Locale `json:"locale"`
 	Autostart      bool   `json:"autostart"`
 	MinimizeToTray bool   `json:"minimizeToTray"`
@@ -29,11 +39,15 @@ type Settings struct {
 
 func defaultSettings() Settings {
 	return Settings{
+		SchemaVersion: settingsSchemaVersion,
 		// Product default: Chinese first-run experience (P1). Users can still
 		// switch to English in the settings window; the choice persists.
-		Locale:         LocaleZH,
+		Locale: LocaleZH,
+		// Product default: keep the window in the taskbar when minimised. Hiding
+		// to the tray surprised users who had not opted in, so it is now off
+		// unless the user turns it on explicitly.
 		Autostart:      false,
-		MinimizeToTray: true,
+		MinimizeToTray: false,
 		PreventSleep:   false,
 		Port:           8088,
 	}
@@ -102,6 +116,9 @@ func loadSettings() Settings {
 	_ = json.Unmarshal(data, &s)
 	var legacy struct {
 		PreventSleepMac bool `json:"preventSleepMac"`
+		// Read from the file itself: the struct already carries the current
+		// default version, so checking s.SchemaVersion would always look fresh.
+		SchemaVersion int `json:"schemaVersion"`
 	}
 	_ = json.Unmarshal(data, &legacy)
 	if !s.PreventSleep {
@@ -112,6 +129,14 @@ func loadSettings() Settings {
 	}
 	if s.Locale != LocaleZH {
 		s.Locale = LocaleEN
+	}
+	// One-time migration: files written before v2 carry an explicit "true" for
+	// minimise-to-tray (it used to be the default), so changing the default
+	// alone would leave existing installs unchanged. Force it off once; the
+	// user's later choice is persisted together with the new schema version.
+	if legacy.SchemaVersion < settingsSchemaVersion {
+		s.MinimizeToTray = false
+		s.SchemaVersion = settingsSchemaVersion
 	}
 	return s
 }
@@ -128,6 +153,9 @@ func (st *settingsStore) save(next Settings) error {
 	if next.Port == 0 {
 		next.Port = 8088
 	}
+	// Always stamp the current schema so a UI save cannot resurrect the old
+	// default on the next load.
+	next.SchemaVersion = settingsSchemaVersion
 	if err := os.MkdirAll(octopHome(), 0o755); err != nil {
 		return err
 	}
