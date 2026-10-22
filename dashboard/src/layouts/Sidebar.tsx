@@ -39,6 +39,7 @@ import {
 import { sectionsFromLayout, type SidebarNavLayout } from "./sidebarNavLayout";
 import styles from "./Sidebar.module.less";
 import { typeSize } from "../utils/mobileTypeScale";
+import { fs } from "../styles/fontScale";
 import { DESKTOP_DRAG_REGION_CLASS } from "../utils/desktopChrome";
 
 const NAV_GROUPS_STORAGE_KEY = "octop:sidebar-nav-groups";
@@ -173,7 +174,7 @@ function NavItemButton({
           color: active
             ? "var(--fn-sidebar-item-active-text)"
             : "var(--fn-text-secondary)",
-          fontSize: typeSize(14, isMobile),
+          fontSize: fs(typeSize(14, isMobile)),
           fontWeight: active ? 500 : 400,
           paddingRight: showExpand ? 4 : 12,
         }}

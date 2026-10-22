@@ -19,6 +19,9 @@ import {
 } from "../../../hooks/useCurrentUser";
 import PageShell from "../../../layouts/PageShell";
 import PaletteSwitcher from "../../../components/PaletteSwitcher";
+import FontScaleSlider from "../../../components/FontScaleSlider";
+import { FONT_SCALE_STEPS } from "../../../styles/appearanceStorage";
+import { useTheme } from "../../../context/ThemeContext";
 import { ProfileAvatarPicker } from "../../Admin/Users/ProfileAvatar";
 import feishuIcon from "../../../assets/channels/feishu.svg";
 import dingtalkIcon from "../../../assets/channels/dingtalk.svg";
@@ -46,6 +49,7 @@ export default function AppSettingsPage() {
   const { t, i18n } = useTranslation();
   const user = useCurrentUser();
   const setUser = useSetCurrentUser();
+  const { fontScale, setFontScale } = useTheme();
   const role = useUserRole();
 
   const [ssoProviders, setSsoProviders] = useState<
@@ -290,7 +294,30 @@ export default function AppSettingsPage() {
         </section>
 
         <Divider className={styles.settingsDivider} />
-        {/* 字体大小：缩放方案待定（plan/v0.1b/003 §11），确定后在此接回分节 */}
+
+        <section className={styles.settingsSection}>
+          <div className={styles.settingsSectionHead}>
+            <h3 className={styles.settingsSectionTitle}>
+              {t("account.fontScale")}
+            </h3>
+            <p className={styles.settingsSectionDesc}>
+              {t("account.fontScaleHint")}
+            </p>
+          </div>
+          <FontScaleSlider
+            value={fontScale}
+            steps={FONT_SCALE_STEPS.length}
+            labels={{
+              small: t("account.fontScaleSmall"),
+              default: t("account.fontScaleDefault"),
+              large: t("account.fontScaleLarge"),
+            }}
+            onChange={setFontScale}
+          />
+        </section>
+
+        <Divider className={styles.settingsDivider} />
+
         <ProxySection />
 
         <Divider className={styles.settingsDivider} />

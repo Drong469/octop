@@ -20,12 +20,13 @@ export type StoredAppearance = {
 };
 
 /**
- * Text scale ladder: small → default → large.
+ * Text scale ladder: small → default → … → large.
  *
- * Text-only scaling (see plan/v0.1b/003 §12); the ladder can grow to five
- * steps once the middle positions are validated on real layouts.
+ * Text-only scaling (see plan/v0.1b/003 §12). Index 1 is the default; the
+ * top step stays at 1.22 until fixed-height containers are verified at larger
+ * values.
  */
-export const FONT_SCALE_STEPS = [0.9, 1, 1.15] as const;
+export const FONT_SCALE_STEPS = [0.9, 1, 1.08, 1.15, 1.22] as const;
 /** Default sits on the second step, matching the settings slider layout. */
 export const DEFAULT_FONT_SCALE_INDEX = 1;
 

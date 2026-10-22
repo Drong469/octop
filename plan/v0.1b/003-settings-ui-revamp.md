@@ -294,7 +294,7 @@ WorkBuddy 的口径是「修改后只影响新建任务/工作空间，不移动
 
 ### 12.1 目标
 
-界面文字可按档放大/缩小，**图标、间距、边框不随之变化**（对齐 WorkBuddy 的排版字号，而非整页缩放）。三档起步（`0.90 / 1.00 / 1.15`，默认 `1.00`），后续可扩到五档。全界面统一生效。
+界面文字可按档放大/缩小，**图标、间距、边框不随之变化**（对齐 WorkBuddy 的排版字号，而非整页缩放）。五档：`0.90 / 1.00 / 1.08 / 1.15 / 1.22`，默认 `1.00`（第 2 档）。全界面统一生效。
 
 ### 12.2 方案选型
 
@@ -342,6 +342,7 @@ WorkBuddy 的口径是「修改后只影响新建任务/工作空间，不移动
 2. **PostCSS 插件**：把 `font-size: <数字>px` 改写为 `font-size: calc(<数字>px * var(--font-scale, 1))`；支持 `/* fs:fixed */` 注释豁免；同时输出一份改写条数，便于核对覆盖率。
 3. **内联字号**：新增 `fs(n)` helper（返回 `calc(npx * var(--font-scale, 1))`），把 249 处 `fontSize` 逐批替换；图标类（`size={n}`）不动。
 4. **antd 同步**：`App.tsx` 的 `themeConfig.token` 中 `fontSize / fontSizeSM / fontSizeLG / fontSizeXL` 四个字号 token 按**当前档位生效值 × 系数**计算；`controlHeight` **不缩放**（缩放会让按钮整体变高，违背「只缩文字」的目标；1.15 档下 16.1px 文字在 32px 控件内仍有余量，若实测截字再单独处理）。桌面端当前走 antd 默认（14 / 12 / 16 / 20），移动端分支为 15 / 13 / 17 / 22，两套基准分别处理，不能硬编码。
+   **2026-10-22 实机确认后调整**：antd 组件内部文字（按钮、输入框、下拉、弹窗、表格）**本期不跟随档位**。实测三档观感可接受，antd 文字保持原样不会造成阅读落差；接 token 反而会让控件整体变高、行高错位。此条降级为「后续可选」，若将来要做，按上述基准值实现。
 5. **首帧不闪**：在 `index.html:39` 的 `octop-boot-theme` 内联脚本里同步设置 `--font-scale`，避免先按 1.0 渲染再跳变。
 6. **登录与向导兜底**：`LoginPage` / `SetupPage` 是 `App.tsx:135-137` 的路由，与主界面同处 `#root`（**不是**独立挂载点），因此不能靠「挂在 `#root`」来排除。做法是变量挂 `html`，并在登录/向导路由容器内重置 `--font-scale: 1`，保证出问题时永远有安全入口。
 7. **拖动与提交分离**：拖动只更新本地预览值，松手（`onChangeComplete`）才写 CSS 变量并重算 antd token，避免逐格重排抖动。
@@ -384,10 +385,10 @@ WorkBuddy 的口径是「修改后只影响新建任务/工作空间，不移动
 ### 12.8 落地顺序
 
 1. PostCSS 插件 + CSS 变量 + 首屏脚本（此时滑块可临时接线验证整体效果）✅ 2026-10-22 完成，见 §12.9
-2. 内联 `fontSize` helper 化
-3. antd token 接入
+2. 内联 `fontSize` helper 化　⏸ 仅收敛主侧边栏（§12.11）；其余按 2026-10-22 决定**暂不做**，待明确要求扩大范围时再处理（涉及界面清单见 §12.13）
+3. antd token 接入　⏸ 实机确认后暂缓（见 §12.4 第 4 条）
 4. 逐档回归与豁免标记
-5. 扩档至五档（0.90 / 1.00 / 1.08 / 1.15 / 1.22；130% 需单独验证后再定）
+5. 扩档至五档（0.90 / 1.00 / 1.08 / 1.15 / 1.22；130% 需单独验证后再定）✅ 2026-10-22 完成，见 §12.12
 
 ### 12.9 第 1 步实施记录（2026-10-22）
 
@@ -423,3 +424,63 @@ WorkBuddy 的口径是「修改后只影响新建任务/工作空间，不移动
 **同时修正**：首屏脚本原本用裸标识符占位符，`bootTheme.test.ts` 直接执行 `index.html` 时会 `ReferenceError`；改为 `JSON.parse("__OCTOP_FONT_SCALE_STEPS__")` + `try/catch` 回退到单档 `[1]`，保证未注入时文件仍可执行，注入后仍只有一份档位来源。
 
 **结果**：前端全量单测 **132 失败 → 9 失败 / 1318 通过**。剩余 9 条（`DocumentPreviewCore.docxSanitize`、`skillMarkdown`、`SkillDrawer`、`sidebarNav`、`AuthGuard`、`knowledgeBases`、`publishedExperts`、`useChat.history`）已用同一批文件的基线对照确认，改动前后失败数完全一致，与字号专题无关。
+
+### 12.11 滑块接线与内联字号首处收敛（2026-10-22）
+
+**滑块接线**（第 1 步的验证入口）
+
+- `pages/Settings/Account/index.tsx`：在「界面偏好」下新增「字体大小」分节，`Slider` 直接以 `FONT_SCALE_STEPS.length - 1` 为上限、显示 小/默认/大 三个刻度；`onChange` 调 `useTheme().setFontScale`，由既有 effect 写 CSS 变量并持久化到 `theme` 键。
+- 未新增保存按钮：拖到哪档即哪档，刷新后保持（沿用 `appearanceStorage` 的 `fontScale`）。
+- 文案：`account.fontScale / fontScaleHint / fontScaleSmall / fontScaleDefault / fontScaleLarge`（zh/en 同步）。
+
+**实机反馈**（2026-10-22）
+
+- 三档切换生效，设置中心侧边栏、设置页标题与说明、对话正文随档位变化；图标、间距、边框不变。
+- 遗留偏差：主界面侧边栏文字**不跟随**——该处字号是内联样式（`layouts/Sidebar.tsx:176` 的 `fontSize: typeSize(14, isMobile)`），PostCSS 只处理样式表，碰不到 `style={{}}`。
+
+**修正**：`styles/fontScale.ts` 增加内联字号出口 `fs(px)` → `calc(<px>px * var(--font-scale, 1))`，`Sidebar.tsx` 改为 `fs(typeSize(14, isMobile))`，并补单测。侧边栏红点角标（9px）**不缩放**——它落在固定内边距里，放大会溢出，属 §12.5 豁免项。
+
+**范围决定**：antd 组件内部文字本期不跟随档位（见 §12.4 第 4 条的调整说明），因此第 3 步暂缓；后续如需统一，只加 token，不必回改样式。
+
+**结果**：三档观感通过实机确认；`fs()` 作为第 2 步的统一出口已就位，剩余 110 处内联字号可按同一方式批量收敛。
+
+### 12.12 五档扩展与滑块复刻（2026-10-22）
+
+**档位**：`FONT_SCALE_STEPS` 扩为 `[0.9, 1, 1.08, 1.15, 1.22]`，默认仍为索引 1。首屏脚本与运行时应用器都按数组长度取档，无需改动；持久化索引的钳制自动跟随。
+
+**控件改为自定义实现**（`components/FontScaleSlider.tsx` + `.module.less`），按设计稿复刻：
+
+| 视觉元素 | 实现 |
+|---|---|
+| 细横线轨道 | 1px 绝对定位，颜色 `--fn-border-primary` |
+| 每个档位一条竖向刻度 | 按 `index / (steps - 1)` 定位，1px × 10px |
+| 实心深色圆形手柄 | 原生 `input[type=range]` 的 `::-webkit-slider-thumb`，15px，`--fn-text-primary` |
+| 底部「小 / 默认 / 大」 | 绝对定位标签，首尾不居中偏移（首 `translate 0`、尾 `translateX(-100%)`），当前档位加粗 |
+
+选原生 `range` 而非 antd `Slider` 的原因：antd 的点是圆点而非刻度线，且颜色/尺寸需多层覆盖；原生控件同时免费获得键盘与触摸行为。
+
+**测试**：`FontScaleSlider.test.tsx` 3 条（标签渲染、`onChange` 返回数字、`max` 等于末档）；`appearanceStorage` 与 `fontScale` 的期望值同步到五档（钳制 9→4、越界 99→1.22）。
+
+**实机验证（1.22 档）**：侧边栏菜单未截断、对话气泡内时间戳与按钮未被挤出、表格页无横向滚动、设置页分节标题与说明未错乱 —— 末档保留 1.22，不再下调。
+
+**刻度可读性**：首版刻度用 `--fn-border-primary`（#e5e7eb）在浅色下几乎看不见；改为刻度 `--fn-text-tertiary`（#9ca3af，暗色 `rgba(255,255,255,.35)`）、轨道线 `--fn-text-quaternary`（#d1d5db），刻度高度 10px → 12px，形成「刻度深、轨道浅」的层次。
+
+### 12.13 范围收敛：内联字号暂不处理（2026-10-22）
+
+**决定**：字号功能到此为止——五档滑块 + 样式表缩放 + 主侧边栏，**内联 `style={{ fontSize }}` 不接入缩放**，等出现明确需求再扩大范围。
+
+**已知不跟随档位的界面**（按内联字号数量排序，均为「正文变大、其中标签不变」的局部不一致）：
+
+| 文件 | 处数 | 界面 |
+|---|---|---|
+| `pages/Agent/Memory/MemoryTree.tsx` | 21 | 记忆树标签与时间戳 |
+| `pages/Experts/components/CreateFromExpertDrawer.tsx` | 15 | 从专家创建智能体 |
+| `pages/Settings/Models/components/modals/ProviderConfigModal.tsx` | 11 | 模型配置弹窗 |
+| `pages/Control/CronJobs/components/JobDetailDrawer.tsx` + `columns.tsx` | 18 | 定时任务详情与列表 |
+| `components/AgentProfileDrawer.tsx` | 10 | 智能体资料抽屉 |
+| `pages/Agent/Memory/JournalList.tsx` | 9 | 记忆日志 |
+| `pages/Agent/Skills/components/SkillHubDetailDrawer.tsx` + `AgentBackendFields.tsx` | 14 | 技能详情、后端字段 |
+
+**不必处理**：登录 / OIDC / 安装向导弹（已固定 1.0 档，共 14 处）、`pages/PwaDebug`（内部调试页，12 处）、图表与 Mermaid 配置（canvas 渲染，134 处）。
+
+**扩大范围时的做法**：逐文件把 `fontSize: N` 改为 `fontSize: fs(N)`，跳过与固定 `lineHeight` 共用同一 style 对象的 4 处（属 §12.5 豁免），改完按 §12.7 验收。

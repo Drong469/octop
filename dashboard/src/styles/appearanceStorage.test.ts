@@ -114,7 +114,7 @@ describe("appearanceStorage", () => {
         fontScale: 9,
       }),
     );
-    expect(readStoredAppearance().fontScale).toBe(2);
+    expect(readStoredAppearance().fontScale).toBe(4);
 
     localStorage.setItem(
       THEME_STORAGE_KEY,
@@ -132,7 +132,7 @@ describe("appearanceStorage", () => {
       fontScale: 3,
     });
     expect(JSON.parse(localStorage.getItem(THEME_STORAGE_KEY)!).fontScale).toBe(
-      2,
+      3,
     );
   });
 

@@ -20,3 +20,13 @@ export function applyFontScaleToDocument(index: number): void {
     fontScaleValue(index),
   );
 }
+
+/**
+ * Inline-style counterpart of the build-time rewrite.
+ *
+ * `font-size` declared in `style={{ ... }}` never reaches PostCSS, so those
+ * spots call `fs(14)` instead of a bare number to stay on the same ladder.
+ */
+export function fs(px: number): string {
+  return `calc(${px}px * var(${FONT_SCALE_CSS_VAR}, 1))`;
+}
