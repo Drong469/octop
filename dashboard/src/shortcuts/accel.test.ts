@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accelFromEvent, formatAccel } from "./accel";
+import { accelFromEvent, displayKeys } from "./accel";
 
 describe("accelFromEvent", () => {
   it("orders modifiers and upper-cases the key", () => {
@@ -42,9 +42,10 @@ describe("accelFromEvent", () => {
   });
 });
 
-describe("formatAccel", () => {
-  it("swaps in command-key symbols on macOS and leaves Windows alone", () => {
-    expect(formatAccel("Ctrl+Shift+N", "mac")).toBe("⌘+⇧+N");
-    expect(formatAccel("Ctrl+Shift+N", "win")).toBe("Ctrl+Shift+N");
+describe("displayKeys", () => {
+  it("shows the stored `=` as the `+` the user actually pressed", () => {
+    expect(displayKeys("Ctrl+=")).toEqual(["Ctrl", "+"]);
+    expect(displayKeys("Ctrl+-")).toEqual(["Ctrl", "-"]);
+    expect(displayKeys("Shift+Enter")).toEqual(["Shift", "Enter"]);
   });
 });

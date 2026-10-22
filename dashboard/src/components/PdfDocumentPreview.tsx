@@ -751,6 +751,7 @@ export default function PdfDocumentPreview({
   return (
     <div
       ref={rootRef}
+      data-shortcut-block
       className={styles.pdfPreview}
       tabIndex={0}
       onMouseEnter={() => {

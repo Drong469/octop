@@ -50,6 +50,7 @@ const SETTINGS_PATHS = [
   "/admin/security",
   "/admin/advanced",
   "/settings/account",
+  "/settings/shortcuts",
 ];
 
 /** True when the path belongs to the settings domain (segment-boundary safe). */
@@ -130,6 +131,12 @@ const SETTINGS_NAV_GROUPS: GroupDef[] = [
         path: "/admin/users",
         labelKey: "nav.adminUsers",
         perm: PERM.usersPage,
+      },
+      {
+        key: "shortcuts",
+        path: "/settings/shortcuts",
+        labelKey: "nav.shortcuts",
+        perm: "any",
       },
       {
         key: "models",

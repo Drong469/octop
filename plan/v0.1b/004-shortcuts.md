@@ -1,4 +1,4 @@
-# 004 · 快捷键专题（R13）
+﻿# 004 · 快捷键专题（R13）
 
 > 状态：**设计完成**（2026-10-22，经 18 轮质询定稿）
 > 需求文档见 [`004-shortcuts-prd.md`](004-shortcuts-prd.md)（`ready-for-agent`）。
@@ -49,7 +49,7 @@
 | 4 | 字号放大 | `Ctrl+=` | ✅ | `styles/fontScale.ts` |
 | 5 | 字号缩小 | `Ctrl+-` | ✅ | 同上 |
 | 6 | 字号重置 | `Ctrl+0` | ✅ | 待接 |
-| 7 | 停止生成 | `Esc` | ✅ | 会话页 stop 回调 |
+| 7 | 停止生成 | `Ctrl+.` | ✅ | 会话页 stop 回调 |
 | 8 | 发送消息 | `Enter` | ❌ 只读 | `useSlashMentionInput.ts:483` |
 | 9 | 输入换行 | `Shift+Enter` | ❌ 只读 | 同上 |
 
@@ -131,7 +131,7 @@ keydown
 
 让行判定顺序（任一为真即让行）：
 
-1. `isEditableTarget(e.target)` 且键为 `Enter`/`Shift+Enter`/`Esc`（其余仍生效）
+1. `isEditableTarget(e.target)` 且键为**裸** `Enter`/`Shift+Enter`/`Esc`（带修饰键时仍生效）
 2. 目标在 `[data-shortcut-block]` 祖先内（终端、浏览器工作区、远程桌面、PDF 预览各加该属性）
 3. 存在可见遮罩：`.ant-modal-wrap`/`.ant-drawer-open` 且 `getBoundingClientRect()` 非零（关闭动画期间短暂让行，无副作用）
 
@@ -172,7 +172,7 @@ localStorage 键 `octop.shortcuts`，值即 `ShortcutConfig`。加载时机与 `
 | A4 | 配置存储与迁移 ✅ | 默认表、读写、`version` 合并（补缺、保已改、非法回默认） | A1 | 单测：老版本配置升级、损坏值回退 |
 | A5 | 命令注册表 ✅ | `register/run`、`canRun` 为假时静默 | — | 单测：未注册 no-op、`canRun` 为假不执行 |
 | A6 | 让行判定工具 ✅ | 可编辑目标、内嵌面标记、遮罩可见性三判定 | — | 单测：input/textarea/contenteditable、`data-shortcut-block` 祖先、遮罩存在 |
-| A7 | 分发器 | capture 监听、判定顺序、`preventDefault`、录制态短路 | A1~A6 | 单测：命中执行一次、让行不拦截默认行为 |
+| A7 | 分发器 ✅ | capture 监听、判定顺序、`preventDefault`、录制态短路 | A1~A6 | 单测：命中执行一次、让行不拦截默认行为 |
 
 #### 阶段 B · 页面（可独立渲染验收）
 
@@ -192,8 +192,8 @@ localStorage 键 `octop.shortcuts`，值即 `ShortcutConfig`。加载时机与 `
 | C1 | 字号三条迁移 | 把现有 `ThemeContext` 里的 window 监听迁到命令层，接入 `Ctrl+=`/`Ctrl+-`/`Ctrl+0` | A7 B3 | 移除旧监听后无双触发；连按不跳档；刷新保留 |
 | C2 | 打开设置 | `Ctrl+,` 跳 `/settings/account` | A7 | 任意页面按均跳转 |
 | C3 | 新建对话 | `Ctrl+N` 触发与会话列表按钮相同的逻辑 | A7 | 从任意页面按可新建并跳转 |
-| C4 | 切换左侧栏 | `Ctrl+B` 复用现有折叠状态 | A7 | 会话页可切；设置页按无反应（静默） |
-| C5 | 停止生成 | `Esc` 接入，`canRun` = 正在生成 | A7 | 生成中可停；未生成时无反应；输入框内不触发 |
+| C4 | 切换左侧栏 | `Ctrl+B` 复用现有折叠状态 | A7 | 任意页面均可切换（导航栏在每个页面都存在，故不属于「不适用」场景） |
+| C5 | 停止生成 | `Ctrl+.` 接入，`canRun` = 正在生成 | A7 | 生成中可停；未生成时无反应；输入框内也可触发（裸 `Esc` 仍归输入框） |
 | C6 | 内嵌面标记 | 终端、浏览器工作区、远程桌面、PDF 预览加让行标记 | A6 | 这些区域内按 `Ctrl+N`/`Ctrl+B` 不触发 |
 | C7 | 端到端回归 | 按 §6 逐条走查 + 让行矩阵 + 重启后持久化 | C1~C6 | §6 八条全绿 |
 
@@ -211,7 +211,7 @@ localStorage 键 `octop.shortcuts`，值即 `ShortcutConfig`。加载时机与 `
 4. 修改后**无需保存**即生效：`Ctrl+B` 立即切换侧栏，`Ctrl±0` 立即改字号。
 5. 冲突源（如「新建对话」）改走后，原键位立即可用。
 6. 「全部恢复默认」在无改动时置灰；有改动时弹确认，确认后 9 条全部回默认且立即生效。
-7. 让行验证：输入框内按 `Esc` 不停生成、`Ctrl+B` 仍切侧栏；弹窗打开时任何快捷键都不触发；终端/浏览器工作区内按 `Ctrl+N` 不新建对话。
+7. 让行验证：输入框内按裸 `Esc` 不停生成、`Ctrl+.` 停生成、`Ctrl+B` 仍切侧栏；弹窗打开时任何快捷键都不触发；终端/浏览器工作区内按 `Ctrl+N` 不新建对话。
 8. 刷新页面或重启客户端后，改过的键位仍保留。
 
 ## 7. 决策记录
@@ -232,10 +232,11 @@ localStorage 键 `octop.shortcuts`，值即 `ShortcutConfig`。加载时机与 `
 | D11 | 恢复默认的粒度 | **只做「全部恢复默认」**，不做单项重置；执行前带二次确认（文案含「将重置 N 项已修改的快捷键」） | 2026-10-22 |
 | D13 | 页面结构 | 一张平表、不分节；可改项在前，只读项（`Enter` / `Shift+Enter`）排末尾并灰显 | 2026-10-22 |
 | D14 | 页面入口与导航位置 | 设置中心**新增独立条目**「快捷键」，放在「管理」分组下、紧跟「用户」之后（「模型」之前）；路由 `/settings/shortcuts` | 2026-10-22 |
-| D15 | 让行规则 | 输入框聚焦：`Enter`/`Shift+Enter` 归输入框、`Esc` 不触发停止生成，其余照常；内嵌面（终端/浏览器/远程桌面/PDF）**全部让行**；**弹窗或抽屉打开时全部让行** | 2026-10-22 |
+| D15 | 让行规则 | 输入框聚焦：**裸** `Enter`/`Shift+Enter`/`Esc` 归输入框，带修饰键的一律照常触发；内嵌面（终端/浏览器/远程桌面/PDF）**全部让行**；**弹窗或抽屉打开时全部让行** | 2026-10-22（D19 修订） |
 | D16 | 语音输入是否纳入 | **不纳入**：现有为「按住说话」，绑组合键不可用；其鼠标交互也不改 | 2026-10-22 |
 | D17 | 行内状态呈现 | 录制态＝胶囊原地变「按下组合键…」、`Esc` 退出；冲突＝行内红字（仅「已被『X』占用」）+ 胶囊标红，不用 toast；未设置＝灰字「未设置」且可点；「全部恢复默认」在无修改时置灰 | 2026-10-22 |
 | D18 | 交付节奏 | **K1 一次做完**，内部拆三个可独立验收的切片（命令层 → 页面 → 接入 7 条键） | 2026-10-22 |
+| D19 | 停止生成改用 `Ctrl+.`，并允许在输入框内触发 | **默认键由 `Esc` 改为 `Ctrl+.`**；让行规则改为「只有**裸** `Enter`/`Shift+Enter`/`Esc` 归输入框」。原因：`Esc` 在输入框里被 @ / `/` 菜单占用，用户按 `Esc` 中断必须先点掉焦点，体验不如直接点按钮；而 Windows 上 `Ctrl+Esc` 等同 Win 键、会被系统抢走弹出开始菜单，故不采用最初提议的 `Ctrl+Esc` | 2026-10-22 |
 
 ### 5.2 阶段 A 实施记录（2026-10-22）
 
@@ -279,3 +280,145 @@ localStorage 键 `octop.shortcuts`，值即 `ShortcutConfig`。加载时机与 `
 3. `asElement` 由鸭子类型断言改为 `instanceof Element`，去掉两处 `as`
 
 **已知风险（保留）**：遮罩判定依赖 antd 的类名，antd 若改名会静默失效——由 §4.2 的布局探测兜底，升级时需回归「弹窗打开时快捷键不触发」。
+
+**A7 分发器（2026-10-22）**
+
+`dispatcher.ts`：`createDispatcher({ getBindings, isRecording })`，判定顺序按 §4.2 —— 录制态 → 输入法组合中 → 让行 → 解析组合键 → 反查动作 → `commandWillRun` → **先** `preventDefault + stopPropagation` → `runCommand`。`attach()` 在 window 的 capture 阶段监听并返回卸载函数。
+
+**测试发现的两个真实缺口（已修）**
+
+1. **输入法组合期**：中文输入时按 `Esc` 取消候选词会顺带停止生成 → 增加 `event.isComposing` 短路（规格未覆盖，已回写本节）
+2. **只读动作被分发器执行**：`Enter` 在绑定表里属于只读项，若有人注册了 `send-message` 会与输入框双触发 → 分发器跳过只读动作，且**继续扫描**后面的可改动作（避免只读行排在前面时吞掉同键动作）
+
+**复核修复 2 处**
+
+1. 拦截时机：原实现「先 `runCommand` 再 `preventDefault`」，handler 抛错时按键会漏给 WebView（`Ctrl±` 页面缩放）→ 改为先判 `commandWillRun`、先拦截、再执行
+2. `registry.ts` 新增 `commandWillRun(id)` 供分发器在执行前判定，`runCommand` 复用它
+
+**说明**：重复 `attach` 不会双触发——DOM 对「同一函数引用 + 同一 capture 标志」重复注册本身就去重，已用测试锁定。阶段 A 至此完成，**尚未接线**（`ThemeContext` 的接线属 C1）。
+
+**B1 导航与路由（2026-10-22）**
+
+| 改动 | 位置 |
+|---|---|
+| 页面骨架 | `pages/Settings/Shortcuts/index.tsx`（`PageShell` + 标题/说明，正文留空待 B2） |
+| 路由 | `routes/index.tsx` 新增 lazy import 与 `/settings/shortcuts` 条目 |
+| 导航 | `layouts/settingsNav.ts`：`SETTINGS_PATHS` 增加该路径；「管理」分组在「用户」后、「模型」前插入「快捷键」，权限 `any` |
+| 文案 | `nav.shortcuts`（快捷键 / Shortcuts）、`shortcutsPage.subtitle` |
+
+**测试影响**：`settingsNav.test.ts` 的精确路径断言因新增 `any` 权限项而变化，已同步为 `[account, personalization/skills, settings/shortcuts, admin/models]`（属于规格变更，非缺陷）。
+
+**B2 列表视图（2026-10-22）**
+
+| 文件 | 内容 |
+|---|---|
+| `pages/Settings/Shortcuts/ShortcutList.tsx` | 9 行平表：动作名（左）+ 键帽胶囊（右，按 `+` 拆分渲染）；只读行灰显并带「固定」标签；未绑定显示「未设置」虚线胶囊；顶部右侧「恢复默认」按钮，由父组件控制禁用态 |
+| `ShortcutList.module.less` | 行高 44、分隔线、键帽 24×22 圆角 4、全部走主题变量 |
+| `pages/Settings/Shortcuts/index.tsx` | 读 `octop:shortcuts` → 渲染列表；「恢复默认」写回默认配置（B5 再补二次确认） |
+| `shortcuts/storage.ts` | 新增 `createLocalStorageStore()` 与 `hasCustomizations()` |
+| `layouts/SettingsCenterLayout.tsx` | 导航图标补 `Keyboard`（此前该条目无图标） |
+
+**测试**：`storage.test.ts` 新增 2 条（浏览器存储往返、改动判定）；`ShortcutList.test.tsx` 2 条（9 行且 2 行只读、恢复默认按钮禁用/启用）。
+
+**说明**：`settingsNav.test.ts` 的路径断言已在 B1 同步；`sidebarNav.test.ts` 的 `covers every catalog key` 是既存失败，比较对象为主侧边栏常量，与设置中心导航无关。
+
+**B2 视觉校准（2026-10-22，按参考图）**
+
+- 改为三列表格：`命令 / 按键绑定 / 操作`，表头带底色（`--fn-bg-secondary`），三列 grid 为 `1fr / 240px / 56px`
+- 顶部工具行左侧增加「共 9 条」计数，右侧仍为「恢复默认」
+- 行高 44 → 40，去掉多余留白，9 行首屏可见
+- 操作列新增「清空」按钮（lucide `Eraser`），**仅可改且已绑定**的行显示，hover 提示「清空快捷键」，点击写入 `null`（即「未设置」）
+  - 与 D11 不冲突：清空 ≠ 重置默认值；D11 仍只提供「全部恢复默认」
+
+**新增文案**：`shortcutsPage.count / columnCommand / columnBinding / columnActions / clear`（中英）
+
+**测试**：`ShortcutList.test.tsx` 增至 4 条（行数与只读标记、恢复默认禁用态、三列表头与计数节点、清空按钮仅出现在可改且已绑定的行）。计数文案含插值，测试 i18n mock 不做插值，故该条只断言节点存在，条数由行数断言覆盖。
+
+**B3 + B4 录制与冲突（2026-10-22）**
+
+- 可改行的键位胶囊是 `<button data-recorder>`，点击后原地换成只读 `<input>`（虚线强调边框，文案「按下组合键…」，`autoFocus`），`onBlur` 一并结束录制
+- 按键处理顺序：`Esc` 取消 → `Ctrl/Cmd + Backspace/Delete` 清空为该行「未设置」 → 修饰键单独按下则等待主键 → 解析组合键 → 合法性校验 → 冲突校验 → 提交
+- 失败提示分三种，均显示在键位下一行的红色小字（`data-testid="shortcut-error"`）：缺修饰键 / 系统保留键 / 「`Ctrl+N` 已被『新建对话』占用」；下一次按键清除错误态
+- 失败时胶囊保持原值、不写入（即时保存策略下等同回滚）
+
+**只读行视觉（按参考图）**
+
+- 整行底色改 `--fn-bg-secondary`，动作名与键帽一并置灰（`--fn-text-tertiary`），键帽边框淡化、底色透明
+- 去掉「固定」文字，操作列改为显示「—」
+- 只读行不再渲染 `<button>`，改用 `<span>`，避免 Tab 聚焦到不可用控件
+
+**测试**：`ShortcutList.test.tsx` 增至 10 条（新增：只读行无按钮且显示「—」、合法组合提交、`Esc` 取消、`Ctrl+Backspace` 清空、缺修饰键拒绝、冲突拒绝），`shortcuts/` + 页面合计 45 条全绿。
+
+**B3 视觉校准（2026-10-22，按参考图）**
+
+| 项 | 调整 |
+|---|---|
+| 行距 | 行高 40 → **46**，表头 36 → 40，缓解拥挤 |
+| 字体 | 动作名 13px / 字重 **500** / 颜色由 `--fn-text-primary` 改为 `--fn-text-secondary`（柔和不刺眼） |
+| 键帽 | 24×22 → **26×24**，与参考图比例接近 |
+| 录制框 | 由占满整列改为 **132px 固定宽**；虚线改为 **1px 实线灰边**（聚焦时转为品牌色） |
+| 清空图标 | `Eraser` → **`Trash2`**（与参考图一致的垃圾桶） |
+| 只读键帽 | 透明底改为白底 + 浅灰边框（参考图观感），文字仍为灰 |
+
+**B5 恢复默认确认（2026-10-22）**
+
+- 页头「恢复默认」改为打开 `Modal` 二次确认：标题「恢复默认快捷键」、正文「将重置 {{count}} 项已修改的快捷键，确定继续？」、确认按钮 danger 样式
+- 计数来自新增纯函数 `countChangedBindings(bindings)`；`hasCustomizations` 改为基于它（`> 0`），保证按钮禁用态与弹窗条数同一数据源
+- 取消/关闭弹窗不写入；确认后调用既有 `onReset`，写回默认配置并即时生效
+
+**测试**：`storage.test.ts` +1（改动计数）、`ShortcutList.test.tsx` +2（先确认后重置、取消不改动），页面与命令层合计 **48 条全绿**。
+
+**C1 字号三条接入（2026-10-22）**
+
+| 改动 | 说明 |
+|---|---|
+| `shortcuts/useShortcutDispatcher.ts` | 新增挂载 hook：读 `octop:shortcuts` → 创建分发器 → `attach()`；监听 `SHORTCUTS_CHANGED_EVENT` 热更新配置；录制态读全局标记 |
+| `shortcuts/recording.ts` | 模块级录制标记（`setShortcutRecording` / `isShortcutRecording`），供设置页与分发器跨组件共享 |
+| `shortcuts/storage.ts` | 新增 `SHORTCUTS_CHANGED_EVENT` 与 `notifyShortcutsChanged()` |
+| `context/ThemeContext.tsx` | **删除**旧的 window keydown 监听；改为注册 `font-increase` / `font-decrease` / `font-reset` 三条命令 |
+| `App.tsx` | 新增 `ShortcutHost` 组件，在 `ThemeProvider` 内挂载分发器 |
+| `pages/Settings/Shortcuts/*` | 保存统一走 `apply()`（写库 + 通知）；录制开始/结束设置全局标记 |
+| `styles/fontScale.ts` | 删除已迁移的 `resolveFontScaleShortcut` 及其 3 条测试（逻辑由分发器 + 命令层承接） |
+
+**测试**：新增 `useShortcutDispatcher.test.ts` 4 条（默认表驱动、改绑后不重挂即生效、录制态静默、无存储时用默认表）；相关套件 **113 条全绿**，全量 **1372 通过 / 11 失败**（9 条既存 + 2 条并发偶发，单独复跑均通过）。
+
+**显示修正 + C2/C3/C4 接线（2026-10-22）**
+
+- **键帽显示**：`Ctrl+=` 在存储层保留 `=`（主键盘 `+` 与小键盘 `+` 都归一到这里），但显示层通过新增的 `displayKeys()` 渲染为 `+`，符合用户按下的直觉
+- **C2 打开设置**：`ShortcutHost`（App 内、Router 内）注册 `open-settings`，`useNavigate` 跳 `/settings/account`
+- **C3 新建对话**：`pages/Chat` 注册 `new-chat`，复用页面既有的 `handleNewChat`（清空队列 + 新建会话）
+- **C4 切换左侧栏**：`layouts/MainLayout` 注册 `toggle-sidebar`，复用 `toggleCollapsed`（含折叠状态持久化）
+
+**已知偏差**：`Ctrl+N` 只在会话页注册（命令随页面挂载），在设置页等其它页面按下无反应。PRD 用户故事 2 期望「任意页可新建」，若要满足需在全局层注册并携带一次性的「待新建」标记，代价较大，待确认是否需要。
+
+**C5 停止生成 + C6 内嵌面让行（2026-10-22）**
+
+- **C5**：`pages/Chat` 注册 `stop-generation`，`run` 复用 `useChat` 的 `cancelStream`，`canRun: () => isStreaming`。未在生成时按 `Esc` 不拦截（保留默认行为），生成中才停止
+- **C6**：给四处交互面加 `data-shortcut-block`：终端容器（`TerminalView` 根 div）、浏览器画布容器（`BrowserWorkspace`）、PDF 主预览根（`PdfDocumentPreview`）、远程桌面画布（`DesktopPanel` 的 `<canvas>`）
+  - 说明：浏览器工作区与远程桌面若走 iframe，键盘事件本就不冒泡到父文档；标记作为双保险，对 canvas 渲染的远程桌面则是必需的
+
+**测试**：相关套件 53 条全绿；`tsc` 通过；ESLint 0 error（11 条 warning 为这四个文件里的存量 `exhaustive-deps`，与本次改动无关）。
+
+**剩余**：C7 端到端回归（§6 八条 + 让行矩阵 + 重启持久化），需实机验证。
+
+### 5.3 双轴代码复核（2026-10-22）
+
+对未提交的 B/C 阶段改动做了 Standards + Spec 两轴审查，**修复 6 处真缺陷**：
+
+| # | 问题 | 修复 |
+|---|---|---|
+| 1 | 弹层让行不全：只拦 `Modal`/`Drawer`，`Popconfirm`/`Dropdown`/`Select` 下拉未拦 | 选择器扩展为 `.ant-popover`、`.ant-dropdown`、`.ant-select-dropdown`；**故意排除 `.ant-tooltip`**（跟随指针，纳入会让鼠标停在按钮上时快捷键全失效） |
+| 2 | 录制态无卸载兜底：录制中切走页面 → 全局标志恒为 true，所有快捷键失效至刷新 | 页面卸载时 `setShortcutRecording(false)` |
+| 3 | 失败态只显示红字，录制框不标红（D17 要求） | 新增 `.recorderInvalid`，边框转 `--fn-danger` |
+| 4 | 错误提示不会在下次按键清除 | `handleKeyDown` 入口 `setError(null)` |
+| 5 | 录制时其余行仍可点击（§3.3-1 要求不可点） | 其它行的录制按钮 `disabled` |
+| 6 | 页头说明缺「必须带修饰键」（用户故事 22） | 副标题补上该约束 |
+
+**清理**：删除死代码 `formatAccel`（无生产消费者）与未用文案 `shortcutsPage.fixed`；`useShortcutDispatcher` 不再返回仅供测试的 `setRecording`；`MODIFIER_KEYS` 去重（统一由 `rules.ts` 导出，并补 `CapsLock`）；`.error` 的 fallback 对齐 `--fn-danger`。
+
+**复核认为有问题但决定不改的**：
+
+- **D10 未复用 `appearanceStorage` 模块**：快捷键独立使用 `octop:shortcuts`，仍是同一 localStorage 链路；`appearanceStorage` 是主题/字号专用，混入快捷键会让其职责变宽（Divergent Change）。
+- **`version` 只写不读**：合并逻辑已覆盖「补缺、保留已改、非法回退」，version 留给未来显式迁移，属预留而非死代码。
+- **`ShortcutList` 职责偏多**（渲染 + 录制 + 冲突 + 确认弹窗）：当前 300 行可控，若后续加入动作搜索/分组再拆出 recorder。
+- **C4 的「设置页静默」**：原验收项写错——导航栏在所有页面都存在，`Ctrl+B` 在任何页都应生效，已修正 §5.1 该行。

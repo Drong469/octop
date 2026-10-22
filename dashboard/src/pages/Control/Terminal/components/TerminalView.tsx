@@ -192,6 +192,7 @@ export default function TerminalView({
   return (
     <div
       ref={containerRef}
+      data-shortcut-block
       style={{
         width: "100%",
         height: "100%",

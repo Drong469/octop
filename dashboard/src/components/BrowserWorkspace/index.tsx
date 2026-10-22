@@ -361,6 +361,7 @@ const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
           Chat-specific chrome (panel mode / drag / close) lives in ChatBrowserPanel. */}
       <div
         ref={canvasContainerRef}
+        data-shortcut-block
         style={{
           flex: 1,
           minHeight: 0,

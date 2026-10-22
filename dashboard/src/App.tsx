@@ -1,4 +1,6 @@
 import { createGlobalStyle } from "antd-style";
+import { useShortcutDispatcher } from "./shortcuts/useShortcutDispatcher";
+import { registerCommand } from "./shortcuts/registry";
 import { ConfigProvider, theme as antdTheme } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import enUS from "antd/locale/en_US";
@@ -10,7 +12,7 @@ import {
   DesktopChromeProvider,
   useDesktopChrome,
 } from "./hooks/useDesktopChrome";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import MainLayout from "./layouts/MainLayout";
 import LoginPage from "./pages/Login";
@@ -180,6 +182,21 @@ function ThemedApp() {
   );
 }
 
+/** Mounts the global shortcut dispatcher and page-independent commands. */
+function ShortcutHost() {
+  useShortcutDispatcher();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    return registerCommand({
+      id: "open-settings",
+      run: () => navigate("/settings/account"),
+    });
+  }, [navigate]);
+
+  return null;
+}
+
 function App() {
   return (
     // `useTransitions` off: with router transitions on, React keeps the old
@@ -189,6 +206,7 @@ function App() {
       <GlobalErrorBoundary>
         <GlobalStyle />
         <ThemeProvider>
+          <ShortcutHost />
           <ThemedApp />
         </ThemeProvider>
       </GlobalErrorBoundary>

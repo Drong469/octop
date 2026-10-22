@@ -13,10 +13,8 @@ import {
   writeStoredAppearance,
   type ThemePreference,
 } from "../styles/appearanceStorage";
-import {
-  applyFontScaleToDocument,
-  resolveFontScaleShortcut,
-} from "../styles/fontScale";
+import { applyFontScaleToDocument } from "../styles/fontScale";
+import { registerCommand } from "../shortcuts/registry";
 import {
   DEFAULT_PALETTE,
   customPaletteCssVars,
@@ -116,18 +114,24 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     applyFontScaleToDocument(fontScale);
   }, [fontScale]);
 
-  // Ctrl/Cmd + `+` / `-` steps the text scale (no UI needed). preventDefault
-  // matters: without it the WebView applies its own page zoom, which scales
-  // icons and spacing too and is exactly the behaviour this feature avoids.
+  // Font stepping lives in the shared command layer so the settings page can
+  // rebind it; the dispatcher itself is mounted once at the app root.
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const delta = resolveFontScaleShortcut(event);
-      if (delta === null) return;
-      event.preventDefault();
-      setFontScaleState((prev) => normalizeFontScale(prev + delta));
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    const disposers = [
+      registerCommand({
+        id: "font-increase",
+        run: () => setFontScaleState((prev) => normalizeFontScale(prev + 1)),
+      }),
+      registerCommand({
+        id: "font-decrease",
+        run: () => setFontScaleState((prev) => normalizeFontScale(prev - 1)),
+      }),
+      registerCommand({
+        id: "font-reset",
+        run: () => setFontScaleState(DEFAULT_FONT_SCALE_INDEX),
+      }),
+    ];
+    return () => disposers.forEach((dispose) => dispose());
   }, []);
 
   // Listen for system color scheme changes when preference is "system"

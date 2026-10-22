@@ -21,6 +21,7 @@ const RemoteDesktopPage = lazy(() => import("../pages/Control/RemoteDesktop"));
 // Lazy-loaded pages — Settings
 const ModelsPage = lazy(() => import("../pages/Settings/Models"));
 const AccountSettingsPage = lazy(() => import("../pages/Settings/Account"));
+const ShortcutsSettingsPage = lazy(() => import("../pages/Settings/Shortcuts"));
 
 // Lazy-loaded pages — Admin
 const OctopAdminUsersPage = lazy(() => import("../pages/Admin/Users"));
@@ -216,6 +217,7 @@ export const routeConfigs: RouteConfig[] = [
 
   // Settings
   { path: "/settings/account", element: <AccountSettingsPage /> },
+  { path: "/settings/shortcuts", element: <ShortcutsSettingsPage /> },
   { path: "/admin/models", element: <ModelsPage /> },
 
   // Admin (RequirePermission wrapper applied in MainLayout)

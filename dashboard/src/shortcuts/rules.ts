@@ -10,12 +10,13 @@
 const STANDALONE_KEYS = /^(Esc|F([1-9]|1[0-2]))$/;
 
 /** A modifier can never be the key that the shortcut ends on. */
-const MODIFIER_KEYS: ReadonlySet<string> = new Set([
+export const MODIFIER_KEYS: ReadonlySet<string> = new Set([
   "Ctrl",
   "Control",
   "Shift",
   "Alt",
   "Meta",
+  "CapsLock",
 ]);
 
 function mainKey(accel: string): string {

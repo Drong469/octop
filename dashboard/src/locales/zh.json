@@ -321,6 +321,7 @@
     "newVersionBadgeShort": "新",
     "admin": "管理",
     "adminUsers": "用户",
+    "shortcuts": "快捷键",
     "adminSso": "单点登录",
     "adminStorage": "存储",
     "adminAudit": "审计日志",
@@ -6656,6 +6657,35 @@
   },
   "shortcut": {
     "title": "快捷指令"
+  },
+  "shortcutsPage": {
+    "subtitle": "查看并修改键盘快捷键，改动立即生效；组合键需同时按住 Ctrl（Mac 用 ⌘）",
+    "reset": "恢复默认",
+    "resetConfirmTitle": "恢复默认快捷键",
+    "resetConfirmBody": "将重置 {{count}} 项已修改的快捷键，确定继续？",
+    "resetConfirmOk": "确定",
+    "resetConfirmCancel": "取消",
+    "unset": "未设置",
+    "count": "共 {{count}} 条",
+    "recording": "按下组合键…",
+    "needModifier": "需要同时按住 Ctrl（Mac 用 ⌘）",
+    "reserved": "该组合键已被系统占用",
+    "conflict": "{{accel}} 已被『{{action}}』占用",
+    "columnCommand": "命令",
+    "columnBinding": "按键绑定",
+    "columnActions": "操作",
+    "clear": "清空快捷键",
+    "action": {
+      "open-settings": "打开设置",
+      "new-chat": "新建对话",
+      "toggle-sidebar": "切换左侧栏",
+      "font-increase": "放大字号",
+      "font-decrease": "缩小字号",
+      "font-reset": "重置字号",
+      "stop-generation": "停止生成",
+      "send-message": "发送消息",
+      "newline": "输入换行"
+    }
   },
   "skillRecord": {
     "appliedMessage": "🎉 技能 **{{name}}** 已成功应用！\n\n之后可以通过聊天输入相关指令，一键回放相同的浏览器操作流程。",

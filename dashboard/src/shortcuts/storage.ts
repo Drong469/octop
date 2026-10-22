@@ -17,7 +17,29 @@ import {
 import { isAllowedAccel } from "./rules";
 
 export const SHORTCUT_STORAGE_KEY = "octop:shortcuts";
-export const SHORTCUTS_VERSION = 1;
+export const SHORTCUTS_VERSION = 2;
+
+/**
+ * Defaults that moved between versions, keyed by action.
+ *
+ * A stored value equal to the old default cannot be told apart from a user who
+ * deliberately picked it; migrating is the right trade for a single promotion,
+ * because a stale default silently keeps a shortcut the user never chose.
+ */
+const LEGACY_DEFAULTS: Partial<
+  Record<ShortcutActionId, { from: string; to: string }>
+> = {
+  // `Esc` stopped being usable inside the composer, so the action moved to a
+  // modified key that still reaches it from a focused text field.
+  "stop-generation": { from: "Esc", to: "Ctrl+." },
+};
+
+/** Fired after the map is written so live listeners can re-read it. */
+export const SHORTCUTS_CHANGED_EVENT = "octop:shortcuts-changed";
+
+export function notifyShortcutsChanged(): void {
+  window.dispatchEvent(new CustomEvent(SHORTCUTS_CHANGED_EVENT));
+}
 
 export type ShortcutConfig = {
   version: number;
@@ -72,7 +94,32 @@ export function mergeConfig(raw: unknown): ShortcutConfig {
     bindings[id] = resolveBinding(id, source[id], defaults);
   }
 
+  migrateLegacyDefaults(bindings);
+
   return { version: SHORTCUTS_VERSION, bindings };
+}
+
+/** Replace defaults that moved between versions, once per stored value. */
+function migrateLegacyDefaults(
+  bindings: Record<ShortcutActionId, string | null>,
+): void {
+  for (const [id, move] of Object.entries(LEGACY_DEFAULTS)) {
+    const actionId = id as ShortcutActionId;
+    if (bindings[actionId] === move.from) bindings[actionId] = move.to;
+  }
+}
+
+/** How many rows differ from the shipped defaults. */
+export function countChangedBindings(
+  bindings: Record<ShortcutActionId, string | null>,
+): number {
+  const defaults = defaultBindings();
+  return ACTION_IDS.filter((id) => bindings[id] !== defaults[id]).length;
+}
+
+/** True when at least one row differs from the shipped defaults. */
+export function hasCustomizations(config: ShortcutConfig): boolean {
+  return countChangedBindings(config.bindings) > 0;
 }
 
 export type StorageReader = (key: string) => string | null;
@@ -95,4 +142,15 @@ export function saveShortcutConfig(
   config: ShortcutConfig,
 ): void {
   write(SHORTCUT_STORAGE_KEY, JSON.stringify(config));
+}
+
+/** The browser-backed store used by the settings page. */
+export function createLocalStorageStore(): {
+  read: StorageReader;
+  write: StorageWriter;
+} {
+  return {
+    read: (key) => window.localStorage.getItem(key),
+    write: (key, value) => window.localStorage.setItem(key, value),
+  };
 }

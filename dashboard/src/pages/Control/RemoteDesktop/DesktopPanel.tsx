@@ -1284,6 +1284,7 @@ export default function DesktopPanel({
               />
               <canvas
                 ref={canvasRef}
+                data-shortcut-block
                 className={`${styles.canvas} ${
                   isMobile ? styles.canvasMobile : ""
                 } ${!frameReady ? styles.canvasHidden : ""}`}

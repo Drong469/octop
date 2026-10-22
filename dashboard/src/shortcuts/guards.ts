@@ -15,19 +15,36 @@ const EDITABLE_SELECTOR = "input, textarea, select, [contenteditable='true']";
 const FIELD_OWNED_KEYS: ReadonlySet<string> = new Set(["Enter", "Escape"]);
 
 /**
- * Overlay roots antd leaves in the DOM while a dialog is open.
+ * Overlay roots antd leaves in the DOM while something is open.
+ *
+ * Tooltips are deliberately excluded: they follow the pointer, so including
+ * them would mute every shortcut whenever the mouse rests on a button.
  *
  * These class names come from the UI library, so an antd upgrade that renames
  * them would silently stop the guard from firing — covered by the same layout
  * probe rather than by a config flag on purpose.
  */
-const OVERLAY_SELECTOR = ".ant-modal-wrap, .ant-drawer-open";
+const OVERLAY_SELECTOR = [
+  ".ant-modal-wrap",
+  ".ant-drawer-open",
+  ".ant-popover",
+  ".ant-dropdown",
+  ".ant-select-dropdown",
+].join(", ");
 
 export type ShortcutKeyEvent = {
   key: string;
   shiftKey?: boolean;
+  ctrlKey?: boolean;
+  altKey?: boolean;
+  metaKey?: boolean;
   target: EventTarget | null;
 };
+
+/** True when the event carries a modifier beyond Shift. */
+function hasCommandModifier(event: ShortcutKeyEvent): boolean {
+  return Boolean(event.ctrlKey || event.metaKey || event.altKey);
+}
 
 function asElement(target: EventTarget | null): Element | null {
   return target instanceof Element ? target : null;
@@ -61,7 +78,13 @@ export function hasVisibleOverlay(): boolean {
 }
 
 export function shouldYield(event: ShortcutKeyEvent): boolean {
-  if (isEditableTarget(event.target) && FIELD_OWNED_KEYS.has(event.key)) {
+  // The field owns the bare key (its own Esc closes a menu); once a command
+  // modifier is held it is a shortcut, e.g. Ctrl+Escape to stop a turn.
+  if (
+    isEditableTarget(event.target) &&
+    FIELD_OWNED_KEYS.has(event.key) &&
+    !hasCommandModifier(event)
+  ) {
     return true;
   }
   if (isInsideBlockedSurface(event.target)) return true;

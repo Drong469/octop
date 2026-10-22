@@ -321,6 +321,7 @@
     "newVersionBadgeShort": "NEW",
     "admin": "Admin",
     "adminUsers": "Users",
+    "shortcuts": "Shortcuts",
     "adminSso": "Single sign-on",
     "adminStorage": "Storage",
     "adminAudit": "Audit log",
@@ -6656,6 +6657,35 @@
   },
   "shortcut": {
     "title": "Shortcuts"
+  },
+  "shortcutsPage": {
+    "subtitle": "Review and rebind keyboard shortcuts; changes apply immediately. Combinations must hold Ctrl (⌘ on Mac)",
+    "reset": "Reset all",
+    "resetConfirmTitle": "Reset shortcuts",
+    "resetConfirmBody": "This resets {{count}} changed shortcuts. Continue?",
+    "resetConfirmOk": "Reset",
+    "resetConfirmCancel": "Cancel",
+    "unset": "Not set",
+    "count": "{{count}} shortcuts",
+    "recording": "Press a combination…",
+    "needModifier": "Hold Ctrl (⌘ on Mac) as well",
+    "reserved": "That combination belongs to the system",
+    "conflict": "{{accel}} is already used by “{{action}}”",
+    "columnCommand": "Command",
+    "columnBinding": "Binding",
+    "columnActions": "Actions",
+    "clear": "Clear shortcut",
+    "action": {
+      "open-settings": "Open settings",
+      "new-chat": "New chat",
+      "toggle-sidebar": "Toggle sidebar",
+      "font-increase": "Increase font size",
+      "font-decrease": "Decrease font size",
+      "font-reset": "Reset font size",
+      "stop-generation": "Stop generating",
+      "send-message": "Send message",
+      "newline": "Insert line break"
+    }
   },
   "skillRecord": {
     "appliedMessage": "🎉 Skill **{{name}}** applied successfully!\n\nYou can now trigger the same browser workflow from chat in one step.",

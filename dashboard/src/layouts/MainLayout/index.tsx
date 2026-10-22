@@ -28,6 +28,7 @@ import RequirePermission from "../../components/RequirePermission";
 import { routeNeedsPermission } from "../../utils/permissions";
 import { useLayoutMode } from "../../context/LayoutModeContext";
 import { useDashboardPushToast } from "../../hooks/useDashboardPushToast";
+import { registerCommand } from "../../shortcuts/registry";
 
 const Chat = lazy(() => import("../../pages/Chat"));
 const WorkbenchPage = lazy(() => import("../../pages/Control/Workbench"));
@@ -95,6 +96,12 @@ export default function MainLayout() {
   const toggleCollapsed = useCallback(() => {
     persistNavCollapsed(!collapsed);
   }, [collapsed, persistNavCollapsed]);
+
+  // Ctrl+B lives here because the navigation rail does.
+  useEffect(
+    () => registerCommand({ id: "toggle-sidebar", run: toggleCollapsed }),
+    [toggleCollapsed],
+  );
 
   /**
    * Desktop nav rail edge:

@@ -24,6 +24,18 @@ export function registerCommand(command: ShortcutCommand): () => void {
 }
 
 /**
+ * Whether `runCommand` would actually do something right now.
+ *
+ * The dispatcher asks this *before* swallowing a key: a key that leads nowhere
+ * must keep its default behaviour.
+ */
+export function commandWillRun(id: ShortcutActionId): boolean {
+  const command = handlers.get(id);
+  if (!command) return false;
+  return !command.canRun || command.canRun();
+}
+
+/**
  * Run the handler for `id`.
  *
  * Returns false when nothing happened — either no page registered the action or
@@ -31,9 +43,7 @@ export function registerCommand(command: ShortcutCommand): () => void {
  * case: a shortcut that does not apply is not an error.
  */
 export function runCommand(id: ShortcutActionId): boolean {
-  const command = handlers.get(id);
-  if (!command) return false;
-  if (command.canRun && !command.canRun()) return false;
-  command.run();
+  if (!commandWillRun(id)) return false;
+  handlers.get(id)?.run();
   return true;
 }

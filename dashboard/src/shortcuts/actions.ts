@@ -32,7 +32,7 @@ export const ACTIONS: readonly ActionDefinition[] = [
   { id: "font-increase", defaultAccel: "Ctrl+=", readOnly: false },
   { id: "font-decrease", defaultAccel: "Ctrl+-", readOnly: false },
   { id: "font-reset", defaultAccel: "Ctrl+0", readOnly: false },
-  { id: "stop-generation", defaultAccel: "Esc", readOnly: false },
+  { id: "stop-generation", defaultAccel: "Ctrl+.", readOnly: false },
   { id: "send-message", defaultAccel: "Enter", readOnly: true },
   { id: "newline", defaultAccel: "Shift+Enter", readOnly: true },
 ] as const;

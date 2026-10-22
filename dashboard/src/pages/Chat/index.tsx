@@ -74,6 +74,7 @@ import {
   selectEnabledExperts,
   projectChatAgentOption,
 } from "../../context/AgentContext";
+import { registerCommand } from "../../shortcuts/registry";
 import { useLayoutMode } from "../../context/LayoutModeContext";
 import { useBrowserSessionState } from "../../hooks/useBrowserSessionState";
 import { prefetchVoiceConfig } from "../../hooks/useVoiceConfig";
@@ -867,6 +868,23 @@ function ChatPageInner() {
     clearQueued();
     startNewChat();
   }, [clearQueued, startNewChat]);
+
+  useEffect(
+    () => registerCommand({ id: "new-chat", run: handleNewChat }),
+    [handleNewChat],
+  );
+
+  // Esc stops the live turn, but only while something is actually streaming —
+  // otherwise the key keeps its default behaviour (closing menus, etc.).
+  useEffect(
+    () =>
+      registerCommand({
+        id: "stop-generation",
+        run: cancelStream,
+        canRun: () => isStreaming,
+      }),
+    [cancelStream, isStreaming],
+  );
 
   useEffect(() => {
     return chatStore.onSlashAction((ev) => {

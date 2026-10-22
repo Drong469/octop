@@ -48,13 +48,14 @@ describe("buildSettingsNav", () => {
     const groups = buildSettingsNav(
       (perm) => perm === "any" || perm === PERM.modelsPage,
     );
-    // Account and personalization are open to every signed-in user; everything
-    // else is permission-gated.
+    // Account, personalization and shortcuts are open to every signed-in user;
+    // everything else is permission-gated.
     expect(
       groups.flatMap((group) => group.items.map((item) => item.path)),
     ).toEqual([
       "/settings/account",
       "/personalization/skills",
+      "/settings/shortcuts",
       "/admin/models",
     ]);
     expect(groups.map((group) => group.id)).toEqual([

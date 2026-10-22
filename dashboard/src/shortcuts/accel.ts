@@ -44,20 +44,14 @@ export function accelFromEvent(event: AccelEvent): string {
   return parts.join("+");
 }
 
-const MAC_SYMBOLS: Record<string, string> = {
-  Ctrl: "⌘",
-  Shift: "⇧",
-  Alt: "⌥",
+/** Key names as the settings page renders them, one cap per entry. */
+const DISPLAY_KEYS: Record<string, string> = {
+  // Stored as `=` so both the main-row and numpad plus keys match; users think
+  // of it as `+`, so that is what the caps show.
+  "=": "+",
 };
 
-/** Render an accelerator for display; defaults to the Windows spelling. */
-export function formatAccel(
-  accel: string,
-  platform: "win" | "mac" = "win",
-): string {
-  if (platform !== "mac") return accel;
-  return accel
-    .split("+")
-    .map((part) => MAC_SYMBOLS[part] ?? part)
-    .join("+");
+/** Split an accelerator into the caps a row should render. */
+export function displayKeys(accel: string): string[] {
+  return accel.split("+").map((part) => DISPLAY_KEYS[part] ?? part);
 }

@@ -18,6 +18,7 @@ import {
   Library,
   Link2,
   Plug,
+  Keyboard,
   Puzzle,
   Settings2,
   Shield,
@@ -39,6 +40,7 @@ const ICONS: Record<string, JSX.Element> = {
   "knowledge-bases": <Library size={16} strokeWidth={1.8} />,
   acp: <Bot size={16} strokeWidth={1.8} />,
   "admin-users": <UserCog size={16} strokeWidth={1.8} />,
+  shortcuts: <Keyboard size={16} strokeWidth={1.8} />,
   models: <Brain size={16} strokeWidth={1.8} />,
   "admin-storage": <Database size={16} strokeWidth={1.8} />,
   "admin-plugins": <Puzzle size={16} strokeWidth={1.8} />,
@@ -126,9 +128,7 @@ export default function SettingsCenterLayout({
 
       <nav className={styles.nav}>
         {groups.length === 0 ? (
-          <div className={styles.empty}>
-            {t("settingsCenter.noAccess")}
-          </div>
+          <div className={styles.empty}>{t("settingsCenter.noAccess")}</div>
         ) : (
           groups.map((group) => (
             <div key={group.id} className={styles.group}>
