@@ -287,3 +287,139 @@ WorkBuddy 的口径是「修改后只影响新建任务/工作空间，不移动
 倾向 A；若坚持整体缩放，则 A + C 组合（默认 A，另给「界面缩放」开关）。方案确定前，页面上的滑块先保留但不接线。
 
 **2026-10-21 更新**：确认 WorkBuddy 的效果是「只放大文字、图标不变、布局不崩」，即排版字号而非缩放。代码定位：字号声明 1228 处（113 个 less）+ 内联 `fontSize` 243 处，antd 走默认 token，无根字号。实现需「less 字号机械转 rem + 内联字号收敛 + antd `fontSize` token + 滑块改根字号」，约 1~1.5 人日，主要风险是固定 px 高度在 1.2 档截字。**本期决定暂缓**，滑块继续隐藏；若要重启，按上述四步分两阶段做（阶段一先到 1.12 档看效果）。
+
+> 本节结论已被 `§12` 取代；保留原文用于记录方案演进过程。
+
+## 12. 字体大小专题（后续立项，2026-10-22）
+
+### 12.1 目标
+
+界面文字可按档放大/缩小，**图标、间距、边框不随之变化**（对齐 WorkBuddy 的排版字号，而非整页缩放）。三档起步（`0.90 / 1.00 / 1.15`，默认 `1.00`），后续可扩到五档。全界面统一生效。
+
+### 12.2 方案选型
+
+**结论：构建期注入缩放系数（PostCSS 插件 + CSS 变量）**。
+
+| 方案 | 改动面 | 效果 | 上游合并 |
+|---|---|---|---|
+| A：源码 `px` 全量改 `rem` | 1242 处样式 + 249 处内联，几乎每个文件 | 标准做法 | **不可接受**：上游每次改样式都冲突 |
+| **B：PostCSS 构建期改写** | `vite.config.ts` + 1 个插件文件 + 1 个 helper | 只缩放文字，其余不动 | 冲突面≈0，样式源零改动 |
+| C：仅放大对话正文 | 1 个样式文件 | 与 WorkBuddy 差距大 | 无 |
+| D：`zoom` 整体缩放 | 1 行 | 整页放大，已实测否决 | 无 |
+
+选 B 的决定性理由不是「更省事」，而是**覆盖率与可合并性**：它能一次覆盖全部 1242 处样式（漏改一处就是一处字号不动，比截字更难发现），同时源码不产生改动，合并上游时只有 2~3 个文件可能冲突。
+
+### 12.3 代码事实（2026-10-22 复核）
+
+| 项 | 数值 | 说明 |
+|---|---|---|
+| `font-size` 声明 | **1242** 处（`.css`/`.less`） | 集中在 12px（398）、13px（355）、14px（136）、11px（133） |
+| 内联 `fontSize` | **249** 处（非测试文件） | 集中在 10/11/12px，含硬绑 `lineHeight` 的小容器 |
+| `font-size: @less变量` | **0** | 插件无需处理变量解析 |
+| `font:` 简写 | **0** | 插件无需展开简写 |
+| `font-size: Nem` | **5** 处 | `Markdown/index.module.less` ×4、`chatWelcome.partial.less` ×1，会与父级复合放大 |
+| `line-height: Npx` | **43** 处 | 文字挤压高危区，回归重点 |
+| `height: Npx` | **464** 处 | 绝大多数是图标/头像/控件，不做批量处理 |
+| 引用 `@ant-design/icons` | 3 个文件 | `.anticon` 尺寸为 `1em`，会随 antd 字号 token 一起变大 |
+| 内联字号的实际构成 | React `style` **111** 处、图表/Mermaid 配置 **134** 处 | 只有前者需要 helper 化；图表文字走 canvas/SVG，列为已知边界 |
+| JS 依赖计算后字号 | **0** 处 | 全仓无 `getComputedStyle(...).fontSize` 之类读取，改字号不会打断逻辑 |
+| `@media print` | **0** 处 | 无打印样式需要同步处理 |
+
+### 12.3.1 构建期实测（2026-10-22，临时插件跑真实生产构建后回滚）
+
+| 观测 | 结果 |
+|---|---|
+| 插件是否作用于 Less 产物 | ✅ 生效，`.module.less` 同样覆盖（modules 只是追加 scoped 类名） |
+| 产物中被改写的 `font-size` | **1139** 处带有 `var(--font-scale, 1)`（源 1242 处，差额来自压缩合并与未被引用的样式） |
+| 未被改写的字号 | 仅 PDF.js 等第三方 CSS 的 `em`（135 处），以及 `--browser-chrome-tab-font-size` 这类**自定义属性定义**；均为应保留项 |
+| 插件调用次数 | 同一次构建中被调用两次（第二次见到的是已改写值）→ **插件必须幂等**，正则只匹配纯 `px` 即天然幂等 |
+| 自有 `em` 规则 | 确认进入产物（`1.5em / 1.3em / 1.17em / 1.02em`），会与父级复合放大，必须单独处理 |
+| 回滚后产物 | `var(--font-scale` 出现 **0** 次，构建干净 |
+
+### 12.4 实现要点
+
+1. **CSS 变量单一来源**：`document.documentElement.style.setProperty("--font-scale", String(scale))`。
+2. **PostCSS 插件**：把 `font-size: <数字>px` 改写为 `font-size: calc(<数字>px * var(--font-scale, 1))`；支持 `/* fs:fixed */` 注释豁免；同时输出一份改写条数，便于核对覆盖率。
+3. **内联字号**：新增 `fs(n)` helper（返回 `calc(npx * var(--font-scale, 1))`），把 249 处 `fontSize` 逐批替换；图标类（`size={n}`）不动。
+4. **antd 同步**：`App.tsx` 的 `themeConfig.token` 中 `fontSize / fontSizeSM / fontSizeLG / fontSizeXL` 四个字号 token 按**当前档位生效值 × 系数**计算；`controlHeight` **不缩放**（缩放会让按钮整体变高，违背「只缩文字」的目标；1.15 档下 16.1px 文字在 32px 控件内仍有余量，若实测截字再单独处理）。桌面端当前走 antd 默认（14 / 12 / 16 / 20），移动端分支为 15 / 13 / 17 / 22，两套基准分别处理，不能硬编码。
+5. **首帧不闪**：在 `index.html:39` 的 `octop-boot-theme` 内联脚本里同步设置 `--font-scale`，避免先按 1.0 渲染再跳变。
+6. **登录与向导兜底**：`LoginPage` / `SetupPage` 是 `App.tsx:135-137` 的路由，与主界面同处 `#root`（**不是**独立挂载点），因此不能靠「挂在 `#root`」来排除。做法是变量挂 `html`，并在登录/向导路由容器内重置 `--font-scale: 1`，保证出问题时永远有安全入口。
+7. **拖动与提交分离**：拖动只更新本地预览值，松手（`onChangeComplete`）才写 CSS 变量并重算 antd token，避免逐格重排抖动。
+8. **`em` 收敛**：上述 5 处 `Nem` 改为 `calc(Npx * var(--font-scale, 1))` 的固定比例，避免父级放大后子级再乘一次。
+
+### 12.5 例外与风险
+
+| 风险 | 表现 | 处置 |
+|---|---|---|
+| 固定行高容器 | 1.15 档文字挤出 Tag/单行省略 | 回归清单按 `line-height: Npx` 43 处 + 省略号 + 徽标三类筛；必要时加 `/* fs:fixed */` |
+| 大档位塞小容器 | 如 `MemoryTree.tsx` 的 `fontSize: 10` + `lineHeight: 16px` | 该类直接豁免缩放 |
+| 虚拟列表重测 | `pages/Chat/components/MessageList.tsx` 用 react-virtuoso 且无 `itemHeight`，变量变化会重测已渲染项，滚动位置可能跳动 | 松手才写变量；必要时保留滚动锚点 |
+| antd 样式重算 | token 变化触发 cssinjs 重新生成 | 与「拖动/提交分离」共用一条路径，只在提交时更新 token |
+| 表格横向滚动 | 1.15 档下宽表可能溢出 | 回归覆盖表格页；必要时仅对表体字号设上限 |
+| 画布文字不缩放 | Mermaid 图、统计图（canvas/SVG 内文本）不受 CSS 变量影响；内联字号中约 **134** 处属此类配置 | 明确列为已知边界，不承诺覆盖；如后续需要，按图表逐个接缩放系数 |
+| 插件重复执行 | 同一次构建中 PostCSS 会跑两遍 | 正则只匹配纯 `px`，已实测两次结果一致；实现时不得改写 `calc(...)` 形式 |
+| 误伤自定义属性 | `--browser-chrome-tab-font-size: 12px` 这类定义含 `font-size` 子串 | 插件按 `decl.prop === "font-size"` 精确匹配，已实测不会误伤 |
+| `controlHeight` 连带 | 若一并缩放会让按钮变高、违背目标 | 明确不缩放，实测截字后再议 |
+
+### 12.6 工作量
+
+| 项 | 工期 |
+|---|---|
+| PostCSS 插件（含豁免机制 + 单测） | 0.5 天 |
+| 内联 **111** 处 helper 化（另 134 处图表配置不动） | 0.3 天 |
+| 自有 5 处 `em` 转 `calc` | 0.1 天 |
+| antd 四个字号 token 接入（桌面/移动两套基准） | 0.2 天 |
+| 逐档回归（43 处固定行高 + 表格 + 对话 + 设置页 + 登录页） | 1~1.5 天 |
+| 合计 | **2~2.5 天** |
+
+### 12.7 验收口径
+
+1. 三档切换后，图标、间距、边框尺寸不变，仅文字大小变化；
+2. 刷新页面后档位保持（沿用 `appearanceStorage` 的 `fontScale`）；
+3. 登录页与首次安装向导在任意档位下排版正常；
+4. `@ant-design/icons` 相关装饰图标变化不导致控件错位；
+5. 对话区在 1.15 档滚动位置稳定，长消息不跳；
+6. 表格页、设置页在 1.15 档无截字、无横向溢出（超出则收窄档位或加豁免）。
+
+### 12.8 落地顺序
+
+1. PostCSS 插件 + CSS 变量 + 首屏脚本（此时滑块可临时接线验证整体效果）✅ 2026-10-22 完成，见 §12.9
+2. 内联 `fontSize` helper 化
+3. antd token 接入
+4. 逐档回归与豁免标记
+5. 扩档至五档（0.90 / 1.00 / 1.08 / 1.15 / 1.22；130% 需单独验证后再定）
+
+### 12.9 第 1 步实施记录（2026-10-22）
+
+**落地内容**
+
+| 文件 | 作用 |
+|---|---|
+| `dashboard/vite-plugins/postcss-font-scale.ts`（新） | PostCSS 插件：把 `font-size: <n>px` 改写为 `calc(<n>px * var(--font-scale, 1))`；`fs:fixed` 注释豁免；`!important` 保留；构建输出改写条数 |
+| `dashboard/vite.config.ts` | 接入插件；新增 `fontScaleBootPlugin` 通过 `transformIndexHtml` 把 `FONT_SCALE_STEPS` 注入 `index.html`，避免档位数组出现第二份副本 |
+| `dashboard/index.html` | `octop-boot-theme` 内联脚本读取 `theme` 的 `fontScale` 并在首帧前设置 `--font-scale`；档位来自占位符注入 |
+| `dashboard/src/styles/appearanceStorage.ts` | `FONT_SCALE_STEPS` 收敛为三档 `[0.9, 1, 1.15]`（后续可扩五档），默认索引不变 |
+| `dashboard/src/styles/fontScale.ts`（新） | `fontScaleValue(index)` / `applyFontScaleToDocument(index)`，运行时写 CSS 变量 |
+| `dashboard/src/context/ThemeContext.tsx` | `fontScale` 变化时调用 `applyFontScaleToDocument`，替换原先注释掉的 zoom 逻辑 |
+| `dashboard/src/App.tsx` + `src/styles/layout.css` | 登录 / OIDC 回调 / 首次安装向导包 `.octop-fixed-text`（`--font-scale: 1`），保证大档位下仍有安全入口 |
+
+**验证**
+
+- 单测 13 条全绿：`postcssFontScale.test.ts`（5 + 2 豁免判定）、`fontScale.test.ts`（4）、`bootFontScale.test.ts`（2）
+- `tsc -b` / ESLint / Prettier 通过；`npm run build` 通过
+- 产物实测：`var(--font-scale)` 出现 **1139** 次；`.octop-fixed-text` 规则进入 CSS；`index.html` 无占位符残留、注入值为 `[0.9,1,1.15]`
+
+**已知遗留**
+
+- 全仓前端单测存在既存环境问题：vitest + jsdom 25 下 `localStorage` 为 `undefined`，导致 132 条用例失败（改动前基线同样失败，已用 `git stash` 对比确认）。因此 `appearanceStorage.test.ts` 中关于档位钳制的断言当前跑不起来，只能靠代码审阅确认（`normalizeFontScale` 以数组长度钳制）。
+- 视觉验证（1.15 档下截字、固定行高、antd 装饰图标）属第 4 步回归范围，本次未做。
+
+### 12.10 测试环境垫片（2026-10-22）
+
+**问题**：`vitest + jsdom` 环境下 `window.localStorage` 为 `undefined`（`sessionStorage` 正常，`Object.getOwnPropertyDescriptor` 显示为 accessor 但取值为空）。仓库内无任何代码置空它，纯 `new JSDOM()` 也返回正常 Storage，属环境注入层的既有缺陷。受影响用例 **132 条**，改动前基线一致失败（`git stash` 对照）。
+
+**处置**：新增 `dashboard/src/test/storageShim.ts`（内存版 `Storage` + `Object.defineProperty`），在 `src/test/setup.ts` 顶部加一行 import 副作用调用。选择这种形状是为了把与上游共享文件的接触面压到一行，新文件上游不存在、不会产生合并冲突。
+
+**同时修正**：首屏脚本原本用裸标识符占位符，`bootTheme.test.ts` 直接执行 `index.html` 时会 `ReferenceError`；改为 `JSON.parse("__OCTOP_FONT_SCALE_STEPS__")` + `try/catch` 回退到单档 `[1]`，保证未注入时文件仍可执行，注入后仍只有一份档位来源。
+
+**结果**：前端全量单测 **132 失败 → 9 失败 / 1318 通过**。剩余 9 条（`DocumentPreviewCore.docxSanitize`、`skillMarkdown`、`SkillDrawer`、`sidebarNav`、`AuthGuard`、`knowledgeBases`、`publishedExperts`、`useChat.history`）已用同一批文件的基线对照确认，改动前后失败数完全一致，与字号专题无关。

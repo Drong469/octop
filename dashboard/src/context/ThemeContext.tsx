@@ -13,6 +13,7 @@ import {
   writeStoredAppearance,
   type ThemePreference,
 } from "../styles/appearanceStorage";
+import { applyFontScaleToDocument } from "../styles/fontScale";
 import {
   DEFAULT_PALETTE,
   customPaletteCssVars,
@@ -45,9 +46,9 @@ interface ThemeContextValue {
   toggle: () => void;
   /** Whether the current mode is considered "dark" for Ant Design */
   isDark: boolean;
-  /** UI zoom step index (0..4); 1 = default */
+  /** Text scale step index into FONT_SCALE_STEPS; 1 = default */
   fontScale: number;
-  /** Set the zoom step index (clamped to 0..4) */
+  /** Set the text scale step index (clamped to the ladder length) */
   setFontScale: (index: number) => void;
 }
 
@@ -104,10 +105,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     () => loadAppearanceOnBoot().fontScale ?? DEFAULT_FONT_SCALE_INDEX,
   );
 
-  // UI zoom is on hold: scaling the whole document reads like a magnifier and
-  // reflows on every slider step. The value is still stored so a future
-  // content-only implementation can reuse it (see plan/v0.1b/003 §11).
-  // Restore with: document.documentElement.style.zoom = String(FONT_SCALE_STEPS[fontScale] ?? 1)
+  // Text-only scaling: the build rewrites `font-size: <n>px` into
+  // `calc(<n>px * var(--font-scale))`, so this one property resizes text and
+  // leaves icons/spacing alone. The first-paint script sets it before React
+  // mounts; this effect keeps it in sync afterwards (see plan/v0.1b/003 §12).
+  useEffect(() => {
+    applyFontScaleToDocument(fontScale);
+  }, [fontScale]);
 
   // Listen for system color scheme changes when preference is "system"
   useEffect(() => {

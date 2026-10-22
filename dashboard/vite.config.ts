@@ -1,5 +1,24 @@
 import { webcrypto } from "node:crypto";
 import { defineConfig, loadEnv, type Plugin } from "vite";
+
+import { fontScalePlugin } from "./vite-plugins/postcss-font-scale";
+import { FONT_SCALE_STEPS } from "./src/styles/appearanceStorage";
+
+/**
+ * Inject the scale ladder into the first-paint script so `index.html` never
+ * carries a second copy of it (see plan/v0.1b/003 §12.4).
+ */
+function fontScaleBootPlugin(): Plugin {
+  return {
+    name: "octop-font-scale-boot",
+    transformIndexHtml(html: string) {
+      return html.replaceAll(
+        "__OCTOP_FONT_SCALE_STEPS__",
+        JSON.stringify(FONT_SCALE_STEPS),
+      );
+    },
+  };
+}
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import path from "path";
@@ -170,6 +189,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       suppressViteDisconnectReload(),
+      fontScaleBootPlugin(),
       react(),
       VitePWA({
         // prompt: new SW stays in waiting until the user accepts via
@@ -275,6 +295,9 @@ export default defineConfig(({ mode }) => {
       ...extraPlugins,
     ],
     css: {
+      postcss: {
+        plugins: [fontScalePlugin],
+      },
       modules: {
         localsConvention: "camelCase",
         generateScopedName: "[name]__[local]__[hash:base64:5]",

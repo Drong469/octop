@@ -132,9 +132,32 @@ function ThemedApp() {
             <DesktopWindowControls chrome={desktopChrome} />
           ) : null}
           <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/login/oidc/complete" element={<OidcComplete />} />
-            <Route path="/setup" element={<SetupPage />} />
+            {/* Pre-auth screens keep the default text scale: if a large step
+                broke their layout the user would have no way back in. */}
+            <Route
+              path="/login"
+              element={
+                <div className="octop-fixed-text">
+                  <LoginPage />
+                </div>
+              }
+            />
+            <Route
+              path="/login/oidc/complete"
+              element={
+                <div className="octop-fixed-text">
+                  <OidcComplete />
+                </div>
+              }
+            />
+            <Route
+              path="/setup"
+              element={
+                <div className="octop-fixed-text">
+                  <SetupPage />
+                </div>
+              }
+            />
             <Route path="/invite" element={<InvitePage />} />
             <Route
               path="/*"

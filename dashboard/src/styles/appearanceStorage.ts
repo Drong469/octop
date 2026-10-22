@@ -19,8 +19,13 @@ export type StoredAppearance = {
   fontScale?: number;
 };
 
-/** Five evenly spaced zoom steps: small → default → … → large. */
-export const FONT_SCALE_STEPS = [0.9, 1, 1.1, 1.2, 1.3] as const;
+/**
+ * Text scale ladder: small → default → large.
+ *
+ * Text-only scaling (see plan/v0.1b/003 §12); the ladder can grow to five
+ * steps once the middle positions are validated on real layouts.
+ */
+export const FONT_SCALE_STEPS = [0.9, 1, 1.15] as const;
 /** Default sits on the second step, matching the settings slider layout. */
 export const DEFAULT_FONT_SCALE_INDEX = 1;
 

@@ -520,3 +520,9 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb {
 html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.18);
 }
+
+/* Pre-auth screens (login / setup) pin text to the default ladder step:
+   if a large step broke their layout the user would have no way back in. */
+.octop-fixed-text {
+  --font-scale: 1;
+}
