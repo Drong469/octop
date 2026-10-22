@@ -13,7 +13,10 @@ import {
   writeStoredAppearance,
   type ThemePreference,
 } from "../styles/appearanceStorage";
-import { applyFontScaleToDocument } from "../styles/fontScale";
+import {
+  applyFontScaleToDocument,
+  resolveFontScaleShortcut,
+} from "../styles/fontScale";
 import {
   DEFAULT_PALETTE,
   customPaletteCssVars,
@@ -112,6 +115,20 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     applyFontScaleToDocument(fontScale);
   }, [fontScale]);
+
+  // Ctrl/Cmd + `+` / `-` steps the text scale (no UI needed). preventDefault
+  // matters: without it the WebView applies its own page zoom, which scales
+  // icons and spacing too and is exactly the behaviour this feature avoids.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const delta = resolveFontScaleShortcut(event);
+      if (delta === null) return;
+      event.preventDefault();
+      setFontScaleState((prev) => normalizeFontScale(prev + delta));
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // Listen for system color scheme changes when preference is "system"
   useEffect(() => {
