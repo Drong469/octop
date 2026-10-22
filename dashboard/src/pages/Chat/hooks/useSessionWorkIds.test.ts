@@ -38,4 +38,18 @@ describe("useSessionWorkIds", () => {
     });
     expect(result.current.has("thr_1")).toBe(false);
   });
+
+  it("clears the badge when the user cancels the turn", () => {
+    const { result } = renderHook(() => useSessionWorkIds());
+
+    act(() => {
+      listener?.({ kind: "streamStart", sessionId: "thr_2" });
+    });
+    expect(result.current.has("thr_2")).toBe(true);
+
+    act(() => {
+      listener?.({ kind: "streamCancelled", sessionId: "thr_2" });
+    });
+    expect(result.current.has("thr_2")).toBe(false);
+  });
 });

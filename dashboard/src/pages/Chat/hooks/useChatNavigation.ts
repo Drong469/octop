@@ -92,8 +92,10 @@ export function useChatNavigation({
 
   useEffect(() => {
     return chatStore.onStreamEvent((event) => {
+      // A cancelled turn never emits `streamEnd` (its socket is closed), so it
+      // must refresh the list too — the snapshot still says turn_active.
       if (
-        event.kind === "streamEnd" &&
+        (event.kind === "streamEnd" || event.kind === "streamCancelled") &&
         event.sessionId === (activeThreadId ?? "")
       ) {
         void fetchSessions(activeThreadId ?? undefined);

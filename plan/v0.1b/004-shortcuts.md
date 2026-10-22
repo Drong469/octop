@@ -422,3 +422,22 @@ localStorage 键 `octop.shortcuts`，值即 `ShortcutConfig`。加载时机与 `
 - **`version` 只写不读**：合并逻辑已覆盖「补缺、保留已改、非法回退」，version 留给未来显式迁移，属预留而非死代码。
 - **`ShortcutList` 职责偏多**（渲染 + 录制 + 冲突 + 确认弹窗）：当前 300 行可控，若后续加入动作搜索/分组再拆出 recorder。
 - **C4 的「设置页静默」**：原验收项写错——导航栏在所有页面都存在，`Ctrl+B` 在任何页都应生效，已修正 §5.1 该行。
+
+### 5.4 中断后侧边栏仍转圈（2026-10-22，既存缺陷）
+
+**现象**：按中断（无论快捷键还是按钮）后，侧边栏会话项持续显示「工作中」转圈，直到刷新。
+
+**根因（前端）**：`chatStore.cancelStream` 主动关闭 socket 并清理本地流状态，但**不发任何结束事件**。侧边栏状态由两处决定（`utils/sessionWorkStatus.ts`）：
+
+1. `liveWorkingIds`：只认 `streamEnd`（`useSessionWorkIds`），取消时收不到 → 残留
+2. `session.turnActive`：会话列表接口返回的 `turn_active` 快照，只有 `useChatNavigation` 在收到 `streamEnd` 时才重新拉取 → 取消时也收不到 → 快照陈旧
+
+**服务端侧**：`ws_channel.py` 在 `finally` 里 `mark_turn_idle`，取消是异步生效（要等 harness 退出当前节点），因此即使前端刷新，也可能短暂仍为 true。
+
+**修复**：新增 `streamCancelled` 事件，`cancelStream` 在确实中断了流时发出。
+
+- `useSessionWorkIds` 把它与 `streamEnd` 同等视作结束 → 转圈立即消失
+- `useChatNavigation` 收到后刷新会话列表 → `turnActive` 快照更新
+- **不复用 `streamEnd`**：`useChatMessageQueue` 依赖它在流结束后自动发送排队中的下一条；用户主动中断不应触发自动续发
+
+**测试**：`useSessionWorkIds` 新增 1 条（取消清标记）、新增 `chatStore.cancelStream.test.ts` 1 条（取消必发 `streamCancelled`）；Chat hooks 合计 **191 通过 / 5 失败**，5 条为既存的 `useChat.history` 失败。

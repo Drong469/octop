@@ -8,7 +8,9 @@ export function useSessionWorkIds(): ReadonlySet<string> {
   useEffect(() => {
     return onStreamEvent((event) => {
       setIds((prev) => {
-        const busy = event.kind !== "streamEnd";
+        // A cancelled turn closes its socket, so `streamEnd` never arrives.
+        const busy =
+          event.kind !== "streamEnd" && event.kind !== "streamCancelled";
         if (busy === prev.has(event.sessionId)) return prev;
         const next = new Set(prev);
         if (busy) next.add(event.sessionId);

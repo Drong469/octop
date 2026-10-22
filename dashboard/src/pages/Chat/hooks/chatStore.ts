@@ -282,7 +282,12 @@ export interface ToolEvent {
   toolName: string;
   toolId: string;
 }
-export type StreamEventKind = "streamStart" | "streamEnd" | "streamResume";
+export type StreamEventKind =
+  | "streamStart"
+  | "streamEnd"
+  | "streamResume"
+  /** The user stopped the turn: the socket is closed, so no `streamEnd` comes. */
+  | "streamCancelled";
 export interface StreamEvent {
   kind: StreamEventKind;
   sessionId: string;
@@ -895,6 +900,10 @@ export function cancelStream(sessionId: string) {
   }
   if (hadAbort || hadStreaming || hadStreamingMsgs || hadLive) {
     notify(state);
+    // The socket is closed on purpose, so no `done` frame will arrive: tell
+    // listeners explicitly, or sidebar badges keep spinning and the session
+    // list never refreshes its `turn_active` snapshot.
+    emitStreamEvent({ kind: "streamCancelled", sessionId });
   }
 }
 
