@@ -1,0 +1,201 @@
+/* Storage block — mirrors the WorkBuddy settings panel (two cards). */
+
+.card {
+  padding: 16px 18px;
+  background: var(--fn-bg-elevated, #fff);
+  border: 1px solid var(--fn-border-primary);
+  border-radius: 10px;
+}
+
+.cardHead {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.cardTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fn-text-primary);
+}
+
+.cardValue {
+  font-size: 12px;
+  color: var(--fn-text-secondary);
+}
+
+.bar {
+  display: flex;
+  overflow: hidden;
+  height: 8px;
+  margin-top: 10px;
+  border-radius: 4px;
+  background: var(--fn-bg-secondary, rgba(0, 0, 0, 0.06));
+}
+
+.barApp {
+  background: var(--fn-success, #2f9e6e);
+}
+
+/* Same near-black as WorkBuddy's "disk used" segment. */
+.barUsed {
+  background: var(--fn-text-primary, #1f1f1f);
+}
+
+.dotApp {
+  background: var(--fn-success, #2f9e6e);
+}
+
+.dotUsed {
+  background: var(--fn-text-primary, #1f1f1f);
+}
+
+.dotFree {
+  background: var(--fn-bg-secondary, #e5e7eb);
+}
+
+.legendRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 12px;
+  color: var(--fn-text-secondary);
+}
+
+.legendItem {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.groupLabel {
+  margin: 20px 0 8px;
+  font-size: 12px;
+  color: var(--fn-text-tertiary);
+}
+
+.cardDesc {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fn-text-secondary);
+}
+
+.pathRow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.pathInput {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 12px;
+  overflow: hidden;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--fn-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--fn-bg-container, #fff);
+  border: 1px solid var(--fn-border-primary);
+  border-radius: 8px;
+}
+
+.textInput {
+  flex: 1;
+  min-width: 0;
+  max-width: 420px;
+  padding: 6px 10px;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--fn-text-primary);
+  background: var(--fn-bg-container, #fff);
+  border: 1px solid var(--fn-border-primary);
+  border-radius: 8px;
+}
+
+.proxyRow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.proxyLabel {
+  min-width: 72px;
+  font-size: 13px;
+  color: var(--fn-text-secondary);
+}
+
+/* Grouped panel around the address field, mirroring the reference layout. */
+.proxyBox {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  background: var(--fn-bg-secondary, rgba(0, 0, 0, 0.03));
+  border: 1px solid var(--fn-border-primary);
+  border-radius: 8px;
+}
+
+.proxyInput {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--fn-text-primary);
+  background: var(--fn-bg-container, #fff);
+  border: 1px solid var(--fn-border-secondary, var(--fn-border-primary));
+  border-radius: 8px;
+}
+
+/* Pill-shaped mode picker, matching the reference UI. */
+.proxySelect {
+  width: 210px;
+
+  :global(.octop-select-selector) {
+    padding-inline: 14px !important;
+    font-size: 13px;
+    border-color: var(
+      --fn-border-secondary,
+      var(--fn-border-primary)
+    ) !important;
+    border-radius: 999px !important;
+  }
+
+  :global(.octop-select-selection-item) {
+    color: var(--fn-text-primary);
+  }
+}
+
+.proxySave {
+  margin-top: 12px;
+  color: var(--fn-text-secondary);
+  background: var(--fn-bg-secondary, rgba(0, 0, 0, 0.06));
+  border-color: transparent;
+}
+
+.proxySave:not(:disabled):hover {
+  color: var(--fn-text-primary);
+  background: var(--fn-bg-secondary, rgba(0, 0, 0, 0.1));
+  border-color: transparent;
+}

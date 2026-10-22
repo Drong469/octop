@@ -710,6 +710,8 @@ class AgentManager:
                 config["persona"] = spec.persona_mbti.upper()
             from octop.infra.agents.workspace.dir import (  # noqa: PLC0415
                 DEFAULT_SYSTEM_FILES_PATH,
+                WORKSPACE_DEFAULT_ROOT_KEY,
+                apply_default_workspace_root,
                 seed_workspace_dir_on_create,
             )
             from octop.infra.users.resource_policy import (
@@ -731,7 +733,14 @@ class AgentManager:
                     config.get("backend"),
                 )
 
-            # Create-time: user-assigned workspace_dir wins; otherwise default+encode.
+            # Create-time: an explicit workspace_dir wins; otherwise the local
+            # backend root moves to the configured default, and the workspace
+            # becomes the scoped default (/.octop/workspaces/<id>) instead of a
+            # host absolute path — the latter would sit outside the jail and
+            # break every file tool. Existing agents keep their persisted path.
+            apply_default_workspace_root(
+                config, self._repos.settings_repo.get(WORKSPACE_DEFAULT_ROOT_KEY)
+            )
             # After insert, resolve_workspace_dir reads the DB value as source of truth.
             seed_workspace_dir_on_create(config, paths=self._paths, agent_id=agent_id)
             # ``system_files_path`` is an internal layout control and must not

@@ -223,6 +223,65 @@ def scoped_workspace_dir_str(agent_id: str) -> str:
     return f"/{DEFAULT_SYSTEM_FILES_PATH}/{SCOPED_WORKSPACE_DIRNAME}/{agent_id}"
 
 
+WORKSPACE_DEFAULT_ROOT_KEY = "workspace.default_root"
+
+
+def builtin_workspace_root(paths: PathLayout) -> Path:
+    """Where new agents land when no default root is configured."""
+    return paths.agents_dir
+
+
+def validate_workspace_root_path(raw: str) -> Path:
+    """Validate a user-supplied default workspace root; raise ``ValueError``."""
+    text = (raw or "").strip()
+    if not text:
+        raise ValueError("path_empty")
+    target = Path(text).expanduser()
+    if not target.is_absolute():
+        raise ValueError("path_not_absolute")
+    if not target.is_dir():
+        raise ValueError("path_not_found")
+    if not os.access(target, os.W_OK):
+        raise ValueError("path_not_writable")
+    return target
+
+
+def apply_default_workspace_root(config: dict[str, Any], root: str | None) -> bool:
+    """Point a new agent's local backend at ``root``.
+
+    Returns ``True`` when the config changed. The workspace path itself stays
+    the scoped default (``/.octop/workspaces/<id>``) produced later by
+    :func:`seed_workspace_dir_on_create` — writing a host absolute path here
+    would land outside the backend jail and every file tool would fail.
+
+    Skipped when the agent carries an explicit ``workspace_dir`` (user choice
+    wins) or when its backend is not a local filesystem / shell.
+    """
+    text = (root or "").strip()
+    if not text or config.get("workspace_dir"):
+        return False
+    backend = config.get("backend")
+    if not isinstance(backend, dict):
+        return False
+    target = backend
+    kind = str(backend.get("type") or "").lower()
+    if kind == "composite":
+        nested = backend.get("default")
+        if not isinstance(nested, dict):
+            return False
+        target = nested
+        kind = str(nested.get("type") or "").lower()
+    if kind not in {"local_shell", "filesystem"}:
+        return False
+    existing = str(target.get("root_dir") or "").strip()
+    if existing:
+        # The create form prefills ``root_dir`` from the same setting, so a
+        # value here is an explicit choice — leave it alone.
+        return False
+    target["root_dir"] = str(Path(text).expanduser())
+    return True
+
+
 def default_agent_workspace_dir(
     paths: PathLayout,
     agent_id: str,
@@ -508,7 +567,10 @@ def workspace_dir_from_config_json(
 __all__ = [
     "DEFAULT_SYSTEM_FILES_PATH",
     "SCOPED_WORKSPACE_DIRNAME",
+    "WORKSPACE_DEFAULT_ROOT_KEY",
     "agent_auth_dir",
+    "apply_default_workspace_root",
+    "builtin_workspace_root",
     "agent_facing_workspace_dir_from_config",
     "agent_host_data_dirs",
     "remove_agent_host_dirs",
@@ -520,6 +582,7 @@ __all__ = [
     "local_backend_root_dir",
     "neutralize_unwritable_local_root",
     "resolve_workspace_host_path",
+    "validate_workspace_root_path",
     "scoped_workspace_dir_str",
     "seed_workspace_dir_on_create",
     "skills_discovery_roots",

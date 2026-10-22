@@ -62,13 +62,13 @@ export function isSettingsPath(pathname: string): boolean {
 /** Grouped settings navigation; empty groups (no allowed items) are dropped. */
 const SETTINGS_NAV_GROUPS: GroupDef[] = [
   {
-    id: "account",
-    labelKey: "settingsCenter.groupAccount",
+    id: "system",
+    labelKey: "settingsCenter.groupSystem",
     items: [
       {
         key: "account",
         path: "/settings/account",
-        labelKey: "settingsCenter.account",
+        labelKey: "nav.adminAdvanced",
         perm: "any",
       },
     ],
@@ -157,18 +157,21 @@ const SETTINGS_NAV_GROUPS: GroupDef[] = [
       },
     ],
   },
-  {
-    id: "system",
-    labelKey: "settingsCenter.groupSystem",
-    items: [
-      {
-        key: "admin-advanced",
-        path: "/admin/advanced",
-        labelKey: "nav.adminAdvanced",
-        perm: PERM.advancedPage,
-      },
-    ],
-  },
+  // 「应用设置」已合并进系统组的首项（/settings/account）。旧入口保留为 URL
+  // 直达（/admin/advanced 仍在 SETTINGS_PATHS 内），导航不再展示。
+  // 恢复：取消注释即重新出现。
+  // {
+  //   id: "advanced",
+  //   labelKey: "settingsCenter.groupSystem",
+  //   items: [
+  //     {
+  //       key: "admin-advanced",
+  //       path: "/admin/advanced",
+  //       labelKey: "nav.adminAdvanced",
+  //       perm: PERM.advancedPage,
+  //     },
+  //   ],
+  // },
 ];
 
 /**

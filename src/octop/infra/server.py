@@ -325,6 +325,17 @@ class OctopServer:
     def database_bound(self) -> bool:
         return self.services is not None and self.app_runtime is not None
 
+    def _apply_network_proxy(self) -> None:
+        """Apply the stored proxy setting before any HTTP client is built."""
+        if self.services is None:
+            return
+        from octop.infra import network_proxy  # noqa: PLC0415
+
+        try:
+            network_proxy.apply_from_settings(self.services.settings_repo.get)
+        except Exception:
+            logger.warning("failed to apply network proxy setting", exc_info=True)
+
     async def start(self) -> None:
         if self._started:
             return
@@ -380,6 +391,7 @@ class OctopServer:
         from octop.infra.auth.captcha import boot_from_services  # noqa: PLC0415
 
         boot_from_services(self.services.settings_repo, self.services.secret_repo)
+        self._apply_network_proxy()
         self._ensure_jwt_secret()
         await self._boot_runtime(config)
         self._started = True
@@ -408,6 +420,7 @@ class OctopServer:
         from octop.infra.auth.captcha import boot_from_services  # noqa: PLC0415
 
         boot_from_services(self.services.settings_repo, self.services.secret_repo)
+        self._apply_network_proxy()
         self._ensure_jwt_secret()
         await self._boot_runtime(config)
         logger.info(

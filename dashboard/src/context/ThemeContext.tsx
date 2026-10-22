@@ -7,7 +7,9 @@ import {
   type ReactNode,
 } from "react";
 import {
+  DEFAULT_FONT_SCALE_INDEX,
   loadAppearanceOnBoot,
+  normalizeFontScale,
   writeStoredAppearance,
   type ThemePreference,
 } from "../styles/appearanceStorage";
@@ -43,6 +45,10 @@ interface ThemeContextValue {
   toggle: () => void;
   /** Whether the current mode is considered "dark" for Ant Design */
   isDark: boolean;
+  /** UI zoom step index (0..4); 1 = default */
+  fontScale: number;
+  /** Set the zoom step index (clamped to 0..4) */
+  setFontScale: (index: number) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
@@ -55,6 +61,8 @@ const ThemeContext = createContext<ThemeContextValue>({
   setCustomColor: () => {},
   toggle: () => {},
   isDark: false,
+  fontScale: DEFAULT_FONT_SCALE_INDEX,
+  setFontScale: () => {},
 });
 
 function resolveMode(pref: ThemePreference): ThemeMode {
@@ -92,6 +100,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const [mode, setMode] = useState<ThemeMode>(() => resolveMode(preference));
 
+  const [fontScale, setFontScaleState] = useState<number>(
+    () => loadAppearanceOnBoot().fontScale ?? DEFAULT_FONT_SCALE_INDEX,
+  );
+
+  // UI zoom is on hold: scaling the whole document reads like a magnifier and
+  // reflows on every slider step. The value is still stored so a future
+  // content-only implementation can reuse it (see plan/v0.1b/003 §11).
+  // Restore with: document.documentElement.style.zoom = String(FONT_SCALE_STEPS[fontScale] ?? 1)
+
   // Listen for system color scheme changes when preference is "system"
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -111,9 +128,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   // Persist preference + palette together (mode is derived, not stored)
   useEffect(() => {
-    writeStoredAppearance({ preference, palette, customColor });
+    writeStoredAppearance({ preference, palette, customColor, fontScale });
     document.documentElement.setAttribute("data-palette", palette);
-  }, [preference, palette, customColor]);
+  }, [preference, palette, customColor, fontScale]);
 
   // Inject the runtime-derived CSS variables for the custom palette. The
   // style element is reused across renders; content updates on change.
@@ -173,6 +190,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     });
   }, [mode]);
 
+  const setFontScale = useCallback((index: number) => {
+    setFontScaleState(normalizeFontScale(index));
+  }, []);
+
   return (
     <ThemeContext.Provider
       value={{
@@ -185,6 +206,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         setCustomColor,
         toggle,
         isDark: isDarkMode(mode),
+        fontScale,
+        setFontScale,
       }}
     >
       {children}

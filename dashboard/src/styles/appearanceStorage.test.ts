@@ -85,6 +85,7 @@ describe("appearanceStorage", () => {
       preference: "light",
       palette: "custom",
       customColor: "#00aa55",
+      fontScale: 1,
     });
   });
 
@@ -100,7 +101,39 @@ describe("appearanceStorage", () => {
       preference: "dark",
       palette: "amber",
       customColor: DEFAULT_CUSTOM_COLOR.toLowerCase(),
+      fontScale: 1,
     });
+  });
+
+  it("clamps the stored font scale into a valid step", () => {
+    localStorage.setItem(
+      THEME_STORAGE_KEY,
+      JSON.stringify({
+        preference: "light",
+        palette: DEFAULT_PALETTE,
+        fontScale: 9,
+      }),
+    );
+    expect(readStoredAppearance().fontScale).toBe(4);
+
+    localStorage.setItem(
+      THEME_STORAGE_KEY,
+      JSON.stringify({
+        preference: "light",
+        palette: DEFAULT_PALETTE,
+        fontScale: -3,
+      }),
+    );
+    expect(readStoredAppearance().fontScale).toBe(0);
+
+    writeStoredAppearance({
+      preference: "light",
+      palette: DEFAULT_PALETTE,
+      fontScale: 3,
+    });
+    expect(JSON.parse(localStorage.getItem(THEME_STORAGE_KEY)!).fontScale).toBe(
+      3,
+    );
   });
 
   it("falls back safely on invalid JSON or unknown values", () => {

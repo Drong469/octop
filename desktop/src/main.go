@@ -412,6 +412,7 @@ func main() {
 	})
 	api.app = app
 	attachOpenURLEventListener(app, api.OpenExternal)
+	attachPickDirListener(app, api)
 	attachFileDropEventListener(app, api)
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(_ *application.ApplicationEvent) {
 		applyAppIcon(app)

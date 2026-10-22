@@ -24,18 +24,20 @@ describe("buildSettingsNav", () => {
   it("groups items in a stable order for a full-access user", () => {
     const groups = buildSettingsNav(allowAll);
     expect(groups.map((group) => group.id)).toEqual([
-      "account",
+      "system",
       "personal",
       "collab",
       "admin",
-      "system",
     ]);
     const paths = groups.flatMap((group) =>
       group.items.map((item) => item.path),
     );
+    expect(paths).toContain("/settings/account");
     expect(paths).toContain("/personalization/skills");
     expect(paths).toContain("/admin/models");
-    expect(paths).toContain("/admin/advanced");
+    // The retired advanced settings page keeps its URL but loses its nav entry.
+    expect(paths).not.toContain("/admin/advanced");
+    expect(isSettingsPath("/admin/advanced")).toBe(true);
     // Working surfaces never live in the settings center.
     expect(paths).not.toContain("/workbench");
     expect(paths).not.toContain("/remote-desktop");
@@ -50,9 +52,13 @@ describe("buildSettingsNav", () => {
     // else is permission-gated.
     expect(
       groups.flatMap((group) => group.items.map((item) => item.path)),
-    ).toEqual(["/settings/account", "/personalization/skills", "/admin/models"]);
+    ).toEqual([
+      "/settings/account",
+      "/personalization/skills",
+      "/admin/models",
+    ]);
     expect(groups.map((group) => group.id)).toEqual([
-      "account",
+      "system",
       "personal",
       "admin",
     ]);

@@ -24,6 +24,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from octop.api.deps import current_user, get_server
+from octop.infra.agents.workspace.dir import WORKSPACE_DEFAULT_ROOT_KEY
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import User
 from octop.infra.users.resource_policy import (
@@ -101,10 +102,17 @@ async def filesystem_defaults(
             "in_container": in_container,
         }
     root = host_fs_tree_root()
+    # The application-level default workspace root (settings → 应用设置) seeds
+    # the create-agent form so a new expert lands there without extra typing.
+    configured = (server.services.settings_repo.get(WORKSPACE_DEFAULT_ROOT_KEY) or "").strip()
+    default_root = configured or root
+    browse_roots = host_browse_roots()
+    if configured and configured not in browse_roots:
+        browse_roots = [configured, *browse_roots]
     return {
-        "default_root_dir": root,
+        "default_root_dir": default_root,
         "tree_root": root,
-        "browse_roots": host_browse_roots(),
+        "browse_roots": browse_roots,
         "jail_enforced": host_jail_enforced(),
         "in_container": in_container,
     }

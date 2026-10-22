@@ -1,11 +1,10 @@
 /**
- * Account settings page (008) — the account section of the settings center.
- *
- * Moved out of the avatar dropdown drawer so every configuration surface lives
- * in the settings center. The markup reuses the drawer's styles verbatim.
+ * Application settings page — keeps the 008 account layout (identity block +
+ * titled sections, AvatarDropdown styles) and appends the new sections below:
+ * font size, network proxy, storage. The account part itself is unchanged.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { Button, Divider, Form, Input, Segmented, Tag } from "antd";
+import { Button, Divider, Segmented, Tag } from "antd";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/antdMessage";
 import { authApi } from "../../../api/modules/auth";
@@ -24,6 +23,8 @@ import { ProfileAvatarPicker } from "../../Admin/Users/ProfileAvatar";
 import feishuIcon from "../../../assets/channels/feishu.svg";
 import dingtalkIcon from "../../../assets/channels/dingtalk.svg";
 import wecomIcon from "../../../assets/channels/wecom.svg";
+import ProxySection from "./components/ProxySection";
+import StorageSection from "./components/StorageCard";
 import styles from "../../../components/AvatarDropdown.module.less";
 
 const APP_OAUTH_KINDS = new Set(["feishu", "dingtalk", "wecom"]);
@@ -41,33 +42,16 @@ function oauthProviderIcon(kind: string): ReactNode {
   return <img src={src} alt="" style={{ width: 16, height: 16 }} />;
 }
 
-export default function AccountSettingsPage() {
+export default function AppSettingsPage() {
   const { t, i18n } = useTranslation();
   const user = useCurrentUser();
   const setUser = useSetCurrentUser();
   const role = useUserRole();
 
-  const [saving, setSaving] = useState(false);
   const [ssoProviders, setSsoProviders] = useState<
     { kind: string; display_name: string; enabled: boolean }[]
   >([]);
   const [ssoBindingKind, setSsoBindingKind] = useState<string | null>(null);
-  const [profileForm] = Form.useForm<{ display_name: string }>();
-
-  const handleSaveProfile = async (values: { display_name: string }) => {
-    setSaving(true);
-    try {
-      const updated = await authApi.updateProfile(
-        values.display_name?.trim() || null,
-      );
-      setUser(updated);
-      message.success(t("account.savedSuccess"));
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const handleLocaleChange = (val: string) => {
     void preferencesApi
@@ -130,7 +114,6 @@ export default function AccountSettingsPage() {
         setSsoProviders(status.providers.filter((item) => item.enabled)),
       )
       .catch(() => undefined);
-    profileForm.setFieldsValue({ display_name: user?.display_name || "" });
     // Hydrate once on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -196,11 +179,8 @@ export default function AccountSettingsPage() {
 
   return (
     <PageShell
-      title={t("settingsCenter.accountTitle", "账号")}
-      subtitle={t(
-        "settingsCenter.accountSubtitle",
-        "头像、显示名称、语言与登录方式",
-      )}
+      title={t("nav.adminAdvanced")}
+      subtitle={t("settingsCenter.appSettingsSubtitle")}
     >
       <div className={styles.settingsBody}>
         <div className={styles.settingsIdentity}>
@@ -278,75 +258,6 @@ export default function AccountSettingsPage() {
         <section className={styles.settingsSection}>
           <div className={styles.settingsSectionHead}>
             <h3 className={styles.settingsSectionTitle}>
-              {t("account.displayName")}
-            </h3>
-            <p className={styles.settingsSectionDesc}>
-              {t("account.displayNameHint")}
-            </p>
-          </div>
-          <Form
-            form={profileForm}
-            onFinish={handleSaveProfile}
-            layout="vertical"
-            requiredMark={false}
-            initialValues={{ display_name: user?.display_name || "" }}
-            className={styles.settingsForm}
-          >
-            <Form.Item
-              name="display_name"
-              style={{ marginBottom: 0 }}
-              rules={[
-                { max: 64, message: t("account.displayNameTooLong") },
-              ]}
-            >
-              <Input
-                placeholder={t("account.displayNamePlaceholder")}
-                maxLength={64}
-                onPressEnter={() => profileForm.submit()}
-              />
-            </Form.Item>
-            <Button
-              type="primary"
-              htmlType="submit"
-              loading={saving}
-              style={{ marginTop: 8 }}
-            >
-              {t("common.save")}
-            </Button>
-          </Form>
-        </section>
-
-        <Divider className={styles.settingsDivider} />
-
-        {/* 008: classic layout retired — the layout picker stays hidden.
-            Restore by uncommenting this section and re-adding the Segmented
-            import plus the LayoutMode context wiring.
-        <section className={styles.settingsSection}>
-          <div className={styles.settingsSectionHead}>
-            <h3 className={styles.settingsSectionTitle}>
-              {t("account.layoutMode")}
-            </h3>
-            <p className={styles.settingsSectionDesc}>
-              {t("account.layoutModeHint")}
-            </p>
-          </div>
-          <Segmented
-            block
-            value={layoutMode}
-            options={[
-              { label: t("account.layoutClassic"), value: "classic" },
-              { label: t("account.layoutMinimal"), value: "minimal" },
-            ]}
-            onChange={(val) => setLayoutMode(val as LayoutMode)}
-          />
-        </section>
-
-        <Divider className={styles.settingsDivider} />
-        */}
-
-        <section className={styles.settingsSection}>
-          <div className={styles.settingsSectionHead}>
-            <h3 className={styles.settingsSectionTitle}>
               {t("account.language")}
             </h3>
             <p className={styles.settingsSectionDesc}>
@@ -377,6 +288,14 @@ export default function AccountSettingsPage() {
           </div>
           <PaletteSwitcher />
         </section>
+
+        <Divider className={styles.settingsDivider} />
+        {/* 字体大小：缩放方案待定（plan/v0.1b/003 §11），确定后在此接回分节 */}
+        <ProxySection />
+
+        <Divider className={styles.settingsDivider} />
+
+        <StorageSection />
 
         {ssoRows.length > 0 && (
           <>

@@ -3,15 +3,25 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import os
+from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from octop.api.deps import current_user, get_server, require_permission
 from octop.config import OctopConfig
+from octop.infra import network_proxy, storage_usage
 from octop.infra.agents.security import tool_execution_may_pause
+from octop.infra.agents.workspace.dir import (
+    WORKSPACE_DEFAULT_ROOT_KEY,
+    builtin_workspace_root,
+    validate_workspace_root_path,
+)
 from octop.infra.auth.captcha import current_env, load_view, save_settings
+from octop.infra.desktop_mode import desktop_mode
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import User
 from octop.infra.utils.user_downloads import (
@@ -22,6 +32,7 @@ from octop.infra.utils.user_downloads import (
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 class TimezoneSettingsResponse(BaseModel):
@@ -221,3 +232,226 @@ async def put_captcha_settings(
         payload=f"source={view['source']}",
     )
     return CaptchaSettingsResponse.model_validate(view)
+
+
+# ── Application settings: network proxy + storage ───────────────────────────
+
+
+class NetworkSettingsResponse(BaseModel):
+    mode: Literal["direct", "system", "manual"]
+    url: str = ""
+    env: dict[str, str] = Field(default_factory=dict)
+    is_desktop: bool = False
+
+
+class NetworkSettingsPut(BaseModel):
+    mode: Literal["direct", "system", "manual"]
+    url: str | None = None
+
+
+class StorageBucketView(BaseModel):
+    key: str
+    bytes: int
+
+
+class StorageSettingsResponse(BaseModel):
+    total_bytes: int
+    buckets: list[StorageBucketView]
+    disk_total_bytes: int
+    disk_used_bytes: int
+    disk_free_bytes: int
+    default_root: str | None = None
+    effective_default_root: str
+    is_desktop: bool = False
+
+
+class StorageSettingsPut(BaseModel):
+    default_root: str | None = None
+
+
+class OpenStorageBody(BaseModel):
+    target: Literal["app", "workspace_root"] = "app"
+
+
+class OpenStorageResponse(BaseModel):
+    ok: bool
+
+
+def _settings_get(server: Any) -> Any:
+    repo = server.services.settings_repo
+    return repo.get
+
+
+def _rebuild_agents_for_proxy(server: Any) -> None:
+    """Rebuild running agents so their HTTP clients pick up the new proxy.
+
+    The model client captures the proxy env at construction time, so applying
+    the variables alone leaves live agents on the old route. Rebuilding is the
+    same hot-reload used after a provider switch — no app restart required.
+    """
+    registry = getattr(getattr(server, "app_runtime", None), "agent_registry", None)
+    if registry is None:
+        return
+
+    # Provider configs feed the harness' shared model factory, and that factory
+    # owns the HTTP clients. Rebuilding agents alone keeps the old clients, so
+    # reuse the provider-change path: it re-syncs the factory and rebuilds every
+    # affected agent.
+    async def _run() -> None:
+        try:
+            on_provider_changed = getattr(registry, "on_provider_changed", None)
+            if callable(on_provider_changed):
+                await on_provider_changed()
+            else:
+                await registry.reload_all()
+        except Exception:
+            logger.warning("agent reload after proxy change failed", exc_info=True)
+
+    asyncio.create_task(_run())
+
+
+def _network_response(server: Any) -> NetworkSettingsResponse:
+    config = network_proxy.read_config(_settings_get(server))
+    return NetworkSettingsResponse(
+        mode=config.mode,
+        url=config.url,
+        env=network_proxy.effective_env(),
+        is_desktop=desktop_mode(),
+    )
+
+
+@router.get(
+    "/settings/network",
+    summary="Network proxy configuration",
+    response_model=NetworkSettingsResponse,
+)
+async def get_network_settings(
+    _user: User = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> NetworkSettingsResponse:
+    """Return the stored proxy mode plus the variables currently in effect."""
+    return _network_response(server)
+
+
+@router.put(
+    "/settings/network",
+    summary="Update network proxy configuration",
+    response_model=NetworkSettingsResponse,
+)
+async def put_network_settings(
+    body: NetworkSettingsPut,
+    _user: User = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> NetworkSettingsResponse:
+    """Persist the proxy mode and apply it to this process immediately.
+
+    New requests pick the change up; already-open sessions keep the previous
+    proxy until they are reopened.
+    """
+    url = ""
+    if body.mode == "manual":
+        try:
+            url = network_proxy.validate_url(body.url or "")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    config = network_proxy.ProxyConfig(mode=body.mode, url=url)
+    server.services.settings_repo.set(
+        network_proxy.PROXY_SETTING_KEY, network_proxy.dump_config(config)
+    )
+    network_proxy.apply_to_env(config)
+    network_proxy.reset_http_client_caches()
+    _rebuild_agents_for_proxy(server)
+    return _network_response(server)
+
+
+def _home(server: Any) -> Path:
+    return Path(server.services.paths.root)
+
+
+def _stored_root(server: Any) -> str | None:
+    raw = server.services.settings_repo.get(WORKSPACE_DEFAULT_ROOT_KEY)
+    text = (raw or "").strip()
+    return text or None
+
+
+async def _storage_response(server: Any) -> StorageSettingsResponse:
+    home = _home(server)
+    stored_root = _stored_root(server)
+    usage = await asyncio.to_thread(storage_usage.app_usage, home)
+    disk = storage_usage.disk_usage(home)
+    return StorageSettingsResponse(
+        total_bytes=usage.total_bytes,
+        buckets=[StorageBucketView(key=bucket.key, bytes=bucket.bytes) for bucket in usage.buckets],
+        disk_total_bytes=disk.total_bytes,
+        disk_used_bytes=disk.used_bytes,
+        disk_free_bytes=disk.free_bytes,
+        default_root=stored_root,
+        effective_default_root=stored_root or str(builtin_workspace_root(server.services.paths)),
+        is_desktop=desktop_mode(),
+    )
+
+
+@router.get(
+    "/settings/storage",
+    summary="Application storage footprint",
+    response_model=StorageSettingsResponse,
+)
+async def get_storage_settings(
+    _user: User = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> StorageSettingsResponse:
+    """Return the app directory footprint, the volume snapshot, and the default root."""
+    return await _storage_response(server)
+
+
+@router.put(
+    "/settings/storage",
+    summary="Update the default workspace root",
+    response_model=StorageSettingsResponse,
+)
+async def put_storage_settings(
+    body: StorageSettingsPut,
+    _user: User = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> StorageSettingsResponse:
+    """Change the root used by *new* agents; existing agents keep their path."""
+    raw = (body.default_root or "").strip()
+    if not raw:
+        server.services.settings_repo.delete(WORKSPACE_DEFAULT_ROOT_KEY)
+        return await _storage_response(server)
+
+    try:
+        target = validate_workspace_root_path(raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    server.services.settings_repo.set(WORKSPACE_DEFAULT_ROOT_KEY, str(target))
+    return await _storage_response(server)
+
+
+@router.post(
+    "/settings/storage/open",
+    summary="Reveal a storage folder",
+    response_model=OpenStorageResponse,
+)
+async def post_open_storage(
+    body: OpenStorageBody,
+    _user: User = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> OpenStorageResponse:
+    """Open the app data folder (or the default workspace root) in Explorer."""
+    startfile = getattr(os, "startfile", None)  # Windows only
+    if not desktop_mode() or startfile is None:
+        raise HTTPException(status_code=400, detail="desktop_only")
+
+    target = (
+        _home(server)
+        if body.target == "app"
+        else validate_workspace_root_path(
+            _stored_root(server) or str(builtin_workspace_root(server.services.paths))
+        )
+    )
+    if not target.is_dir():
+        raise HTTPException(status_code=400, detail="path_not_found")
+    startfile(str(target))
+    return OpenStorageResponse(ok=True)

@@ -15,7 +15,21 @@ export type StoredAppearance = {
   palette: ThemePalette;
   /** Brand hex for the "custom" palette; ignored for curated palettes. */
   customColor?: string;
+  /** UI zoom step index (0..4) — see FONT_SCALE_STEPS. */
+  fontScale?: number;
 };
+
+/** Five evenly spaced zoom steps: small → default → … → large. */
+export const FONT_SCALE_STEPS = [0.9, 1, 1.1, 1.2, 1.3] as const;
+/** Default sits on the second step, matching the settings slider layout. */
+export const DEFAULT_FONT_SCALE_INDEX = 1;
+
+/** Clamp anything stored into a valid step index. */
+export function normalizeFontScale(raw: unknown): number {
+  const value = typeof raw === "number" ? Math.round(raw) : NaN;
+  if (!Number.isFinite(value)) return DEFAULT_FONT_SCALE_INDEX;
+  return Math.min(FONT_SCALE_STEPS.length - 1, Math.max(0, value));
+}
 
 const VALID_PREFERENCES: ThemePreference[] = ["system", "light", "dark"];
 
@@ -49,6 +63,7 @@ export function readStoredAppearance(): StoredAppearance {
       preference: "system",
       palette: readLegacyPalette(),
       customColor: DEFAULT_CUSTOM_COLOR,
+      fontScale: DEFAULT_FONT_SCALE_INDEX,
     };
   }
 
@@ -58,6 +73,7 @@ export function readStoredAppearance(): StoredAppearance {
       preference: raw,
       palette: readLegacyPalette(),
       customColor: DEFAULT_CUSTOM_COLOR,
+      fontScale: DEFAULT_FONT_SCALE_INDEX,
     };
   }
 
@@ -73,7 +89,12 @@ export function readStoredAppearance(): StoredAppearance {
         : readLegacyPalette();
       const customColor =
         normalizeHexColor(obj.customColor as string) ?? DEFAULT_CUSTOM_COLOR;
-      return { preference, palette, customColor };
+      return {
+        preference,
+        palette,
+        customColor,
+        fontScale: normalizeFontScale(obj.fontScale),
+      };
     }
   } catch {
     // fall through
@@ -83,6 +104,7 @@ export function readStoredAppearance(): StoredAppearance {
     preference: "system",
     palette: readLegacyPalette(),
     customColor: DEFAULT_CUSTOM_COLOR,
+    fontScale: DEFAULT_FONT_SCALE_INDEX,
   };
 }
 
@@ -95,6 +117,7 @@ export function writeStoredAppearance(appearance: StoredAppearance): void {
       palette: appearance.palette,
       customColor:
         normalizeHexColor(appearance.customColor ?? "") ?? DEFAULT_CUSTOM_COLOR,
+      fontScale: normalizeFontScale(appearance.fontScale),
     }),
   );
   localStorage.removeItem(LEGACY_PALETTE_STORAGE_KEY);
