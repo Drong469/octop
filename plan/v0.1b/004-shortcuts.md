@@ -170,8 +170,8 @@ localStorage 键 `octop.shortcuts`，值即 `ShortcutConfig`。加载时机与 `
 | A2 | 合法性校验 ✅ | 必须带修饰键、`Esc`/`F1~F12` 白名单、保留键黑名单 | A1 | 单测：无修饰键、`Alt+字母`、`Ctrl+W` 均拒绝 |
 | A3 | 冲突查找 ✅ | 给定绑定表与候选键，返回占用它的动作 id | A1 | 单测：占用/未占用/自身覆盖三种情况 |
 | A4 | 配置存储与迁移 ✅ | 默认表、读写、`version` 合并（补缺、保已改、非法回默认） | A1 | 单测：老版本配置升级、损坏值回退 |
-| A5 | 命令注册表 | `register/run`、`canRun` 为假时静默 | — | 单测：未注册 no-op、`canRun` 为假不执行 |
-| A6 | 让行判定工具 | 可编辑目标、内嵌面标记、遮罩可见性三判定 | — | 单测：input/textarea/contenteditable、`data-shortcut-block` 祖先、遮罩存在 |
+| A5 | 命令注册表 ✅ | `register/run`、`canRun` 为假时静默 | — | 单测：未注册 no-op、`canRun` 为假不执行 |
+| A6 | 让行判定工具 ✅ | 可编辑目标、内嵌面标记、遮罩可见性三判定 | — | 单测：input/textarea/contenteditable、`data-shortcut-block` 祖先、遮罩存在 |
 | A7 | 分发器 | capture 监听、判定顺序、`preventDefault`、录制态短路 | A1~A6 | 单测：命中执行一次、让行不拦截默认行为 |
 
 #### 阶段 B · 页面（可独立渲染验收）
@@ -262,3 +262,20 @@ localStorage 键 `octop.shortcuts`，值即 `ShortcutConfig`。加载时机与 `
 - 尚未接 `localStorage` 适配器与 `appearanceStorage` 链路（B1 落地）
 - `labelKey` 已从动作目录移除，i18n 文案在 B6 统一补
 - 符号键折叠 Shift 后，`Ctrl+Shift+=` 无法独立绑定（与 `Ctrl+=` 视为同一键），属设计取舍
+
+**A5 / A6 补充（2026-10-22）**
+
+| 文件 | 职责 |
+|---|---|
+| `registry.ts` | 命令注册表：`registerCommand` 返回注销函数、`runCommand` 在未注册或 `canRun()` 为假时静默返回 false、同 id 后注册者生效 |
+| `guards.ts` | 让行判定：可编辑目标对 `Enter`/`Esc` 让行、`data-shortcut-block` 子树全让、可见遮罩（`.ant-modal-wrap` / `.ant-drawer-open` 且布局尺寸非零）全让；导出 `BLOCKED_SURFACE_ATTR` 供内嵌面标注 |
+
+**测试**：`shortcuts/` 共 6 文件 **26 条**全绿。
+
+**复核修复 3 处**
+
+1. `resetCommands` 属测试专用导出，从生产模块删除，测试改用 `registerCommand` 返回的注销函数清理
+2. 让行判定顺序调整为与 §4.2 一致（可编辑 → 内嵌面 → 遮罩），此前为等价但顺序相反
+3. `asElement` 由鸭子类型断言改为 `instanceof Element`，去掉两处 `as`
+
+**已知风险（保留）**：遮罩判定依赖 antd 的类名，antd 若改名会静默失效——由 §4.2 的布局探测兜底，升级时需回归「弹窗打开时快捷键不触发」。

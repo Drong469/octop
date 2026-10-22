@@ -1,0 +1,78 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { shouldYield } from "./guards";
+
+afterEach(() => {
+  document.body.innerHTML = "";
+  vi.restoreAllMocks();
+});
+
+function rect(width: number, height: number): DOMRect {
+  return {
+    width,
+    height,
+    top: 0,
+    left: 0,
+    right: width,
+    bottom: height,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  } as DOMRect;
+}
+
+function createField(tag: "textarea" | "input"): HTMLElement {
+  const element = document.createElement(tag);
+  document.body.appendChild(element);
+  return element;
+}
+
+describe("shouldYield", () => {
+  it("hands Enter and Escape back to a focused text field, but not other keys", () => {
+    const input = createField("textarea");
+
+    expect(shouldYield({ key: "Enter", target: input })).toBe(true);
+    expect(shouldYield({ key: "Escape", target: input })).toBe(true);
+    expect(shouldYield({ key: "n", target: input })).toBe(false);
+  });
+
+  it("yields every key inside an embedded pane", () => {
+    const pane = document.createElement("div");
+    pane.setAttribute("data-shortcut-block", "");
+    const button = document.createElement("button");
+    pane.appendChild(button);
+    document.body.appendChild(pane);
+
+    expect(shouldYield({ key: "n", target: button })).toBe(true);
+  });
+
+  it("yields while a modal or drawer is on screen", () => {
+    const wrap = document.createElement("div");
+    wrap.className = "ant-modal-wrap";
+    vi.spyOn(wrap, "getBoundingClientRect").mockReturnValue(rect(800, 600));
+    document.body.appendChild(wrap);
+
+    expect(shouldYield({ key: "n", target: document.body })).toBe(true);
+  });
+
+  it("stops yielding once the overlay is gone from the layout", () => {
+    const wrap = document.createElement("div");
+    wrap.className = "ant-modal-wrap";
+    vi.spyOn(wrap, "getBoundingClientRect").mockReturnValue(rect(0, 0));
+    document.body.appendChild(wrap);
+
+    expect(shouldYield({ key: "n", target: document.body })).toBe(false);
+  });
+
+  it("treats a contenteditable region the same as a text field", () => {
+    const editor = document.createElement("div");
+    editor.setAttribute("contenteditable", "true");
+    document.body.appendChild(editor);
+
+    expect(shouldYield({ key: "Enter", target: editor })).toBe(true);
+  });
+
+  it("survives an event that has no target", () => {
+    expect(shouldYield({ key: "n", target: null })).toBe(false);
+  });
+});
