@@ -26,6 +26,7 @@ SIDEBAR_NAV_KEYS = frozenset(
         "tasks",
         "token-usage",
         "personalization",
+        "memory",
         "channels",
         "connectors",
         "skill-packages",

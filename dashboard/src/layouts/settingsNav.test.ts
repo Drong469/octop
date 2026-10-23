@@ -7,6 +7,7 @@ describe("isSettingsPath", () => {
     expect(isSettingsPath("/admin/models")).toBe(true);
     expect(isSettingsPath("/personalization/skills")).toBe(true);
     expect(isSettingsPath("/channels")).toBe(true);
+    expect(isSettingsPath("/memory")).toBe(true);
     expect(isSettingsPath("/admin/advanced")).toBe(true);
     expect(isSettingsPath("/settings/account")).toBe(true);
   });
@@ -56,6 +57,7 @@ describe("buildSettingsNav", () => {
     ).toEqual([
       "/settings/account",
       "/personalization/skills",
+      "/memory",
       "/settings/shortcuts",
       "/admin/models",
     ]);

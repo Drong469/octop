@@ -1,14 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Empty } from "antd";
-import {
-  Bot,
-  Brain,
-  Notebook,
-  Puzzle,
-  Sparkles,
-  Wrench,
-} from "lucide-react";
+import { Bot, Brain, Puzzle, Sparkles, Wrench } from "lucide-react";
 import PageShell, { pageShellStyles } from "../../../layouts/PageShell";
 import { useAgent } from "../../../context/AgentContext";
 import { useIsMobile } from "../../../hooks/useIsMobile";
@@ -17,9 +10,9 @@ import { isTeamAgent } from "../../../utils/teamAgent";
 import SkillsTabs from "../Skills/components/SkillsTabs";
 import ToolsTabs from "../Tools/ToolsTabs";
 import SubagentManager from "../../Experts/components/SubagentManager";
-import MBTISelector from "./components/MBTISelector";
+// MBTI 入口隐藏（功能保留）：恢复时取消本行注释。
+// import MBTISelector from "./components/MBTISelector";
 import AgentPluginsPanel from "./components/AgentPluginsPanel";
-import MemoryPanel from "../Memory/MemoryPanel";
 import styles from "./index.module.less";
 
 export type PersonalizationTab =
@@ -27,16 +20,17 @@ export type PersonalizationTab =
   | "subagents"
   | "tools"
   | "plugins"
-  | "mbti"
-  | "memory";
+  | "mbti";
 
 const PERSONALIZATION_TABS = [
   "skills",
   "subagents",
   "tools",
   "plugins",
-  "mbti",
-  "memory",
+  // MBTI 入口隐藏，相关组件、类型与渲染分支全部保留。
+  // 恢复：取消下一行注释即可。
+  // "mbti",
+  // 记忆已独立为设置中心「个人」分区的条目（/memory），不再作为个性化 tab。
 ] as const satisfies readonly PersonalizationTab[];
 
 const TAB_ICONS = {
@@ -45,7 +39,6 @@ const TAB_ICONS = {
   tools: Wrench,
   plugins: Puzzle,
   mbti: Brain,
-  memory: Notebook,
 } as const;
 
 export default function PersonalizationPage() {
@@ -80,8 +73,7 @@ export default function PersonalizationPage() {
   const pageTitle = `${t("personalization.title")} / ${t(
     `personalization.tabs.${activeTab}`,
   )}`;
-  const showTeams = activeTab === "memory";
-  const expertOnlyBlocked = isTeamAgent(activeAgent) && !showTeams;
+  const expertOnlyBlocked = isTeamAgent(activeAgent);
   const teamNeedsExpert = t("agentSelector.teamNeedsExpert", {
     name: activeAgent?.name ?? "",
     defaultValue: "当前是团队「{{name}}」，此页请选择专家",
@@ -98,7 +90,6 @@ export default function PersonalizationPage() {
       title={pageTitle}
       subtitle={t("personalization.description")}
       agentScoped
-      showTeams={showTeams}
       fill={!isMobile}
       pathTabs={pathTabs}
     >
@@ -186,6 +177,8 @@ export default function PersonalizationPage() {
           </div>
         )}
 
+        {/* MBTI 入口隐藏。恢复：取消本注释与 PERSONALIZATION_TABS 中 "mbti"
+            的注释，并恢复顶部 MBTISelector 的 import。
         {isMounted("mbti") && (
           <div
             className={styles.panel}
@@ -210,22 +203,7 @@ export default function PersonalizationPage() {
             )}
           </div>
         )}
-
-        {isMounted("memory") && (
-          <div
-            className={styles.panel}
-            style={{ display: activeTab === "memory" ? "flex" : "none" }}
-            aria-hidden={activeTab !== "memory"}
-          >
-            {isMobile ? (
-              <MemoryPanel agentId={activeAgentId} fill={false} />
-            ) : (
-              <div className={pageShellStyles.fillChild}>
-                <MemoryPanel agentId={activeAgentId} fill />
-              </div>
-            )}
-          </div>
-        )}
+        */}
 
       </div>
     </PageShell>

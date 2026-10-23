@@ -15,6 +15,7 @@ import {
   // Cloudy,  // 云端协同（BETA）已彻底隐藏
   Sparkles,
   Puzzle,
+  Notebook,
   Package,
   HardDrive,
   GraduationCap,
@@ -55,6 +56,7 @@ export const SIDEBAR_NAV_KEYS = [
   "tasks",
   "token-usage",
   "personalization",
+  "memory",
   "channels",
   "connectors",
   "skill-packages",
@@ -109,6 +111,7 @@ export function navSectionLabel(
  */
 export const SIDEBAR_GROUPED_NAV_KEYS = [
   "personalization",
+  "memory",
   "channels",
   "connectors",
   "skill-packages",
@@ -176,6 +179,12 @@ export function buildNavSections(
       path: "/personalization/skills",
       icon: <Sparkles size={iconSize} strokeWidth={iconStroke} />,
       labelKey: "nav.personalization",
+    },
+    {
+      key: "memory",
+      path: "/memory",
+      icon: <Notebook size={iconSize} strokeWidth={iconStroke} />,
+      labelKey: "nav.memory",
     },
   ];
   if (navAllowed(user, "channels")) {

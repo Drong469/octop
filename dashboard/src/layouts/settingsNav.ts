@@ -39,6 +39,7 @@ interface GroupDef {
 /** Every route that renders inside the settings center. */
 const SETTINGS_PATHS = [
   "/personalization",
+  "/memory",
   "/channels",
   "/connectors",
   "/skill-packages",
@@ -83,6 +84,12 @@ const SETTINGS_NAV_GROUPS: GroupDef[] = [
         key: "personalization",
         path: "/personalization/skills",
         labelKey: "nav.personalization",
+        perm: "any",
+      },
+      {
+        key: "memory",
+        path: "/memory",
+        labelKey: "nav.memory",
         perm: "any",
       },
       {

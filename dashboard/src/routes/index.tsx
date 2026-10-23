@@ -6,6 +6,7 @@ const ExpertsPage = lazy(() => import("../pages/Experts"));
 const CronJobsPage = lazy(() => import("../pages/Control/CronJobs"));
 const ConnectorsPage = lazy(() => import("../pages/Agent/Connectors"));
 const ChannelsPage = lazy(() => import("../pages/Agent/Channels"));
+const MemoryPage = lazy(() => import("../pages/Agent/Memory"));
 const SkillPackagesPage = lazy(() => import("../pages/SkillPackages"));
 const KnowledgeBasesPage = lazy(() => import("../pages/KnowledgeBases"));
 // 云端协同（BETA）已彻底隐藏
@@ -87,7 +88,7 @@ export const pathToKey: Record<string, string> = {
   "/remote-android": "remote-desktop",
   "/subagents": "personalization",
   "/mbti": "personalization",
-  "/memory": "personalization",
+  "/memory": "memory",
   // Admin
   "/admin/models": "models",
   // Admin
@@ -168,6 +169,10 @@ export const routeConfigs: RouteConfig[] = [
     path: "/personalization/channels",
     element: <RedirectPreserveSearch to="/channels" />,
   },
+  {
+    path: "/personalization/memory",
+    element: <RedirectPreserveSearch to="/memory" />,
+  },
   { path: "/personalization/*", element: <PersonalizationPage /> },
   {
     path: "/skills",
@@ -211,10 +216,7 @@ export const routeConfigs: RouteConfig[] = [
     path: "/mbti",
     element: <RedirectPreserveSearch to="/personalization/mbti" />,
   },
-  {
-    path: "/memory",
-    element: <RedirectPreserveSearch to="/personalization/memory" />,
-  },
+  { path: "/memory", element: <MemoryPage /> },
   { path: "/workspace", element: <Navigate to="/experts" replace /> },
 
   // Settings

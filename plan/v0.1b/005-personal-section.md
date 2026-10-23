@@ -8,7 +8,9 @@
 
 | # | 内容 | 分诊 | 状态 |
 |---|---|---|---|
-| P1 | 个性化页面的「通道」tab 与设置中心左侧栏的「通道」是同一页面的两个入口；移除 tab，功能只由左侧栏承载 | 纯前端，后端零改动 | 方案已定，待实施 |
+| P1 | 个性化页面的「通道」tab 与设置中心左侧栏的「通道」是同一页面的两个入口；移除 tab，功能只由左侧栏承载 | 纯前端，后端零改动 | 已实施，待实机验收（2026-10-23，§5） |
+| P2 | 个性化页 tab 条混装「能力配置」与「数据资产」；把「记忆」摘出，作为设置中心左侧栏「个人」分区的独立条目，位置在「个性化」与「通道」之间 | 前端为主；后端仅同步侧边栏 key 白名单 | 已实施，待实机验收（2026-10-23，§8） |
+| P3 | 个性化页「MBTI」tab 入口隐藏，组件与逻辑保留 | 纯前端，后端零改动 | 已完成并同步（2026-10-23，§9） |
 
 ## 2. 现状实证（2026-10-23 核对）
 
@@ -110,3 +112,75 @@
 | Q1 | 技能独立成栏：把个性化页的「技能」搬为左侧栏独立条目 | 方案讨论过两轮，未定案；关键分歧在技能包的管理语义（全局包与按专家挂载） |
 | Q2 | 技能包的全局定位与挂载入口 | 后端模型为「全局包 + 每专家 `skill_package_ids` 引用」，前端待定如何呈现 |
 | Q3 | 「挂载到全部专家」批量操作 | 未立项 |
+| Q4 | 插件从个性化解耦 | 2026-10-23 评估后不动：管理页的开关是全局启用，个性化页的开关是对当前专家启用，同页并存会混淆两级语义 |
+| Q5 | MBTI | 入口已隐藏（§9），组件与逻辑保留 |
+
+## 8. P2 · 记忆解耦（2026-10-23）
+
+### 8.1 需求
+
+个性化页 tab 条混装两类内容：「技能 / 子智能体 / 工具 / 插件」是能力配置，「记忆」是数据资产。把记忆摘出，作为设置中心左侧栏「个人」分区的独立条目，位于「个性化」与「通道」之间。
+
+### 8.2 现状实证
+
+| 事实 | 位置 |
+|---|---|
+| 个性化页 memory 分支渲染 `<MemoryPanel agentId={activeAgentId} />`，桌面用 `fillChild` 包裹，移动端 `fill={false}` | `Personalization/index.tsx:220-233` |
+| `showTeams` 当前仅由 memory 触发（团队专家可进入记忆页） | `Personalization/index.tsx:86` |
+| `MemoryPanel` 自包含，props 仅 `{ agentId, fill }` | `pages/Agent/Memory/MemoryPanel.tsx:117-126` |
+| `/memory` 当前只是重定向到 `/personalization/memory` | `routes/index.tsx` |
+| 主侧边栏与设置中心左栏各自维护一份分组 key 清单 | `layouts/sidebarNav.tsx:110-127`、`layouts/settingsNav.ts:40-54` |
+| i18n 已有 `memory.title`（记忆）与 `memory.description` | `locales/zh.json:4012-4014` |
+
+### 8.3 决策
+
+| # | 决策点 | 结论 |
+|---|---|---|
+| D6 | 承载路径 | 新路径 `/memory`；`/personalization/memory` 保留重定向 |
+| D7 | 导航位置 | 设置中心「个人」分区第二项，位于「个性化」之后、「通道」之前 |
+| D8 | 主侧边栏 | 同步增加「记忆」分组项，两套导航保持一致 |
+| D9 | 页面标题与副标题 | `memory.title` 与 `memory.description`，不新增 i18n 键 |
+| D10 | 团队专家 | 保持现状，记忆页对团队专家开放（`showTeams`） |
+| D11 | 个性化页 | 删除 memory tab；`showTeams` 随之移除（此后恒为 false） |
+
+### 8.4 技术方案
+
+| 文件 | 改动 |
+|---|---|
+| `pages/Agent/Memory/index.tsx`（新建） | 页面壳：`PageShell(title=memory.title, subtitle=memory.description, agentScoped, showTeams, fill={!isMobile})`；内容 `<MemoryPanel agentId={activeAgentId} fill />`，移动端 `fill={false}`，桌面用 `fillChild` 包裹，与个性化页原分支一致 |
+| `routes/index.tsx` | 新增 `MemoryPage` 懒加载；`/memory` 由重定向改为渲染；新增 `/personalization/memory` → `/memory` 重定向（置于 `/personalization/*` 之前）；`pathToKey` 的 `/memory` 由 `personalization` 改为 `memory` |
+| `layouts/settingsNav.ts` | `SETTINGS_PATHS` 增加 `/memory`；「个人」组在个性化后插入 `{ key: "memory", path: "/memory", labelKey: "nav.memory", perm: "any" }` |
+| `layouts/SettingsCenterLayout.tsx` | `ICONS` 增加 `memory`（`Notebook` 图标） |
+| `layouts/sidebarNav.tsx` | `SIDEBAR_NAV_KEYS` 与 `SIDEBAR_GROUPED_NAV_KEYS` 增加 `memory`；`settingsItems` 在个性化后插入记忆项 |
+| `routes/prefetch.ts` | `/memory`、`/personalization/memory` 的预取目标改为 `pages/Agent/Memory` |
+| `pages/Agent/Personalization/index.tsx` | 删除 memory tab：类型、`PERSONALIZATION_TABS`、`TAB_ICONS.memory`、渲染块、`MemoryPanel` 与 `Notebook` import；`showTeams` 变量与 prop 一并删除 |
+| `layouts/settingsNav.test.ts` | 全权限用户的导航路径断言补入 `/memory` |
+
+不动的部分：后端与 API、`MemoryPanel` 内部、`personalization.tabs.memory` 键、权限映射（`/memory` 无需权限）。
+
+### 8.5 步骤执行表
+
+| 编号 | 事项 | 验证口径 | 状态 |
+|---|---|---|---|
+| M1 | 记忆页页面壳 + 路由迁移 | `npx tsc -b` 零错误；`/memory` 渲染记忆页 | ✅ 2026-10-23（tsc EXIT=0） |
+| M2 | 导航同步（settingsNav / SETTINGS_PATHS / sidebarNav / ICONS / prefetch） | 左栏「个人」分区出现「记忆」且位置正确，点击高亮正确 | ✅ 2026-10-23（tsc EXIT=0；含后端 `preferences.py` 白名单 +1） |
+| M3 | 个性化页删除 memory tab | tab 条剩 4 项（技能 / 子智能体 / 工具 / 插件）；`/personalization/memory` 落到 `/memory` | ✅ 2026-10-23（tsc EXIT=0） |
+| M4 | 测试复核 | `settingsNav.test.ts` 顺序断言更新后通过；`sidebarNav.test.ts` 既有失败不新增 | ✅ 2026-10-23（4 文件 24 通过；修正 `sidebarNavLayout.test.ts` 目录顺序断言） |
+| M5 | 构建与实机验证 | `npm run build` 通过；产物同步两处便携包；重启客户端后按 §8.6 验收 | 构建与同步 ✅；实机验收待重启客户端后确认 |
+
+### 8.6 验收口径
+
+1. 设置中心左侧栏「个人」分区依次为：个性化 / 记忆 / 通道 / 连接器 / 技能包 / 知识库
+2. 记忆页标题「记忆」，内容与个性化页原记忆 tab 一致，团队专家可正常进入
+3. 个性化页 tab 条为 4 项，不再出现「记忆」
+4. 手动访问 `/personalization/memory` 落到 `/memory`
+5. 记忆页内概览、候选、日记、设置等子 tab 交互与改造前一致
+
+## 9. P3 · MBTI 入口隐藏（2026-10-23）
+
+| 项 | 做法 |
+|---|---|
+| 入口 | 个性化页 tab 条移除「MBTI」，仅此一处 |
+| 保留 | `PersonalizationTab` 类型、`TAB_ICONS.mbti`、`isMounted("mbti")` 渲染块、`MBTISelector` / `MBTITest` 组件、`/mbti` 与 `/personalization/mbti` 路由、专家页的人格标签与菜单入口 |
+| 可逆方式 | `PERSONALIZATION_TABS` 中 `"mbti",` 与顶部 `MBTISelector` import 各以注释保留，恢复时取消注释；渲染块整体包在 JSX 注释内 |
+| 验证 | `npx tsc -b` 零错误；`npm run build` 通过；产物同步两处便携包 |

@@ -19,6 +19,7 @@ import {
   Link2,
   Plug,
   Keyboard,
+  Notebook,
   Puzzle,
   Settings2,
   Shield,
@@ -34,6 +35,7 @@ import styles from "./SettingsCenterLayout.module.less";
 const ICONS: Record<string, JSX.Element> = {
   account: <UserRound size={16} strokeWidth={1.8} />,
   personalization: <Sparkles size={16} strokeWidth={1.8} />,
+  memory: <Notebook size={16} strokeWidth={1.8} />,
   channels: <Link2 size={16} strokeWidth={1.8} />,
   connectors: <Plug size={16} strokeWidth={1.8} />,
   "skill-packages": <Boxes size={16} strokeWidth={1.8} />,
