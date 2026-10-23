@@ -26,6 +26,7 @@ import SessionWorkStatusIcon from "./SessionWorkStatusIcon";
 import SharedExpertHint from "./SharedExpertHint";
 import RemoteExpertHint from "./RemoteExpertHint";
 import TeamChatBadge from "./TeamChatBadge";
+import { useLocallyEndedSessions } from "../hooks/useLocallyEndedSessions";
 import { useSessionWorkIds } from "../hooks/useSessionWorkIds";
 import {
   resolveSessionWorkStatus,
@@ -239,6 +240,7 @@ interface AgentCardProps {
   activeForkDisabledHint?: string;
   onHide?: () => void;
   liveWorkingIds: ReadonlySet<string>;
+  locallyEndedIds: ReadonlySet<string>;
 }
 
 function ActiveAgentCard({
@@ -260,6 +262,7 @@ function ActiveAgentCard({
   activeForkDisabledHint,
   onHide,
   liveWorkingIds,
+  locallyEndedIds,
 }: AgentCardProps) {
   const { t } = useTranslation();
   const accent = agent.color || "#6366f1";
@@ -374,7 +377,11 @@ function ActiveAgentCard({
                 key={s.id}
                 session={s}
                 isActive={activeId === s.id}
-                workStatus={resolveSessionWorkStatus(s, liveWorkingIds)}
+                workStatus={resolveSessionWorkStatus(
+                  s,
+                  liveWorkingIds,
+                  locallyEndedIds,
+                )}
                 onSelect={(id) => onSelect(id, agent.agent_id)}
                 onDelete={onDelete}
                 onRename={onRename}
@@ -544,6 +551,7 @@ export default function SessionList({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const liveWorkingIds = useSessionWorkIds();
+  const locallyEndedIds = useLocallyEndedSessions();
   const [searchQuery, setSearchQuery] = useState("");
   const [showingHidden, setShowingHidden] = useState(false);
   const { filterVisible, pickHidden, hide, unhide, canHide } =
@@ -650,6 +658,7 @@ export default function SessionList({
                         canHide(agent) ? () => hide(agent.agent_id) : undefined
                       }
                       liveWorkingIds={liveWorkingIds}
+                      locallyEndedIds={locallyEndedIds}
                     />
                   );
                 }

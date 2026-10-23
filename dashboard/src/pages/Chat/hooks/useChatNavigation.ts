@@ -91,16 +91,29 @@ export function useChatNavigation({
   }, [refreshAgents]);
 
   useEffect(() => {
-    return chatStore.onStreamEvent((event) => {
-      // A cancelled turn never emits `streamEnd` (its socket is closed), so it
-      // must refresh the list too — the snapshot still says turn_active.
-      if (
-        (event.kind === "streamEnd" || event.kind === "streamCancelled") &&
-        event.sessionId === (activeThreadId ?? "")
-      ) {
+    let cancelTimer: number | undefined;
+    const off = chatStore.onStreamEvent((event) => {
+      if (event.sessionId !== (activeThreadId ?? "")) return;
+
+      if (event.kind === "streamEnd") {
         void fetchSessions(activeThreadId ?? undefined);
+        return;
+      }
+
+      // A cancelled turn never emits `streamEnd` (its socket is closed). The
+      // server marks the turn idle while handling the cancel frame, which can
+      // land a beat after this event, so refresh again once it settles.
+      if (event.kind === "streamCancelled") {
+        cancelTimer = window.setTimeout(() => {
+          void fetchSessions(activeThreadId ?? undefined);
+        }, 500);
       }
     });
+
+    return () => {
+      off();
+      if (cancelTimer !== undefined) window.clearTimeout(cancelTimer);
+    };
   }, [activeThreadId, fetchSessions]);
 
   // A proactive run (cron) created or wrote to a thread outside the chat socket:

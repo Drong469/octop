@@ -27,11 +27,12 @@ export const SHORTCUTS_VERSION = 2;
  * because a stale default silently keeps a shortcut the user never chose.
  */
 const LEGACY_DEFAULTS: Partial<
-  Record<ShortcutActionId, { from: string; to: string }>
+  Record<ShortcutActionId, { from: string[]; to: string }>
 > = {
-  // `Esc` stopped being usable inside the composer, so the action moved to a
-  // modified key that still reaches it from a focused text field.
-  "stop-generation": { from: "Esc", to: "Ctrl+." },
+  // `Esc` stopped being usable inside the composer; `Ctrl+.` turned out to be
+  // taken by Microsoft Pinyin (toggle half/full-width punctuation), so the
+  // action ended up on the key above Tab.
+  "stop-generation": { from: ["Esc", "Ctrl+."], to: "Ctrl+`" },
 };
 
 /** Fired after the map is written so live listeners can re-read it. */
@@ -105,7 +106,9 @@ function migrateLegacyDefaults(
 ): void {
   for (const [id, move] of Object.entries(LEGACY_DEFAULTS)) {
     const actionId = id as ShortcutActionId;
-    if (bindings[actionId] === move.from) bindings[actionId] = move.to;
+    if (move.from.includes(bindings[actionId] ?? "")) {
+      bindings[actionId] = move.to;
+    }
   }
 }
 

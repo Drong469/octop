@@ -24,6 +24,7 @@ import { isAgentChatReady } from "../../../utils/agentError";
 import { sortSessions, toSession, type Session } from "../hooks/useSessions";
 import { formatThreadTitle } from "../utils/threadTitle";
 import { onSessionEvent } from "../hooks/chatStore";
+import { useLocallyEndedSessions } from "../hooks/useLocallyEndedSessions";
 import { useSessionWorkIds } from "../hooks/useSessionWorkIds";
 import {
   resolveSessionWorkStatus,
@@ -279,6 +280,7 @@ export default function MinimalAgentSessionNav({
   const navigate = useNavigate();
   const [byAgent, setByAgent] = useState<Record<string, Session[]>>({});
   const liveWorkingIds = useSessionWorkIds();
+  const locallyEndedIds = useLocallyEndedSessions();
   const [loading, setLoading] = useState(false);
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(() =>
     loadCollapsedFolders(),
@@ -589,6 +591,7 @@ export default function MinimalAgentSessionNav({
                       workStatus={resolveSessionWorkStatus(
                         session,
                         liveWorkingIds,
+                        locallyEndedIds,
                       )}
                       onSelect={(id) => onSelect(id, agent.agent_id)}
                       onDelete={(id, compact) =>

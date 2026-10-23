@@ -49,7 +49,7 @@
 | 4 | 字号放大 | `Ctrl+=` | ✅ | `styles/fontScale.ts` |
 | 5 | 字号缩小 | `Ctrl+-` | ✅ | 同上 |
 | 6 | 字号重置 | `Ctrl+0` | ✅ | 待接 |
-| 7 | 停止生成 | `Ctrl+.` | ✅ | 会话页 stop 回调 |
+| 7 | 停止生成 | `Ctrl+反引号` | ✅ | 会话页 stop 回调 |
 | 8 | 发送消息 | `Enter` | ❌ 只读 | `useSlashMentionInput.ts:483` |
 | 9 | 输入换行 | `Shift+Enter` | ❌ 只读 | 同上 |
 
@@ -193,7 +193,7 @@ localStorage 键 `octop.shortcuts`，值即 `ShortcutConfig`。加载时机与 `
 | C2 | 打开设置 | `Ctrl+,` 跳 `/settings/account` | A7 | 任意页面按均跳转 |
 | C3 | 新建对话 | `Ctrl+N` 触发与会话列表按钮相同的逻辑 | A7 | 从任意页面按可新建并跳转 |
 | C4 | 切换左侧栏 | `Ctrl+B` 复用现有折叠状态 | A7 | 任意页面均可切换（导航栏在每个页面都存在，故不属于「不适用」场景） |
-| C5 | 停止生成 | `Ctrl+.` 接入，`canRun` = 正在生成 | A7 | 生成中可停；未生成时无反应；输入框内也可触发（裸 `Esc` 仍归输入框） |
+| C5 | 停止生成 | `Ctrl+反引号` 接入，`canRun` = 正在生成 | A7 | 生成中可停；未生成时无反应；输入框内也可触发（裸 `Esc` 仍归输入框） |
 | C6 | 内嵌面标记 | 终端、浏览器工作区、远程桌面、PDF 预览加让行标记 | A6 | 这些区域内按 `Ctrl+N`/`Ctrl+B` 不触发 |
 | C7 | 端到端回归 | 按 §6 逐条走查 + 让行矩阵 + 重启后持久化 | C1~C6 | §6 八条全绿 |
 
@@ -211,7 +211,7 @@ localStorage 键 `octop.shortcuts`，值即 `ShortcutConfig`。加载时机与 `
 4. 修改后**无需保存**即生效：`Ctrl+B` 立即切换侧栏，`Ctrl±0` 立即改字号。
 5. 冲突源（如「新建对话」）改走后，原键位立即可用。
 6. 「全部恢复默认」在无改动时置灰；有改动时弹确认，确认后 9 条全部回默认且立即生效。
-7. 让行验证：输入框内按裸 `Esc` 不停生成、`Ctrl+.` 停生成、`Ctrl+B` 仍切侧栏；弹窗打开时任何快捷键都不触发；终端/浏览器工作区内按 `Ctrl+N` 不新建对话。
+7. 让行验证：输入框内按裸 `Esc` 不停生成、`Ctrl+反引号` 停生成、`Ctrl+B` 仍切侧栏；弹窗打开时任何快捷键都不触发；终端/浏览器工作区内按 `Ctrl+N` 不新建对话。
 8. 刷新页面或重启客户端后，改过的键位仍保留。
 
 ## 7. 决策记录
@@ -236,7 +236,7 @@ localStorage 键 `octop.shortcuts`，值即 `ShortcutConfig`。加载时机与 `
 | D16 | 语音输入是否纳入 | **不纳入**：现有为「按住说话」，绑组合键不可用；其鼠标交互也不改 | 2026-10-22 |
 | D17 | 行内状态呈现 | 录制态＝胶囊原地变「按下组合键…」、`Esc` 退出；冲突＝行内红字（仅「已被『X』占用」）+ 胶囊标红，不用 toast；未设置＝灰字「未设置」且可点；「全部恢复默认」在无修改时置灰 | 2026-10-22 |
 | D18 | 交付节奏 | **K1 一次做完**，内部拆三个可独立验收的切片（命令层 → 页面 → 接入 7 条键） | 2026-10-22 |
-| D19 | 停止生成改用 `Ctrl+.`，并允许在输入框内触发 | **默认键由 `Esc` 改为 `Ctrl+.`**；让行规则改为「只有**裸** `Enter`/`Shift+Enter`/`Esc` 归输入框」。原因：`Esc` 在输入框里被 @ / `/` 菜单占用，用户按 `Esc` 中断必须先点掉焦点，体验不如直接点按钮；而 Windows 上 `Ctrl+Esc` 等同 Win 键、会被系统抢走弹出开始菜单，故不采用最初提议的 `Ctrl+Esc` | 2026-10-22 |
+| D19 | 停止生成改用 `Ctrl+反引号`，并允许在输入框内触发 | **默认键由 `Esc` 改为 `Ctrl+反引号`**（Tab 上方那键）；让行规则改为「只有**裸** `Enter`/`Shift+Enter`/`Esc` 归输入框」。三次试错记录：① `Esc` 在输入框里被 @ / `/` 菜单占用，必须先点掉焦点；② `Ctrl+Esc` 在 Windows 等同 Win 键，会被系统抢走；③ `Ctrl+.` 与微软拼音的「中英文标点切换」冲突，输入框聚焦时被输入法吃掉。故最终落在反引号键，输入法不占用、且能从输入框内触发 | 2026-10-23 |
 
 ### 5.2 阶段 A 实施记录（2026-10-22）
 
@@ -441,3 +441,19 @@ localStorage 键 `octop.shortcuts`，值即 `ShortcutConfig`。加载时机与 `
 - **不复用 `streamEnd`**：`useChatMessageQueue` 依赖它在流结束后自动发送排队中的下一条；用户主动中断不应触发自动续发
 
 **测试**：`useSessionWorkIds` 新增 1 条（取消清标记）、新增 `chatStore.cancelStream.test.ts` 1 条（取消必发 `streamCancelled`）；Chat hooks 合计 **191 通过 / 5 失败**，5 条为既存的 `useChat.history` 失败。
+
+### 5.5 中断后仍转圈：第二轮定位（2026-10-23）
+
+上一版只补了前端 `streamCancelled`，实测仍转圈，说明根因在服务端标记。
+
+**服务端**：`ws_channel.py` 只在 `iter_turn_chunks` 的 `finally` 里 `mark_turn_idle`。取消是给 harness 发信号，若正卡在长工具调用或 provider 流上，harness 要很久才退出 —— 期间 `turn_active` 一直为 true，会话列表接口持续返回「工作中」。
+
+**修复（两层）**
+
+1. **后端**：`api/routers/chat/ws.py` 处理 `cancel` 帧时立即 `mark_turn_idle(thread_id)`；channel 的 `finally` 再标记一次是幂等的。这样取消后列表接口立刻返回 `turn_active: false`
+2. **前端乐观覆盖**：新增 `useLocallyEndedSessions`（订阅 `streamCancelled` 记录、`streamStart` 清除），`resolveSessionWorkStatus` 增加第三参数，命中时直接判 idle，不再等任何服务端字段
+3. **刷新时机**：`useChatNavigation` 对 `streamCancelled` 延迟 500ms 再拉列表，避开「列表请求先于 cancel 帧到达服务端」的竞态
+
+**为什么需要后端那一层**：前端乐观覆盖只影响本人的界面；其他窗口/设备仍然要等服务端状态，只改前端会让观感不一致。
+
+**测试**：新增 `useLocallyEndedSessions.test.ts` 1 条；全量前端 1385 通过 / 11 失败，失败项均为既存（`DocumentPreviewCore`、`skillMarkdown`、`SkillDrawer`、`AuthGuard`、`sidebarNav`、`knowledgeBases`、`publishedExperts`、`TrajectoryInspector`、`useChat.history`×4）。

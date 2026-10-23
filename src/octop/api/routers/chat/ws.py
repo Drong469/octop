@@ -131,6 +131,11 @@ async def dashboard_chat_ws(
                     )
                     continue
                 server.app_runtime.agent_registry.cancel_stream(agent_id, thread_id)
+                # The harness unwinds asynchronously: a long tool call or provider
+                # stream can keep `turn_active` true for a while, which leaves the
+                # sidebar badge spinning long after the user pressed stop. Mark the
+                # turn idle here; the channel's `finally` re-marks it harmlessly.
+                server.app_runtime.gateway.ws_hub.mark_turn_idle(thread_id)
                 continue
 
             if msg_type != "user_turn":

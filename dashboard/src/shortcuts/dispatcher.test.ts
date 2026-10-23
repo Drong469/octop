@@ -97,6 +97,20 @@ describe("dispatcher", () => {
     expect(unbound.defaultPrevented).toBe(false);
   });
 
+  it("fires a modified key from inside a focused composer", () => {
+    const run = vi.fn();
+    disposers.push(registerCommand({ id: "new-chat", run }));
+
+    const field = document.createElement("textarea");
+    document.body.appendChild(field);
+    const event = keydown({ key: "n", ctrlKey: true });
+    Object.defineProperty(event, "target", { value: field });
+    dispatcher().handleKeyDown(event);
+
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
   it("swallows the key before running, so a failing handler cannot leak it", () => {
     disposers.push(
       registerCommand({

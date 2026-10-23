@@ -71,14 +71,16 @@ describe("stored namespace", () => {
 });
 
 describe("legacy migration", () => {
-  it("moves the old Escape default for stop-generation to Ctrl+.", () => {
-    const config = mergeConfig({
-      version: 1,
-      bindings: { "stop-generation": "Esc" },
-    });
+  it("moves both retired defaults for stop-generation to Ctrl+`", () => {
+    expect(
+      mergeConfig({ version: 1, bindings: { "stop-generation": "Esc" } })
+        .bindings["stop-generation"],
+    ).toBe("Ctrl+`");
 
-    expect(config.version).toBe(2);
-    expect(config.bindings["stop-generation"]).toBe("Ctrl+.");
+    expect(
+      mergeConfig({ version: 1, bindings: { "stop-generation": "Ctrl+." } })
+        .bindings["stop-generation"],
+    ).toBe("Ctrl+`");
   });
 
   it("leaves other actions untouched while upgrading", () => {
@@ -88,7 +90,7 @@ describe("legacy migration", () => {
     });
 
     expect(config.bindings["new-chat"]).toBe("Ctrl+Shift+N");
-    expect(config.bindings["stop-generation"]).toBe("Ctrl+.");
+    expect(config.bindings["stop-generation"]).toBe("Ctrl+`");
   });
 });
 
