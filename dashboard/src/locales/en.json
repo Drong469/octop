@@ -2423,6 +2423,7 @@
   },
   "channels": {
     "title": "Channels",
+    "pageSubtitle": "Configure message channels for the current expert",
     "description": "Manage and configure message channels",
     "label_qq": "QQ",
     "label_discord": "Discord",
@@ -4436,7 +4437,7 @@
   },
   "personalization": {
     "title": "Personalization",
-    "description": "Configure this expert's skills, tools, plugins, subagents, channels, personality, and memory",
+    "description": "Configure this expert's skills, tools, plugins, subagents, personality, and memory",
     "tabs": {
       "skills": "Skills",
       "tools": "Tools",

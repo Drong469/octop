@@ -1,4 +1,4 @@
-import { useCallback, useMemo, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Empty } from "antd";
 import {
@@ -7,15 +7,12 @@ import {
   Notebook,
   Puzzle,
   Sparkles,
-  Waypoints,
   Wrench,
 } from "lucide-react";
 import PageShell, { pageShellStyles } from "../../../layouts/PageShell";
 import { useAgent } from "../../../context/AgentContext";
 import { useIsMobile } from "../../../hooks/useIsMobile";
 import { usePathTabs } from "../../../hooks/usePathTabs";
-import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { userCan } from "../../../utils/permissions";
 import { isTeamAgent } from "../../../utils/teamAgent";
 import SkillsTabs from "../Skills/components/SkillsTabs";
 import ToolsTabs from "../Tools/ToolsTabs";
@@ -23,7 +20,6 @@ import SubagentManager from "../../Experts/components/SubagentManager";
 import MBTISelector from "./components/MBTISelector";
 import AgentPluginsPanel from "./components/AgentPluginsPanel";
 import MemoryPanel from "../Memory/MemoryPanel";
-import ChannelsPanel from "../Channels/ChannelsPanel";
 import styles from "./index.module.less";
 
 export type PersonalizationTab =
@@ -32,8 +28,7 @@ export type PersonalizationTab =
   | "tools"
   | "plugins"
   | "mbti"
-  | "memory"
-  | "channels";
+  | "memory";
 
 const PERSONALIZATION_TABS = [
   "skills",
@@ -42,7 +37,6 @@ const PERSONALIZATION_TABS = [
   "plugins",
   "mbti",
   "memory",
-  "channels",
 ] as const satisfies readonly PersonalizationTab[];
 
 const TAB_ICONS = {
@@ -52,53 +46,41 @@ const TAB_ICONS = {
   plugins: Puzzle,
   mbti: Brain,
   memory: Notebook,
-  channels: Waypoints,
 } as const;
 
 export default function PersonalizationPage() {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
-  const user = useCurrentUser();
   const { activeAgentId, agents } = useAgent();
   const activeAgent = agents.find((a) => a.agent_id === activeAgentId);
-  const isAllowed = useCallback(
-    (tab: PersonalizationTab) => {
-      if (tab === "channels") return userCan(user, "channels");
-      return true;
-    },
-    [user],
-  );
 
   const { activeTab, handleTabChange, isMounted } = usePathTabs({
     basePath: "/personalization",
     tabs: PERSONALIZATION_TABS,
     storageKey: "octop:personalization:tab",
     defaultTab: "skills",
-    isAllowed,
   });
 
   const pathTabs = useMemo(
     () => ({
       value: activeTab,
       onChange: handleTabChange,
-      options: PERSONALIZATION_TABS.filter((value) => isAllowed(value)).map(
-        (value) => {
-          const Icon = TAB_ICONS[value];
-          return {
-            value,
-            label: t(`personalization.tabs.${value}`),
-            icon: <Icon size={14} strokeWidth={2} />,
-          };
-        },
-      ),
+      options: PERSONALIZATION_TABS.map((value) => {
+        const Icon = TAB_ICONS[value];
+        return {
+          value,
+          label: t(`personalization.tabs.${value}`),
+          icon: <Icon size={14} strokeWidth={2} />,
+        };
+      }),
     }),
-    [activeTab, handleTabChange, isAllowed, t],
+    [activeTab, handleTabChange, t],
   );
 
   const pageTitle = `${t("personalization.title")} / ${t(
     `personalization.tabs.${activeTab}`,
   )}`;
-  const showTeams = activeTab === "memory" || activeTab === "channels";
+  const showTeams = activeTab === "memory";
   const expertOnlyBlocked = isTeamAgent(activeAgent) && !showTeams;
   const teamNeedsExpert = t("agentSelector.teamNeedsExpert", {
     name: activeAgent?.name ?? "",
@@ -132,8 +114,6 @@ export default function PersonalizationPage() {
               ? t("chat.remoteExpert.editTools")
               : activeTab === "plugins"
               ? t("chat.remoteExpert.editPlugins")
-              : activeTab === "channels"
-              ? t("chat.remoteExpert.editChannels")
               : undefined
           }
           style={{ marginBottom: 12 }}
@@ -247,17 +227,6 @@ export default function PersonalizationPage() {
           </div>
         )}
 
-        {isMounted("channels") && (
-          <div
-            className={styles.panel}
-            style={{ display: activeTab === "channels" ? "flex" : "none" }}
-            aria-hidden={activeTab !== "channels"}
-          >
-            <div className={pageShellStyles.fillChild}>
-              <ChannelsPanel agentId={activeAgentId} />
-            </div>
-          </div>
-        )}
       </div>
     </PageShell>
   );

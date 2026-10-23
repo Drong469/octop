@@ -39,6 +39,7 @@ interface GroupDef {
 /** Every route that renders inside the settings center. */
 const SETTINGS_PATHS = [
   "/personalization",
+  "/channels",
   "/connectors",
   "/skill-packages",
   "/knowledge-bases",
@@ -86,7 +87,7 @@ const SETTINGS_NAV_GROUPS: GroupDef[] = [
       },
       {
         key: "channels",
-        path: "/personalization/channels",
+        path: "/channels",
         labelKey: "nav.channels",
         perm: PERM.channels,
       },

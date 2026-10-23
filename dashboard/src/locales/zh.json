@@ -2423,6 +2423,7 @@
   },
   "channels": {
     "title": "通道",
+    "pageSubtitle": "配置当前专家的消息通道",
     "description": "管理和配置消息频道",
     "label_qq": "QQ",
     "label_discord": "Discord",
@@ -4436,7 +4437,7 @@
   },
   "personalization": {
     "title": "个性化",
-    "description": "配置当前专家的技能、工具、插件、子智能体、通道、人格与记忆",
+    "description": "配置当前专家的技能、工具、插件、子智能体、人格与记忆",
     "tabs": {
       "skills": "技能",
       "tools": "工具",

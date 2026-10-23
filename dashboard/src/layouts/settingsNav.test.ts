@@ -6,6 +6,7 @@ describe("isSettingsPath", () => {
   it("includes configuration pages", () => {
     expect(isSettingsPath("/admin/models")).toBe(true);
     expect(isSettingsPath("/personalization/skills")).toBe(true);
+    expect(isSettingsPath("/channels")).toBe(true);
     expect(isSettingsPath("/admin/advanced")).toBe(true);
     expect(isSettingsPath("/settings/account")).toBe(true);
   });

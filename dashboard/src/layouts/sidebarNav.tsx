@@ -181,7 +181,7 @@ export function buildNavSections(
   if (navAllowed(user, "channels")) {
     settingsItems.push({
       key: "channels",
-      path: "/personalization/channels",
+      path: "/channels",
       icon: <Waypoints size={iconSize} strokeWidth={iconStroke} />,
       labelKey: "nav.channels",
     });

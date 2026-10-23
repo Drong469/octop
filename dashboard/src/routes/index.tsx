@@ -5,6 +5,7 @@ import { Navigate, useLocation } from "react-router-dom";
 const ExpertsPage = lazy(() => import("../pages/Experts"));
 const CronJobsPage = lazy(() => import("../pages/Control/CronJobs"));
 const ConnectorsPage = lazy(() => import("../pages/Agent/Connectors"));
+const ChannelsPage = lazy(() => import("../pages/Agent/Channels"));
 const SkillPackagesPage = lazy(() => import("../pages/SkillPackages"));
 const KnowledgeBasesPage = lazy(() => import("../pages/KnowledgeBases"));
 // 云端协同（BETA）已彻底隐藏
@@ -163,6 +164,10 @@ export const routeConfigs: RouteConfig[] = [
     path: "/personalization/acp",
     element: <RedirectPreserveSearch to="/acp" />,
   },
+  {
+    path: "/personalization/channels",
+    element: <RedirectPreserveSearch to="/channels" />,
+  },
   { path: "/personalization/*", element: <PersonalizationPage /> },
   {
     path: "/skills",
@@ -172,10 +177,7 @@ export const routeConfigs: RouteConfig[] = [
 
   // Control (RequirePermission via pathPermissionKeys in MainLayout)
   { path: "/acp", element: <ACPPage /> },
-  {
-    path: "/channels",
-    element: <RedirectPreserveSearch to="/personalization/channels" />,
-  },
+  { path: "/channels", element: <ChannelsPage /> },
   // Workbench (terminal + browser) is keep-alive mounted in MainLayout.
   { path: "/workbench", element: null },
   { path: "/workbench/terminal", element: null },
