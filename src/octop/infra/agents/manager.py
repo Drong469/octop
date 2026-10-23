@@ -3205,12 +3205,28 @@ class AgentManager:
         try:
             workspace = self._backend_workspace_for_row(row)
             await apply_global_profile(workspace, profile)
+            await self._skip_onboarding_for_profiled_agent(workspace, profile)
         except Exception:
             logger.warning(
                 "Agent %s: failed to apply the global profile",
                 row.agent_id,
                 exc_info=True,
             )
+
+    async def _skip_onboarding_for_profiled_agent(self, workspace: Any, profile: Any) -> None:
+        """Skip BOOTSTRAP.md for agents whose owner already named themselves.
+
+        A user who filled the global profile has already had the onboarding
+        conversation; asking again would only delay the first reply and risk
+        overwriting the profile we just projected.
+        """
+        if not (profile.ai_name or profile.user_name):
+            return
+        from octop_harness.middleware.bootstrap import (  # noqa: PLC0415
+            BOOTSTRAPPED_MARKER,
+        )
+
+        await workspace.awrite_text(BOOTSTRAPPED_MARKER, "", force=True)
 
     def apply_profile_to_all(self, user_id: int) -> None:
         """Queue a reload for this user's running agents so profile edits land."""

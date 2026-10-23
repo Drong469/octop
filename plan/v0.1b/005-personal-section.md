@@ -417,3 +417,37 @@ async def apply_global_profile(workspace, profile) -> None
 | 卡片 3 的「超过 N 行折叠」未实现 | 修复：人设卡片改用 antd `ellipsis={{ rows: 4, expandable: true }}` |
 | 模板语言未按 agent 语言选择 | 未解决，记入 §10.10 |
 | 保存提示文案与规格草稿不同 | 保留现文案：实际是下一轮生效，不是立即同步完成 |
+
+## 11. P5 · 跳过首轮引导（2026-10-23）
+
+### 11.1 问题
+
+新建专家的第一句话不认识用户、自称「小元」，要等到第二轮才加载档案。
+
+原因在 `_build_harness_config`（`manager.py:3703-3707`）：未完成引导（工作区没有 `.bootstrapped`）时，`system_prompt` 被置空、`memory` 被强制设为 `()`，`AGENTS.md` / `MEMORY.md` / `USER.md` / `SOUL.md` 全部不加载。这是引导期的既有设计，防止空档案与引导流程互相干扰。
+
+### 11.2 决策
+
+| # | 决策点 | 结论 |
+|---|---|---|
+| D20 | 触发条件 | 全局档案中「AI 名字」或「对你的称呼」至少一项非空 |
+| D21 | 行为 | 投影文件后写一个空的 `.bootstrapped`，让首次对话即加载全部记忆文件 |
+| D22 | 未设名字 | 保持原引导流程，行为不变 |
+| D23 | 接受代价 | 失去首轮开场介绍；引导不再询问名字（已由面板提供） |
+
+只认名字、不认人设与自定义指令：名字决定「第一句话能不能叫对人」，只设人设而没名字的情况属少数，仍走引导更稳妥。
+
+### 11.3 实现
+
+`manager.py` 新增 `_skip_onboarding_for_profiled_agent(workspace, profile)`，在 `_project_profile_into_workspace` 里紧接投影之后调用；标记常量取自 harness 的 `BOOTSTRAPPED_MARKER`（`.bootstrapped`），写入内容为空。
+
+时序成立的前提：`_project_profile_into_workspace` 在 `acreate_agent` 之前执行，而 `bootstrap_marker_exists(ws)` 在 `_build_harness_config` 内部调用，两者指向同一工作区。
+
+### 11.4 测试
+
+| 用例 | 断言 |
+|---|---|
+| `test_project_profile_marks_a_new_agent_as_bootstrapped` | 设了名字 → 工作区出现 `.bootstrapped` |
+| `test_project_profile_keeps_onboarding_when_no_name_is_set` | 只设人设 → 不写标记，`SOUL.md` 仍创建 |
+
+回归：`tests/unit/agents`、`tests/unit/users`、`tests/integration/test_preferences_api.py` 全绿；ruff / ruff format / mypy 通过。

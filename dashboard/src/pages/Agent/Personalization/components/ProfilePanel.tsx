@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { Button, Card, Input, Modal, Skeleton, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/antdMessage";
+import { authApi } from "../../../../api/modules/auth";
 import {
   preferencesApi,
   type UserPreferences,
 } from "../../../../api/modules/preferences";
+import { useSetCurrentUser } from "../../../../hooks/useCurrentUser";
 
 const { Paragraph, Text } = Typography;
 const { TextArea } = Input;
@@ -58,6 +60,7 @@ const CARDS: CardSpec[] = [
  */
 export default function ProfilePanel() {
   const { t } = useTranslation();
+  const setCurrentUser = useSetCurrentUser();
   const [prefs, setPrefs] = useState<UserPreferences | null>(null);
   const [editing, setEditing] = useState<CardSpec | null>(null);
   const [draft, setDraft] = useState("");
@@ -88,6 +91,10 @@ export default function ProfilePanel() {
       const next = await preferencesApi.patch({ [key]: value || null });
       setPrefs(next);
       setCustomDraft(next.profile_custom_instructions ?? "");
+      if (key === "profile_user_name") {
+        // 这同时也是账户的显示名：两处始终是同一个称呼。
+        setCurrentUser(await authApi.updateProfile(value || null));
+      }
       message.success(t("personalization.profile.saved"));
       setEditing(null);
     } catch {

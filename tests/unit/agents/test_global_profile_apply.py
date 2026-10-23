@@ -84,12 +84,8 @@ async def test_apply_global_profile_skips_team_agents(tmp_path: Path) -> None:
     services.user_repo.create(username="u", password_hash="h", role="user")
     user = services.user_repo.get_by_username("u")
     assert user is not None
-    services.user_repo.set_preferences_json(
-        user.id, json.dumps({"profile_ai_name": "小智"})
-    )
-    services.agent_repo.create(
-        agent_id="team1", user_id=user.id, name="团队", kind="team"
-    )
+    services.user_repo.set_preferences_json(user.id, json.dumps({"profile_ai_name": "小智"}))
+    services.agent_repo.create(agent_id="team1", user_id=user.id, name="团队", kind="team")
 
     registry = AgentManager(repos=services.repos, paths=services.paths)
     row = services.agent_repo.get("team1")
@@ -99,6 +95,46 @@ async def test_apply_global_profile_skips_team_agents(tmp_path: Path) -> None:
 
     workspace = registry.resolve_workspace_dir("team1")
     assert not (workspace / "USER.md").exists()
+
+
+async def test_project_profile_marks_a_new_agent_as_bootstrapped(
+    tmp_path: Path,
+) -> None:
+    services = _make_services(tmp_path)
+    services.user_repo.create(username="u", password_hash="h", role="user")
+    user = services.user_repo.get_by_username("u")
+    assert user is not None
+    services.user_repo.set_preferences_json(user.id, json.dumps({"profile_ai_name": "小智"}))
+    services.agent_repo.create(agent_id="a4", user_id=user.id, name="助手")
+
+    registry = AgentManager(repos=services.repos, paths=services.paths)
+    row = services.agent_repo.get("a4")
+    assert row is not None
+
+    await registry._project_profile_into_workspace(row)
+
+    assert (registry.resolve_workspace_dir("a4") / ".bootstrapped").exists()
+
+
+async def test_project_profile_keeps_onboarding_when_no_name_is_set(
+    tmp_path: Path,
+) -> None:
+    services = _make_services(tmp_path)
+    services.user_repo.create(username="u", password_hash="h", role="user")
+    user = services.user_repo.get_by_username("u")
+    assert user is not None
+    services.user_repo.set_preferences_json(user.id, json.dumps({"profile_persona": "# 通用人设"}))
+    services.agent_repo.create(agent_id="a5", user_id=user.id, name="助手")
+
+    registry = AgentManager(repos=services.repos, paths=services.paths)
+    row = services.agent_repo.get("a5")
+    assert row is not None
+
+    await registry._project_profile_into_workspace(row)
+
+    workspace = registry.resolve_workspace_dir("a5")
+    assert not (workspace / ".bootstrapped").exists()
+    assert (workspace / "SOUL.md").exists()
 
 
 async def test_apply_profile_to_all_reloads_running_agents_only(

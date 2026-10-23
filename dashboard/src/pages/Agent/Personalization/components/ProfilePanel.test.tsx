@@ -15,6 +15,11 @@ vi.mock("../../../../api/modules/preferences", () => ({
   preferencesApi: { get: vi.fn(), patch: vi.fn() },
 }));
 
+vi.mock("../../../../api/modules/auth", () => ({
+  authApi: { updateProfile: vi.fn() },
+}));
+
+import { authApi } from "../../../../api/modules/auth";
 import { preferencesApi } from "../../../../api/modules/preferences";
 import ProfilePanel from "./ProfilePanel";
 
@@ -34,6 +39,7 @@ describe("ProfilePanel", () => {
   beforeEach(() => {
     vi.mocked(preferencesApi.get).mockReset();
     vi.mocked(preferencesApi.patch).mockReset();
+    vi.mocked(authApi.updateProfile).mockReset();
   });
 
   it("shows the empty hint for every unset field", async () => {
@@ -72,6 +78,68 @@ describe("ProfilePanel", () => {
         profile_user_name: "老张",
       });
     });
+  });
+
+  it("mirrors the user name into the account display name", async () => {
+    vi.mocked(preferencesApi.get).mockResolvedValue(EMPTY);
+    vi.mocked(preferencesApi.patch).mockResolvedValue({
+      ...EMPTY,
+      profile_user_name: "孙悟空",
+    });
+    vi.mocked(authApi.updateProfile).mockResolvedValue({
+      id: 1,
+      username: "admin",
+      role: "admin",
+      display_name: "孙悟空",
+      locale: "zh",
+    });
+
+    render(<ProfilePanel />);
+
+    fireEvent.click(
+      (await screen.findAllByText("personalization.profile.edit"))[0],
+    );
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(
+      within(dialog).getByPlaceholderText(
+        "personalization.profile.userNamePlaceholder",
+      ),
+      { target: { value: "孙悟空" } },
+    );
+    fireEvent.click(within(dialog).getByText("personalization.profile.save"));
+
+    await waitFor(() => {
+      expect(authApi.updateProfile).toHaveBeenCalledWith("孙悟空");
+    });
+  });
+
+  it("leaves the account display name alone for other fields", async () => {
+    vi.mocked(preferencesApi.get).mockResolvedValue(EMPTY);
+    vi.mocked(preferencesApi.patch).mockResolvedValue({
+      ...EMPTY,
+      profile_ai_name: "小智",
+    });
+
+    render(<ProfilePanel />);
+
+    fireEvent.click(
+      (await screen.findAllByText("personalization.profile.edit"))[1],
+    );
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(
+      within(dialog).getByPlaceholderText(
+        "personalization.profile.aiNamePlaceholder",
+      ),
+      { target: { value: "小智" } },
+    );
+    fireEvent.click(within(dialog).getByText("personalization.profile.save"));
+
+    await waitFor(() => {
+      expect(preferencesApi.patch).toHaveBeenCalledWith({
+        profile_ai_name: "小智",
+      });
+    });
+    expect(authApi.updateProfile).not.toHaveBeenCalled();
   });
 
   it("saves the custom instructions from the textarea", async () => {
