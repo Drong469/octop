@@ -308,7 +308,7 @@
     "language": "Language",
     "theme": "Theme",
     "memory": "Memory",
-    "personalization": "Personalization",
+    "personalization": "Agent settings",
     "subagents": "Subagents",
     "mbti": "MBTI Personality",
     "heartbeat": "Heartbeat",
@@ -4436,9 +4436,10 @@
     }
   },
   "personalization": {
-    "title": "Personalization",
-    "description": "Configure this expert's skills, tools, plugins, subagents, personality, and memory",
+    "title": "Agent settings",
+    "description": "Configure this expert's skills, tools, plugins, and subagents",
     "tabs": {
+      "profile": "Personalization",
       "skills": "Skills",
       "tools": "Tools",
       "plugins": "Plugins",
@@ -4446,6 +4447,27 @@
       "channels": "Channels",
       "mbti": "MBTI",
       "memory": "Memory"
+    },
+    "profile": {
+      "userNameTitle": "What the AI calls you",
+      "userNameHint": "How the assistant addresses you in conversation.",
+      "userNamePlaceholder": "e.g. Alex",
+      "aiNameTitle": "The AI's name",
+      "aiNameHint": "How the assistant refers to itself.",
+      "aiNamePlaceholder": "e.g. Yuan",
+      "personaTitle": "AI persona",
+      "personaHint": "Only written to experts that have no persona of their own; bundled experts keep theirs.",
+      "personaPlaceholder": "Describe who this assistant is, how it speaks, what it stands for…",
+      "customTitle": "Custom instructions",
+      "customHint": "Appended to the end of every expert's action guide; existing content is never overwritten.",
+      "customPlaceholder": "e.g. Lead with the conclusion. Skip pleasantries.",
+      "empty": "Nothing here yet — click edit to add",
+      "edit": "Edit",
+      "save": "Save",
+      "cancel": "Cancel",
+      "saved": "Saved. Every expert picks it up on the next turn.",
+      "saveFailed": "Failed to save",
+      "loadFailed": "Failed to load"
     },
     "cards": {
       "identity": "Identity",

@@ -89,6 +89,77 @@ async def test_preferences_timezone_rejects_invalid_value(env) -> None:
 
 
 @pytest.mark.asyncio
+async def test_preferences_profile_roundtrip(env) -> None:
+    client, _srv, auth = env
+    payload = {
+        "profile_ai_name": "小智",
+        "profile_user_name": "老张",
+        "profile_persona": "# 人设\n\n第二段",
+        "profile_custom_instructions": "- 先给结论",
+    }
+
+    r = await client.patch("/api/preferences", headers=auth, json=payload)
+
+    assert r.status_code == 200
+    body = r.json()
+    assert body["profile_ai_name"] == "小智"
+    assert body["profile_user_name"] == "老张"
+    assert body["profile_persona"] == "# 人设\n\n第二段"
+    assert body["profile_custom_instructions"] == "- 先给结论"
+
+    fetched = await client.get("/api/preferences", headers=auth)
+    assert fetched.json()["profile_persona"] == "# 人设\n\n第二段"
+
+
+@pytest.mark.asyncio
+async def test_preferences_profile_can_be_cleared(env) -> None:
+    client, _srv, auth = env
+    await client.patch("/api/preferences", headers=auth, json={"profile_ai_name": "小智"})
+
+    r = await client.patch("/api/preferences", headers=auth, json={"profile_ai_name": None})
+
+    assert r.status_code == 200
+    assert r.json()["profile_ai_name"] is None
+
+
+@pytest.mark.asyncio
+async def test_preferences_profile_rejects_over_limit(env) -> None:
+    client, _srv, auth = env
+
+    r = await client.patch("/api/preferences", headers=auth, json={"profile_ai_name": "名" * 41})
+
+    assert r.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_preferences_profile_strips_before_length_check(env) -> None:
+    client, _srv, auth = env
+    name = "  " + "名" * 40 + "  "
+
+    r = await client.patch("/api/preferences", headers=auth, json={"profile_ai_name": name})
+
+    assert r.status_code == 200
+    assert r.json()["profile_ai_name"] == "名" * 40
+
+
+@pytest.mark.asyncio
+async def test_preferences_profile_patch_reloads_agents(env, monkeypatch) -> None:
+    client, srv, auth = env
+    registry = srv.app_runtime.agent_registry
+    reloaded: list[int] = []
+
+    def fake_apply(user_id: int) -> None:
+        reloaded.append(user_id)
+
+    monkeypatch.setattr(registry, "apply_profile_to_all", fake_apply)
+
+    r = await client.patch("/api/preferences", headers=auth, json={"profile_ai_name": "小智"})
+
+    assert r.status_code == 200
+    assert len(reloaded) == 1
+
+
+@pytest.mark.asyncio
 async def test_preferences_sidebar_nav_roundtrip(env) -> None:
     client, _srv, auth = env
     r = await client.get("/api/preferences", headers=auth)

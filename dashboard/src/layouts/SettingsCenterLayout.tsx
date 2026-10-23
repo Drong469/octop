@@ -52,9 +52,6 @@ const ICONS: Record<string, JSX.Element> = {
 
 /** The personalization page owns several sub-tabs under one prefix. */
 function isItemActive(pathname: string, path: string): boolean {
-  if (path === "/personalization/skills") {
-    return pathname.startsWith("/personalization");
-  }
   return pathname === path || pathname.startsWith(`${path}/`);
 }
 

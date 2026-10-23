@@ -17,6 +17,10 @@ PREFERENCES_KEY_PREFERRED_MODEL = "preferred_model"
 PREFERENCES_KEY_MODEL_REASONING = "model_reasoning"
 PREFERENCES_KEY_TIMEZONE = "timezone"
 PREFERENCES_KEY_SIDEBAR_NAV = "sidebar_nav"
+PREFERENCES_KEY_PROFILE_AI_NAME = "profile_ai_name"
+PREFERENCES_KEY_PROFILE_USER_NAME = "profile_user_name"
+PREFERENCES_KEY_PROFILE_PERSONA = "profile_persona"
+PREFERENCES_KEY_PROFILE_CUSTOM_INSTRUCTIONS = "profile_custom_instructions"
 
 # Keep in sync with dashboard/src/layouts/sidebarNav.tsx SIDEBAR_NAV_KEYS.
 SIDEBAR_NAV_KEYS = frozenset(

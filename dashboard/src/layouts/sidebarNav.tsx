@@ -176,7 +176,7 @@ export function buildNavSections(
   const settingsItems: NavItem[] = [
     {
       key: "personalization",
-      path: "/personalization/skills",
+      path: "/personalization",
       icon: <Sparkles size={iconSize} strokeWidth={iconStroke} />,
       labelKey: "nav.personalization",
     },

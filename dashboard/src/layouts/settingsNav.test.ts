@@ -35,7 +35,7 @@ describe("buildSettingsNav", () => {
       group.items.map((item) => item.path),
     );
     expect(paths).toContain("/settings/account");
-    expect(paths).toContain("/personalization/skills");
+    expect(paths).toContain("/personalization");
     expect(paths).toContain("/admin/models");
     // The retired advanced settings page keeps its URL but loses its nav entry.
     expect(paths).not.toContain("/admin/advanced");
@@ -56,7 +56,7 @@ describe("buildSettingsNav", () => {
       groups.flatMap((group) => group.items.map((item) => item.path)),
     ).toEqual([
       "/settings/account",
-      "/personalization/skills",
+      "/personalization",
       "/memory",
       "/settings/shortcuts",
       "/admin/models",

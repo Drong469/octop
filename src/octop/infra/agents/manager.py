@@ -2951,6 +2951,7 @@ class AgentManager:
                 # Team hosts already have AGENTS/SOUL/MEMORY from seed_team_template.
                 # Never let harness copy builtin skills just to strip them later.
                 seed_workspace = init_workspace and not is_team_agent(row)
+                await self._project_profile_into_workspace(row)
                 entry = await self._harness_manager.acreate_agent(
                     cfg,
                     agent_id=row.agent_id,
@@ -3179,6 +3180,47 @@ class AgentManager:
             system_files_path=system_files_path_from_config(cfg),
         )
 
+    async def _project_profile_into_workspace(self, row: AgentRow) -> None:
+        """Project the user-level profile into this agent's workspace files.
+
+        Runs before the harness graph is built, so the freshly written markdown
+        ends up in this start's system prompt instead of the next one's. Team
+        hosts keep their own seeded files and are left alone.
+        """
+        if row.user_id is None:
+            return
+        from octop.infra.agents.teams import is_team_agent  # noqa: PLC0415
+
+        if is_team_agent(row):
+            return
+        user = self._repos.user_repo.get(row.user_id)
+        if user is None:
+            return
+        from octop.infra.users.profile import (  # noqa: PLC0415
+            apply_global_profile,
+            get_profile_from_json,
+        )
+
+        profile = get_profile_from_json(user.preferences_json)
+        try:
+            workspace = self._backend_workspace_for_row(row)
+            await apply_global_profile(workspace, profile)
+        except Exception:
+            logger.warning(
+                "Agent %s: failed to apply the global profile",
+                row.agent_id,
+                exc_info=True,
+            )
+
+    def apply_profile_to_all(self, user_id: int) -> None:
+        """Queue a reload for this user's running agents so profile edits land."""
+        from octop.infra.agents.teams import is_team_agent  # noqa: PLC0415
+
+        for row in self._repos.agent_repo.list_by_user(user_id):
+            if row.last_state != "running" or is_team_agent(row):
+                continue
+            self._schedule_reload(row.agent_id)
+
     async def _seed_expert_template(self, row: AgentRow, template_name: str) -> None:
         """Copy bundled expert files into the agent workspace before harness start."""
         if self._expert_catalog is None:
@@ -3262,6 +3304,7 @@ class AgentManager:
                 return
             try:
                 cfg, metadata, tags, user_display = self._agent_runtime_bundle(row)
+                await self._project_profile_into_workspace(row)
                 entry = await self._harness_manager.arebuild_agent(
                     agent_id,
                     cfg,

@@ -309,7 +309,7 @@
     "theme": "主题",
     "memory": "记忆",
     "subagents": "子智能体",
-    "personalization": "个性化",
+    "personalization": "智能体设置",
     "mbti": "MBTI 人格",
     "heartbeat": "心跳",
     "user": "用户设置",
@@ -4436,9 +4436,10 @@
     }
   },
   "personalization": {
-    "title": "个性化",
-    "description": "配置当前专家的技能、工具、插件、子智能体、人格与记忆",
+    "title": "智能体设置",
+    "description": "配置当前专家的技能、工具、插件与子智能体",
     "tabs": {
+      "profile": "个性化",
       "skills": "技能",
       "tools": "工具",
       "plugins": "插件",
@@ -4446,6 +4447,27 @@
       "channels": "通道",
       "mbti": "MBTI",
       "memory": "记忆"
+    },
+    "profile": {
+      "userNameTitle": "AI 对你的称呼",
+      "userNameHint": "助手在对话里怎么称呼你。",
+      "userNamePlaceholder": "例如：老赖",
+      "aiNameTitle": "AI 的名字",
+      "aiNameHint": "助手怎么称呼自己。",
+      "aiNamePlaceholder": "例如：小元",
+      "personaTitle": "AI 的人设 / 人格描述",
+      "personaHint": "仅在专家还没有自己的人格设定时写入；内置专家保留自带设定。",
+      "personaPlaceholder": "描述这个助手是谁、如何说话、有哪些原则……",
+      "customTitle": "自定义指令",
+      "customHint": "追加到所有专家行动指南的末尾，不覆盖原有内容。",
+      "customPlaceholder": "例如：回答先给结论，不要用敬语。",
+      "empty": "暂无内容，点击编辑添加",
+      "edit": "编辑",
+      "save": "保存",
+      "cancel": "取消",
+      "saved": "已保存，所有专家将在下一轮对话生效",
+      "saveFailed": "保存失败",
+      "loadFailed": "加载失败"
     },
     "cards": {
       "identity": "身份认同",

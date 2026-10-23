@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from octop.api.deps import current_user, get_server
 from octop.infra.errors import ErrorCode, OctopError
@@ -22,7 +23,17 @@ from octop.infra.users.preferences import (
     merge_sidebar_nav_json,
     parse_preferences_json,
 )
+from octop.infra.users.profile import (
+    MAX_AI_NAME_LEN,
+    MAX_CUSTOM_INSTRUCTIONS_LEN,
+    MAX_PERSONA_LEN,
+    MAX_USER_NAME_LEN,
+    get_profile_from_json,
+    merge_profile_json,
+)
 from octop.infra.utils.locale import normalize_locale
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -75,6 +86,22 @@ class PreferencesResponse(BaseModel):
         default=None,
         description="Custom sidebar layout. Null means the user has not customized navigation.",
     )
+    profile_ai_name: str | None = Field(
+        default=None,
+        description="How the agent calls itself. Synced into every agent's USER.md.",
+    )
+    profile_user_name: str | None = Field(
+        default=None,
+        description="How the agent addresses the user.",
+    )
+    profile_persona: str | None = Field(
+        default=None,
+        description="Default persona. Only fills SOUL.md for agents without one.",
+    )
+    profile_custom_instructions: str | None = Field(
+        default=None,
+        description="Instructions appended to every agent's AGENTS.md.",
+    )
 
 
 class PatchPreferencesBody(BaseModel):
@@ -90,6 +117,24 @@ class PatchPreferencesBody(BaseModel):
         default=None,
         description="Replace the sidebar layout. Null clears it and restores the default nav.",
     )
+    profile_ai_name: str | None = Field(default=None, max_length=MAX_AI_NAME_LEN)
+    profile_user_name: str | None = Field(default=None, max_length=MAX_USER_NAME_LEN)
+    profile_persona: str | None = Field(default=None, max_length=MAX_PERSONA_LEN)
+    profile_custom_instructions: str | None = Field(
+        default=None, max_length=MAX_CUSTOM_INSTRUCTIONS_LEN
+    )
+
+    @field_validator(
+        "profile_ai_name",
+        "profile_user_name",
+        "profile_persona",
+        "profile_custom_instructions",
+        mode="before",
+    )
+    @classmethod
+    def _strip_profile_value(cls, value: object) -> object:
+        """Trim before the length check so trailing spaces never count."""
+        return value.strip() if isinstance(value, str) else value
 
     @model_validator(mode="after")
     def at_least_one_field(self) -> Self:
@@ -101,6 +146,10 @@ class PatchPreferencesBody(BaseModel):
                 "model_reasoning",
                 "timezone",
                 "sidebar_nav",
+                "profile_ai_name",
+                "profile_user_name",
+                "profile_persona",
+                "profile_custom_instructions",
             }
         ):
             raise ValueError("at least one preference field is required")
@@ -122,8 +171,17 @@ def _bookmarks_response(row: Any) -> list[RemoteBrowserBookmarkModel]:
     ]
 
 
+_PROFILE_FIELD_MAP = {
+    "profile_ai_name": "ai_name",
+    "profile_user_name": "user_name",
+    "profile_persona": "persona",
+    "profile_custom_instructions": "custom_instructions",
+}
+
+
 def _response(row: Any) -> PreferencesResponse:
     raw = row.preferences_json if row else None
+    profile = get_profile_from_json(raw)
     return PreferencesResponse(
         locale=normalize_locale(row.locale if row else None),
         remote_browser_bookmarks=_bookmarks_response(row),
@@ -134,6 +192,10 @@ def _response(row: Any) -> PreferencesResponse:
         },
         timezone=parse_preferences_json(raw).get(PREFERENCES_KEY_TIMEZONE),
         sidebar_nav=_sidebar_nav_response(raw),
+        profile_ai_name=profile.ai_name,
+        profile_user_name=profile.user_name,
+        profile_persona=profile.persona,
+        profile_custom_instructions=profile.custom_instructions,
     )
 
 
@@ -211,5 +273,18 @@ async def patch_preferences(
         layout = None if body.sidebar_nav is None else body.sidebar_nav.model_dump()
         merged = merge_sidebar_nav_json(row.preferences_json if row else None, layout)
         server.services.user_repo.set_preferences_json(user.id, merged)
+    profile_updates = {
+        _PROFILE_FIELD_MAP[field]: getattr(body, field)
+        for field in _PROFILE_FIELD_MAP
+        if field in body.model_fields_set
+    }
+    if profile_updates:
+        row = server.services.user_repo.get(user.id)
+        merged_profile = merge_profile_json(row.preferences_json if row else None, profile_updates)
+        server.services.user_repo.set_preferences_json(user.id, merged_profile)
+        try:
+            server.app_runtime.agent_registry.apply_profile_to_all(user.id)
+        except Exception:
+            logger.warning("failed to reload agents after a profile change", exc_info=True)
     row = server.services.user_repo.get(user.id)
     return _response(row)

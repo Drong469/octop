@@ -30,6 +30,10 @@ export interface UserPreferences {
     { mode: "auto" | "enabled" | "disabled"; effort?: string | null }
   >;
   sidebar_nav?: SidebarNavLayoutPref | null;
+  profile_ai_name: string | null;
+  profile_user_name: string | null;
+  profile_persona: string | null;
+  profile_custom_instructions: string | null;
 }
 
 export type PatchPreferencesBody = {
@@ -38,6 +42,10 @@ export type PatchPreferencesBody = {
   preferred_model?: string | null;
   model_reasoning?: UserPreferences["model_reasoning"];
   sidebar_nav?: SidebarNavLayoutPref | null;
+  profile_ai_name?: string | null;
+  profile_user_name?: string | null;
+  profile_persona?: string | null;
+  profile_custom_instructions?: string | null;
 };
 
 export const preferencesApi = {

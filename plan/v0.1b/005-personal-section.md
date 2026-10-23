@@ -11,6 +11,7 @@
 | P1 | 个性化页面的「通道」tab 与设置中心左侧栏的「通道」是同一页面的两个入口；移除 tab，功能只由左侧栏承载 | 纯前端，后端零改动 | 已实施，待实机验收（2026-10-23，§5） |
 | P2 | 个性化页 tab 条混装「能力配置」与「数据资产」；把「记忆」摘出，作为设置中心左侧栏「个人」分区的独立条目，位置在「个性化」与「通道」之间 | 前端为主；后端仅同步侧边栏 key 白名单 | 已实施，待实机验收（2026-10-23，§8） |
 | P3 | 个性化页「MBTI」tab 入口隐藏，组件与逻辑保留 | 纯前端，后端零改动 | 已完成并同步（2026-10-23，§9） |
+| P4 | 个性化页新增「个人资料」面板：AI 对你的称呼、AI 的名字、人设描述、自定义指令；设定为使用者级，新建与运行中的 Agent 均同步 | **跨端**：前端新面板 + 后端偏好字段与启动注入 | 方案已定，待实施（§10） |
 
 ## 2. 现状实证（2026-10-23 核对）
 
@@ -184,3 +185,235 @@
 | 保留 | `PersonalizationTab` 类型、`TAB_ICONS.mbti`、`isMounted("mbti")` 渲染块、`MBTISelector` / `MBTITest` 组件、`/mbti` 与 `/personalization/mbti` 路由、专家页的人格标签与菜单入口 |
 | 可逆方式 | `PERSONALIZATION_TABS` 中 `"mbti",` 与顶部 `MBTISelector` import 各以注释保留，恢复时取消注释；渲染块整体包在 JSX 注释内 |
 | 验证 | `npx tsc -b` 零错误；`npm run build` 通过；产物同步两处便携包 |
+
+## 10. P4 · 个性化「个人资料」面板（方案已定，待实施）
+
+### 10.1 需求
+
+在个性化页新增一个 tab，承载四项可编辑内容：
+
+| 项 | 说明 |
+|---|---|
+| AI 对你的称呼 | Agent 怎么称呼使用者 |
+| AI 的名字 | Agent 的自称 |
+| AI 的人设 / 人格描述 | Agent 的深层人格设定 |
+| 自定义指令 | 使用者希望 Agent 始终遵循的规则 |
+
+这四项是**使用者级设定**，不是单个专家的设定。改一次，新建的 Agent 与正在运行的 Agent 都同步。
+
+### 10.2 现状实证（2026-10-23 核对）
+
+| 事实 | 位置 |
+|---|---|
+| 用户级偏好以 JSON 存于 `users.preferences_json`，已有 GET/PATCH 接口 | `api/routers/preferences.py:147-215`、`api/modules/preferences.ts` |
+| 现有偏好键只有 locale / 书签 / 模型 / 推理档 / 时区 / 侧边栏布局，无任何人设字段 | `infra/users/preferences.py:14-19` |
+| harness 默认记忆文件清单为 `AGENTS.md / MEMORY.md / USER.md / SOUL.md`，只加载**实际存在**的文件 | `octop_harness/backends/workspace.py:80`、`memory_paths():1234-1240` |
+| 该清单在构建对话图谱时被读入 system prompt | `octop_harness/agent.py:1255` |
+| 未完成引导（无 `.bootstrapped`）的 Agent 强制 `memory=()`，任何记忆文件都不加载 | `infra/agents/manager.py:3660-3664` |
+| `USER.md` 内置模板分「关于我（Agent）」与「关于用户」两个区块，各自有 `- **名字：**` 字段 | `octop_harness/builtin/md_files/zh/USER.md` |
+| 自建 Agent 的初始模板只有 AGENTS / BOOTSTRAP / MEMORY / PROACTIVE / USER，**没有 SOUL.md** | `octop_harness/builtin/md_files/zh/` 目录 |
+| 内置专家的 SOUL.md 来自专家模板目录复制 | `infra/agents/experts/catalog.py:214` `seed_expert_directory` |
+| 每个 Agent 的 system prompt 以固定前缀开头，内含「默认名字叫小元，用户给你起了别的名字就用用户的」 | `infra/agents/global_identity.md` |
+| 工作区文件读写走 `BackendWorkspace`，写用 `awrite_text(path, content, force=True)` | `api/routers/skills.py:139-144` |
+| HTTP 侧写文件要求 Agent 处于运行态 | `api/routers/workspace.py:173-186`（`require_running_workspace`） |
+| 启动链路 `_start_agent → acreate_agent → _post_start_agent`；重建链路 `_reload_agent → arebuild_agent → _post_start_agent` | `manager.py:2929-2980`、`3252-3272` |
+| 批量并发重载已有内部方法 | `manager.py:1802` `_reload_agents` |
+| 单个重载的公共入口 `POST /agents/{id}/reload` 调用 `agent_registry.reload` | `api/routers/agents.py:548-560` |
+| 前端保存文件后「写盘 + reload」已有范例 | `pages/Experts/components/FileEditModal.tsx:92-100` |
+
+### 10.3 决策
+
+| # | 决策点 | 结论 |
+|---|---|---|
+| D12 | 设定作用域 | 使用者级，全局一份，存 `preferences_json`，不跟随单个专家 |
+| D13 | 存储位置 | 复用 `users.preferences_json`，新增四个键；不新建表、不新建配置文件 |
+| D14 | USER.md 写入粒度 | 只替换「关于我（Agent）」与「关于用户」区块内的 `名字` 字段值，其余内容原样保留 |
+| D15 | 人设描述写入条件 | 仅在 `SOUL.md` **不存在**时创建；已有 SOUL.md 的（内置专家）不写 |
+| D16 | 自定义指令写入方式 | 追加/替换 `AGENTS.md` 末尾的 `## 自定义指令` 段落，段落外正文一字不动 |
+| D17 | 生效时机 | Agent 启动（含新建）时应用；保存设定后对所有运行中的 Agent 触发重载 |
+| D18 | 未完成引导的 Agent | 文件照写（幂等），待引导完成后自然生效；面板不做阻断 |
+| D19 | 编辑形态 | 卡片点「编辑」打开单字段弹窗（普通输入控件），不做整文件 Markdown 编辑 |
+
+### 10.4 数据模型
+
+`preferences_json` 新增四个键：
+
+```json
+{
+  "profile_ai_name": "小元",
+  "profile_user_name": "老赖",
+  "profile_persona": "你是一个……（多行）",
+  "profile_custom_instructions": "- 回答先给结论\n- 不要用敬语"
+}
+```
+
+| 键 | 类型 | 上限 | 说明 |
+|---|---|---|---|
+| `profile_ai_name` | string \| null | 40 字符 | Agent 自称 |
+| `profile_user_name` | string \| null | 40 字符 | 对使用者的称呼 |
+| `profile_persona` | string \| null | 4000 字符 | 人设全文 |
+| `profile_custom_instructions` | string \| null | 1500 字符 | 自定义指令 |
+
+四个键都允许 `null`（表示未设置），保存时按 `model_fields_set` 判断，与现有 timezone / sidebar_nav 的处理方式一致。空白字符串与 `null` 等价，均视为清除该键；写入与读取都会去掉首尾空白。
+
+### 10.5 应用规则（`apply_global_profile`）
+
+新增 `infra/users/profile.py`，对外一个入口：
+
+```
+async def apply_global_profile(workspace, profile) -> None
+```
+
+内部按文件分别处理，全部幂等（内容相同则不写盘）。
+
+**USER.md**
+
+1. 不存在 → 用 Octop 内置模板（与 harness 模板同构，含两个区块）初始化
+2. 解析区块：`## 关于我（Agent）` 到下一个 `## ` 之间为 Agent 区，`## 关于用户` 到下一个 `## ` 之间为用户区
+3. 在区块内定位 `- **名字：**` 行，替换 `**名字：**` 之后的值为目标值（`profile_ai_name` → Agent 区，`profile_user_name` → 用户区）
+4. 区块或字段缺失 → 在对应区块末尾补一行 `- **名字：** 值`；区块整体缺失 → 文件末尾补区块
+5. 名字按单行写入；输入含换行或连续空白时压成单个空格，避免破坏列表结构
+
+**SOUL.md**
+
+1. 文件已存在 → 跳过，不做任何修改
+2. 不存在且 `profile_persona` 非空 → 写入人设全文
+3. 不存在且 `profile_persona` 为空 → 不创建
+
+**AGENTS.md**
+
+1. 文件不存在 → 以 `## 自定义指令` 为唯一内容创建（正常情况由 harness 模板创建，此处仅兜底）
+2. 已存在 `## 自定义指令` 段落 → 用新内容替换该段落到文件末尾或下一个 `## ` 之间的部分；指令为空则删除该段落
+3. 不存在该段落 → 在文件末尾追加
+
+### 10.6 后端改动
+
+| 文件 | 改动 |
+|---|---|
+| `infra/users/preferences.py` | 新增四个键常量与 `get_profile_from_json` / `merge_profile_json` 读写函数 |
+| `api/routers/preferences.py` | `PreferencesResponse` 与 `PatchPreferencesBody` 增四个字段；`at_least_one_field` 校验集合补充；`_response` 与 PATCH 分支处理；保存后触发重载 |
+| `infra/users/profile.py`（新建） | `apply_global_profile` 与三个文件的解析写入逻辑 |
+| `infra/agents/manager.py` | `_start_agent` 与 `_reload_agent` 在 `acreate_agent` / `arebuild_agent` **之前**调用 `_project_profile_into_workspace(row)`（此时 workspace 可由 `_backend_workspace_for_row(row)` 取得，模板 seed 不覆盖已存在文件，图谱构建可读到新内容）；团队 Host 跳过；失败只记日志，不阻断启动 |
+| `infra/agents/manager.py` | 新增公共方法 `apply_profile_to_all(user_id)`：筛出该用户运行中、非团队 Host 的 Agent，逐个 `_schedule_reload` 排队，不阻塞 HTTP 响应 |
+
+写入时机必须放在建图谱之前：`_post_start_agent` 在图谱构建之后才执行，放那里会导致本次重载仍读旧内容。
+
+### 10.7 前端改动
+
+| 文件 | 改动 |
+|---|---|
+| `pages/Agent/Personalization/index.tsx` | 新增 `profile` tab，置于 `PERSONALIZATION_TABS` 首位并作为默认 tab |
+| `pages/Agent/Personalization/components/ProfilePanel.tsx`（新建） | 三张卡片 + 自定义指令区；卡片点击打开单字段弹窗；保存调用 `preferencesApi.patch` |
+| `api/modules/preferences.ts` | `UserPreferences` / `PatchPreferencesBody` 增四个字段 |
+| `locales/zh.json` / `en.json` | 新增 `personalization.tabs.profile`、卡片标题、空状态、弹窗与校验文案 |
+
+面板结构：
+
+```
+卡片 1  AI 对你的称呼      值或「暂无内容，点击编辑添加」  [编辑]
+卡片 2  AI 的名字          值或「暂无内容，点击编辑添加」  [编辑]
+卡片 3  AI 的人设 / 人格    值摘要（超过 N 行折叠）        [编辑]
+自定义指令                 文本域（1500 字计数）+ [保存]
+```
+
+保存成功后提示「已保存，正在同步到所有专家」，并静默拉取一次偏好以回显。
+
+### 10.8 步骤执行表
+
+| 编号 | 事项 | 验证口径 | 状态 |
+|---|---|---|---|
+| N1 | `infra/users/profile.py`：三个文件的解析与应用 | 单元测试覆盖：USER.md 只改名字字段、区块缺失时补写、SOUL.md 存在时不覆盖、AGENTS.md 段落替换与追加、重复应用不产生重复内容 | ✅ 2026-10-23（16 个用例；ruff / ruff format / mypy 通过；双轴审查问题已整改，见 §10.11） |
+| N2 | preferences 四个字段的读写 | `uv run pytest tests/unit -k preferences` 通过；PATCH 后 GET 能取回 | ✅ 2026-10-23（infra 3 个用例 + API 2 个用例；ruff / format / mypy 通过） |
+| N3 | 启动与重载链路接入 | 手工验证：新建 Agent 后 USER.md 名字已写入；修改偏好后 `POST /agents/{id}/reload`，下一轮对话能感知新名字 | ✅ 2026-10-23（`_apply_global_profile` 抽出；`_start_agent` / `_reload_agent` 建图谱前调用；3 个用例含端到端启动；ruff / format / mypy 通过） |
+| N4 | 保存后批量重载 | 改偏好后，运行中的 Agent 在下一轮对话使用新内容；停止态的 Agent 不报错 | ✅ 2026-10-23（`apply_profile_to_all` 只挑 `running`；PATCH 保存后触发，异常只记日志；单测 + 集成各 1 条） |
+| N5 | 前端面板 | `npx tsc -b` 零错误；三张卡片读写正确；自定义指令保存后 AGENTS.md 段落正确更新 | ✅ 2026-10-23（`ProfilePanel` + 3 个组件测试：空态、卡片保存、自定义指令保存；AGENTS.md 段落更新由 N1 覆盖，实机在 N6 复核） |
+| N6 | 回归与实机 | `npx vitest run` 相关文件通过；构建后同步两处便携包；重启客户端按 §10.9 验收 | 构建与同步 ✅ 2026-10-23（前端产物 + 四个 `.py` 已同步两处便携包，旧 pyc 清除）；实机验收待重启客户端 |
+
+### 10.9 验收口径
+
+1. 个性化页首个 tab 为「个人资料」，进入即可见三张卡片与自定义指令区
+2. 设置「AI 对自己的称呼」与「AI 的名字」后，所有 Agent 的 `USER.md` 对应字段被更新，Agent 原有内容（如沟通偏好、雷区）保留
+3. 内置专家的 `SOUL.md` 内容不因设置人设描述而改变
+4. 自建 Agent 在设置人设描述后出现 `SOUL.md`，内容为人设全文
+5. 自定义指令保存后，`AGENTS.md` 末尾出现 `## 自定义指令` 段落，原有正文不变；清空指令后该段落消失
+6. 新建 Agent 自动带上四项设定，无需再设置一次
+7. 修改设定后，运行中的 Agent 在下一轮对话按新设定回应
+8. 未完成引导的 Agent 不报错，设定在其完成引导后生效
+
+### 10.10 风险与边界
+
+| 项 | 说明 |
+|---|---|
+| 与 Agent 自写内容冲突 | USER.md 只改名字字段，Agent 自行维护的其他行不受影响；但若 Agent 改写了「名字」行，下次启动会被全局设定覆盖，这是设计预期 |
+| 远程后端 | 写入走 `BackendWorkspace`，对象存储类后端（COS / S3）正常生效；**OpenSandbox 沙箱 Agent 例外**：启动前解析工作区会降级为本地目录，沙箱内文件不会更新。这类 Agent 需另行处理，本轮不覆盖。写入失败只记日志，不影响启动 |
+| 重载开销 | 保存设定会重启所有运行中的 Agent，正在进行的回合使用旧实例跑完，下一轮生效 |
+| 团队 Host | 团队 Agent 拥有独立模板与工作区语义，本轮不注入，避免覆盖团队设定 |
+| 长度限制 | 人设 4000 字、指令 1500 字；超限在接口层拒绝，前端同步提示 |
+| 模板语言 | `USER.md` 初始化模板当前只有中文；英文界面使用者首次写入名字时会得到中文档案模板。未解决，需按 agent 语言选择模板，留待后续 |
+
+## 10.11 N1 双轴审查记录（2026-10-23）
+
+**Standards 轴**
+
+| 发现 | 处理 |
+|---|---|
+| `GlobalProfile.is_empty()` 无调用、无测试，属死代码 | 删除 |
+| `_write_name` 与 `apply_custom_instructions` 的「追加标题 + 空行 + 正文」逐行重复 | 抽 `_append_section` 共用 |
+| `_write_name` 命名不表意 | 改名 `_set_section_name` |
+| 中文段落常量与模板硬编码在 `infra/` | 接受：`USER.md` 本身是中文档案模板，语言切换留给 N3（见 §10.10） |
+| `apply_user_md` 只是串联两次 `_set_section_name` | 接受：接口层可读性取舍，不为消除一层转发引入新类型 |
+
+**Spec 轴**
+
+| 发现 | 处理 |
+|---|---|
+| 段落替换、删除后与下一段落之间丢失空行 | 修复，补两条用例 |
+| persona 未 strip，纯空白会写出空 `SOUL.md` | 修复，strip 后写入 |
+| 名字含换行会破坏列表结构 | 修复，`_one_line` 压成单行，补用例 |
+| 缺「AGENTS.md 不存在时创建」用例 | 补用例 |
+| 幂等只在「内容不变」路径验证，未覆盖「补写区块之后」 | 补用例 |
+| USER.md 不存在且两个名字都为空时不创建模板 | 接受：无内容可写时不产生空文件 |
+
+## 10.12 N2 双轴审查记录（2026-10-23）
+
+**Standards 轴**
+
+| 发现 | 处理 |
+|---|---|
+| 字段长度上限写在路由层，与 infra 层 `MAX_REMOTE_BROWSER_BOOKMARKS` 的口径不一致 | 上限常量移入 `infra/users/profile.py`，路由改为引用 |
+| `_PROFILE_FIELD_MAP` 与 `PROFILE_KEYS` 两套映射存在漂移风险 | 保留：API 字段名与领域字段名分开更易读；新增字段时两处必改是显式成本，不做隐式派生 |
+| PATCH 中 `user_repo.get` 被调用多次 | 保留：沿用 timezone / sidebar_nav 的既有写法，本次不顺手重构 |
+| `apply_global_profile` 尚无调用方 | 属 N3 范围，不计 |
+
+**Spec 轴**
+
+| 发现 | 处理 |
+|---|---|
+| 四个长度上限只有代码、没有用例 | 补「超限返回 422」「先 trim 再校验」两条用例 |
+| `max_length` 作用在未 trim 的原文，含尾空格的合法值会被误拒 | 加 `field_validator(mode="before")` 先 trim 再校验 |
+| 空白串视为清除，规格只写了 `null` | 保留：清空输入框即提交空串，属正常交互；§10.4 补充说明 |
+| `merge_profile_json` 遇未知字段抛 `KeyError`，不是 `OctopError` | 保留：唯一调用点使用受控映射，未知字段不可能出现 |
+| 读取侧把非字符串、空白值归一为 `None` | 保留：偏好 JSON 可能被手改，读侧容错优于抛错 |
+
+## 10.13 N3~N5 双轴审查记录（2026-10-23）
+
+**Standards 轴**
+
+| 发现 | 处理 |
+|---|---|
+| 私有方法 `_apply_global_profile` 与公共方法 `apply_profile_to_all` 近名不同义 | 私有方法改名 `_project_profile_into_workspace` |
+| `apply_profile_to_all` 返回 `int` 但调用方不使用 | 改为返回 `None`，并改成同步排队（`_schedule_reload`），不再阻塞 PATCH 响应 |
+| `ProfilePanel` 全用内联样式，同目录组件都配 CSS Modules | 保留：仅四处布局与间距，内联可避免与 antd 默认样式的优先级竞争 |
+| 自定义指令卡片重复了卡片的「标题 + 提示 + 值」结构 | 保留：内容形态不同（可编辑文本域 vs 只读值），抽象反而绕 |
+| 四个 `profile_*` 字段散落在类型、常量、映射、文案中 | 保留：字段固定为四，派生抽象的收益低于可读性成本 |
+
+**Spec 轴**
+
+| 发现 | 处理 |
+|---|---|
+| 团队 Host 未被排除，会被写入 USER.md / AGENTS.md 并触发重载 | 修复：注入与批量重载两处都跳过团队 Host，补用例 |
+| 四项全空时提前返回，清空自定义指令后 `## 自定义指令` 段落残留 | 修复：去掉提前返回；AGENTS.md 段落改为每次启动都对齐（空值即删除），补用例 |
+| `apply_profile_to_all` 规格写的是 `(agent_ids)`，实现是 `(user_id)` | 更新规格：调用方只知道用户，内部自查表更合理 |
+| 卡片 3 的「超过 N 行折叠」未实现 | 修复：人设卡片改用 antd `ellipsis={{ rows: 4, expandable: true }}` |
+| 模板语言未按 agent 语言选择 | 未解决，记入 §10.10 |
+| 保存提示文案与规格草稿不同 | 保留现文案：实际是下一轮生效，不是立即同步完成 |

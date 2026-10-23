@@ -82,7 +82,7 @@ const SETTINGS_NAV_GROUPS: GroupDef[] = [
     items: [
       {
         key: "personalization",
-        path: "/personalization/skills",
+        path: "/personalization",
         labelKey: "nav.personalization",
         perm: "any",
       },

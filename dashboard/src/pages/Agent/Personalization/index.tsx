@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Empty } from "antd";
-import { Bot, Brain, Puzzle, Sparkles, Wrench } from "lucide-react";
+import { Bot, Brain, IdCard, Puzzle, Sparkles, Wrench } from "lucide-react";
 import PageShell, { pageShellStyles } from "../../../layouts/PageShell";
 import { useAgent } from "../../../context/AgentContext";
 import { useIsMobile } from "../../../hooks/useIsMobile";
@@ -13,9 +13,11 @@ import SubagentManager from "../../Experts/components/SubagentManager";
 // MBTI 入口隐藏（功能保留）：恢复时取消本行注释。
 // import MBTISelector from "./components/MBTISelector";
 import AgentPluginsPanel from "./components/AgentPluginsPanel";
+import ProfilePanel from "./components/ProfilePanel";
 import styles from "./index.module.less";
 
 export type PersonalizationTab =
+  | "profile"
   | "skills"
   | "subagents"
   | "tools"
@@ -23,6 +25,7 @@ export type PersonalizationTab =
   | "mbti";
 
 const PERSONALIZATION_TABS = [
+  "profile",
   "skills",
   "subagents",
   "tools",
@@ -34,6 +37,7 @@ const PERSONALIZATION_TABS = [
 ] as const satisfies readonly PersonalizationTab[];
 
 const TAB_ICONS = {
+  profile: IdCard,
   skills: Sparkles,
   subagents: Bot,
   tools: Wrench,
@@ -51,7 +55,7 @@ export default function PersonalizationPage() {
     basePath: "/personalization",
     tabs: PERSONALIZATION_TABS,
     storageKey: "octop:personalization:tab",
-    defaultTab: "skills",
+    defaultTab: "profile",
   });
 
   const pathTabs = useMemo(
@@ -89,7 +93,7 @@ export default function PersonalizationPage() {
     <PageShell
       title={pageTitle}
       subtitle={t("personalization.description")}
-      agentScoped
+      agentScoped={activeTab !== "profile"}
       fill={!isMobile}
       pathTabs={pathTabs}
     >
@@ -111,6 +115,16 @@ export default function PersonalizationPage() {
         />
       ) : null}
       <div className={styles.panels}>
+        {isMounted("profile") && (
+          <div
+            className={styles.panel}
+            style={{ display: activeTab === "profile" ? "flex" : "none" }}
+            aria-hidden={activeTab !== "profile"}
+          >
+            <ProfilePanel />
+          </div>
+        )}
+
         {isMounted("skills") && (
           <div
             className={styles.panel}
@@ -204,7 +218,6 @@ export default function PersonalizationPage() {
           </div>
         )}
         */}
-
       </div>
     </PageShell>
   );

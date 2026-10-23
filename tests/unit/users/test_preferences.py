@@ -18,6 +18,11 @@ from octop.infra.users.preferences import (
     validate_remote_browser_bookmarks,
     validate_sidebar_nav,
 )
+from octop.infra.users.profile import (
+    GlobalProfile,
+    get_profile_from_json,
+    merge_profile_json,
+)
 
 
 def test_validate_normalizes_and_dedupes_urls() -> None:
@@ -143,6 +148,46 @@ def test_sidebar_nav_clear_and_invalid_payload() -> None:
     assert get_sidebar_nav_from_json(cleared) is None
     assert get_sidebar_nav_from_json('{"sidebar_nav": "nope"}') is None
     assert get_sidebar_nav_from_json("{}") is None
+
+
+def test_profile_roundtrip_preserves_other_keys() -> None:
+    profile = GlobalProfile(
+        ai_name="小智",
+        user_name="老张",
+        persona="# 人设\n\n第二段",
+        custom_instructions="- 先给结论",
+    )
+
+    merged = merge_profile_json(
+        '{"foo":1}',
+        {
+            "ai_name": profile.ai_name,
+            "user_name": profile.user_name,
+            "persona": profile.persona,
+            "custom_instructions": profile.custom_instructions,
+        },
+    )
+
+    assert get_profile_from_json(merged) == profile
+    assert '"foo":1' in merged
+
+
+def test_merge_profile_json_clears_only_the_given_field() -> None:
+    raw = merge_profile_json("{}", {"ai_name": "小智", "user_name": "老张"})
+
+    cleared = merge_profile_json(raw, {"ai_name": None})
+    profile = get_profile_from_json(cleared)
+
+    assert profile.ai_name is None
+    assert profile.user_name == "老张"
+
+
+def test_merge_profile_json_treats_blank_as_clear() -> None:
+    raw = merge_profile_json("{}", {"custom_instructions": "- 旧指令"})
+
+    blanked = merge_profile_json(raw, {"custom_instructions": "   "})
+
+    assert get_profile_from_json(blanked).custom_instructions is None
 
 
 def test_clear_preferred_model_keeps_reasoning_defaults() -> None:
