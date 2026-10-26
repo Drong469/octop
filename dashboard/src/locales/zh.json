@@ -3321,6 +3321,7 @@
     "selectAtLeastOneModel": "请至少选择一个模型",
     "editModel": "编辑模型",
     "saveEdit": "保存修改",
+    "saveProviderConfig": "保存设置",
     "modelUpdated": "模型 \"{{name}}\" 已更新",
     "modelUpdateFailed": "更新模型失败",
     "modelEnabled": "模型 \"{{name}}\" 已启用",

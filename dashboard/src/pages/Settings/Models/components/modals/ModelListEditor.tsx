@@ -54,6 +54,8 @@ interface ModelListEditorProps {
   provider: ProviderRow;
   models: ProviderModel[];
   onModelsChange: (models: ProviderModel[]) => void;
+  /** Persist immediately (edit drawer); omitted while creating a provider. */
+  onCommitModels?: (models: ProviderModel[]) => void;
   /** API path prefix for test. Defaults to "/providers". */
   apiPrefix?: string;
   canTest?: boolean;
@@ -74,6 +76,7 @@ export function ModelListEditor({
   provider,
   models,
   onModelsChange,
+  onCommitModels,
   apiPrefix = "/providers",
   canTest,
   localDownload,
@@ -108,6 +111,13 @@ export function ModelListEditor({
   const purposeValue = Form.useWatch("purpose", form);
   const embeddingOn = isOnnx || purposeValue === "embedding";
 
+  /** Every model mutation goes through here: update the draft, and persist it
+   *  right away when the parent supports it (edit drawer only). */
+  const applyModels = (next: ProviderModel[]) => {
+    onModelsChange(next);
+    onCommitModels?.(next);
+  };
+
   const handleToggleEnabled = (
     modelId: string,
     _modelName: string,
@@ -122,9 +132,7 @@ export function ModelListEditor({
       message.warning(t("models.downloadBeforeEnable"));
       return;
     }
-    onModelsChange(
-      models.map((m) => (m.id === modelId ? { ...m, enabled } : m)),
-    );
+    applyModels(models.map((m) => (m.id === modelId ? { ...m, enabled } : m)));
   };
 
   const handleRemoveModel = (modelId: string, modelName: string) => {
@@ -138,7 +146,7 @@ export function ModelListEditor({
       okButtonProps: { danger: true },
       cancelText: t("common.cancel"),
       onOk: () => {
-        onModelsChange(models.filter((m) => m.id !== modelId));
+        applyModels(models.filter((m) => m.id !== modelId));
         if (editingModelId === modelId) resetForm();
         message.success(t("models.modelRemoved", { name: modelName }));
       },
@@ -302,7 +310,7 @@ export function ModelListEditor({
       if (requireDownload) {
         entry.enabled = false;
       }
-      onModelsChange([...models, entry]);
+      applyModels([...models, entry]);
       message.success(t("models.modelAdded", { name: entry.name }));
       resetForm();
     } catch (err) {
@@ -319,7 +327,7 @@ export function ModelListEditor({
       if (existing) {
         entry.enabled = existing.enabled;
       }
-      onModelsChange(models.map((m) => (m.id === editingModelId ? entry : m)));
+      applyModels(models.map((m) => (m.id === editingModelId ? entry : m)));
       message.success(t("models.modelUpdated", { name: entry.name }));
       resetForm();
     } catch (err) {

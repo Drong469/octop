@@ -46,6 +46,7 @@
 | R14 | 设置中心「管理」分组里的「存储」用不上（领导要求移除）；只关入口，不删功能 | 设置中心左栏（`layouts/settingsNav.ts`）、主侧边栏（`layouts/sidebarNav.tsx`） | 纯 UI（前端渲染，后端零改动） | ✅ 已同步产物（2026-10-23），入口隐藏，`/admin/backend` 仍可直接访问 |
 | R15 | 模型配置页的「生成模型」「搜索引擎」两个 tab 用不上，要求隐藏；只关入口，不删功能 | 模型配置页 tab 条（`pages/Settings/Models/index.tsx`） | 纯 UI（前端渲染，后端零改动） | ✅ 已同步产物（2026-10-23），tab 条只剩对话模型 / 语音模型 |
 | R16 | 「选择提供商」下拉面板太窄，右侧大片空白；希望拉宽到接近满页宽 | 模型配置页 · 预设提供商面板（`components/preset/PresetProviderSelect.tsx` + `index.module.less`） | 纯 UI（样式与栅格，后端零改动） | ✅ 已同步产物（2026-10-23） |
+| R17 | 模型「保存修改」只改本地草稿，必须再点抽屉底部保存才落库，与按钮语义不符 | 模型配置抽屉（`ModelListEditor.tsx` / `ProviderConfigModal.tsx`） | 纯 UI（提交时机，后端零改动） | ✅ 已同步产物（2026-10-26） |
 
 ## 3. 决策记录
 
@@ -59,6 +60,7 @@
 | D6 | R14 隐藏方式 | 注释掉两处导航项（`settingsNav.ts` 与 `sidebarNav.tsx`），**函数体与页面均不删**；`SIDEBAR_NAV_KEYS` 中的 `admin-storage` 保留（老布局仍合法），`SETTINGS_PATHS` 中的 `/admin/backend` 保留（页面仍在设置中心外壳内）；直接访问 URL 仍可用 | 2026-10-23 定稿 |
 | D7 | R15 隐藏方式 | 注释 tab items 中 `generation` / `search` 两段与 `Images` / `Search` 图标 import；`resolveModelCategory` 顶部加一段「旧 `?tab=generation\|search` 回落对话模型」，避免历史链接停在被隐藏的 tab；`MediaGenerationSettingsPanel` / `SearchSettingsPanel` 渲染分支与既有 `?tab=` 处理逻辑全部保留 | 2026-10-23 定稿 |
 | D8 | R16 加宽方式 | 宽度改为 `min(1000px, calc(100vw - 320px))`（减去侧栏与页面内边距），Popover 的 `overlayStyle.maxWidth` 同步由 720 提到 1000，否则外层会把面板压回原宽；栅格由固定 4 列改为 `auto-fill / minmax(148px, 1fr)`，宽屏列数自然增加 | 2026-10-23 定稿 |
+| D9 | R17 落地方式 | 模型四个入口（启停 / 删除 / 新增 / 编辑保存）一律即时 `PATCH {models}`；`ModelListEditor` 新增可选 `onCommitModels`，新建 provider 流程不传、保持草稿；抽屉底部按钮改名「保存设置」，只负责名称 / Base URL / API Key | 2026-10-26 定稿 |
 
 ## 4. 技术方案
 
@@ -214,6 +216,24 @@
 **为什么用 `calc(100vw - 320px)`**：面板挂在页面流内（`getPopupContainer` 取 `trigger.parentElement`），按视口减掉左栏与内边距才是真实可用宽度；`min(..., 1000px)` 防止超宽屏把卡片拉成一条。
 
 **验证**：`npx tsc -b` 零错误；`npm run build` 通过，产物已同步两处便携包。窄屏下 `auto-fill` 会自然回落到两列，无需额外断点。
+
+### R17 · 模型改动即时落库（2026-10-26）
+
+**现状**：`ModelListEditor` 的四个入口（启停、删除、新增、编辑保存）都只调 `onModelsChange`，落库靠抽屉底部的 `handleSubmit`。
+
+**改动**：
+
+| 位置 | 内容 |
+|---|---|
+| `ModelListEditor.tsx` | 新增可选 `onCommitModels`；四个入口统一走 `applyModels()`，先更新草稿再调 `onCommitModels` |
+| `ProviderConfigModal.tsx` | 传入 `handleCommitModels`：直接 `PATCH ${apiPrefix}/{id} { models }`，成功后 `onSaved()` 刷新 |
+| 同上 | `handleModelsChange` 不再置 `formDirty`，模型改动不再点亮底部按钮；PATCH 失败时置 `formDirty(true)`，保留通过底部按钮重试的路径 |
+| 同上 | 底部按钮文案 `common.save` → `models.saveProviderConfig`（保存设置），只负责名称 / Base URL / API Key |
+| `ProviderFormPanel.tsx` | 不传 `onCommitModels`，新建 provider 仍是草稿模式（此时还没有 id） |
+
+**未改**：`enableModelAfterDownload`（下载后启用）本就即时 PATCH，未动。
+
+**验证**：`npx tsc -b` 零错误，`npm run build` 通过并同步两处便携包。前端单测在本机无法取到输出（vitest 进程被环境判定为 watch 后终止），本次靠类型检查与实机验证。
 
 ## 5. 步骤执行表
 

@@ -8,7 +8,16 @@
  *     with local model list, download, and delete UI
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { App, Button, Divider, Drawer, Form, Input, Modal, Progress } from "antd";
+import {
+  App,
+  Button,
+  Divider,
+  Drawer,
+  Form,
+  Input,
+  Modal,
+  Progress,
+} from "antd";
 
 import { Download, Key, Loader2, Trash2, X, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -656,9 +665,27 @@ export function ProviderConfigModal({
     setFormDirty(false);
   }, [open, provider.id, form]);
 
+  // Model edits persist on their own now, so they never dirty the drawer form.
   const handleModelsChange = (models: ProviderModel[]) => {
     setDraftModels(models);
-    setFormDirty(true);
+  };
+
+  /** Model edits persist immediately so「保存修改」means what it says. */
+  const handleCommitModels = async (models: ProviderModel[]) => {
+    try {
+      await request(`${apiPrefix}/${provider.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ models }),
+      });
+      setDraftModels(models);
+      await onSaved();
+    } catch (err) {
+      message.error(
+        err instanceof Error ? err.message : t("common.saveFailed"),
+      );
+      // Keep the footer save enabled so the user can retry through it.
+      setFormDirty(true);
+    }
   };
 
   const handleSubmit = async () => {
@@ -749,8 +776,7 @@ export function ProviderConfigModal({
     try {
       const values = form.getFieldsValue();
       const modelId =
-        draftModels.find((m) => m.enabled !== false)?.id ||
-        draftModels[0]?.id;
+        draftModels.find((m) => m.enabled !== false)?.id || draftModels[0]?.id;
 
       if (isOnnx) {
         if (!modelId) {
@@ -921,7 +947,7 @@ export function ProviderConfigModal({
           disabled={!formDirty}
           onClick={handleSubmit}
         >
-          {t("common.save")}
+          {t("models.saveProviderConfig")}
         </Button>
       </div>
     </div>
@@ -990,6 +1016,7 @@ export function ProviderConfigModal({
         provider={provider}
         models={draftModels}
         onModelsChange={handleModelsChange}
+        onCommitModels={(models) => void handleCommitModels(models)}
         apiPrefix={apiPrefix}
         localDownload={
           isOllama || isOnnx

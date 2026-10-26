@@ -3321,6 +3321,7 @@
     "selectAtLeastOneModel": "Select at least one model",
     "editModel": "Edit Model",
     "saveEdit": "Save Changes",
+    "saveProviderConfig": "Save settings",
     "modelUpdated": "Model \"{{name}}\" updated",
     "modelUpdateFailed": "Failed to update model",
     "modelEnabled": "Model \"{{name}}\" enabled",
