@@ -12,12 +12,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Divider, Empty, Space, Tabs, Typography } from "antd";
 import {
-  Images,
+  // Images,  生成模型入口隐藏（功能保留）：恢复时取消本行注释。
   MessageSquareText,
   Mic2,
   Plus,
   RefreshCw,
-  Search,
+  // Search,  搜索引擎入口隐藏（功能保留）：恢复时取消本行注释。
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
@@ -55,6 +55,11 @@ function resolveModelCategory(
   canVoice: boolean,
   canSearch: boolean,
 ): ModelCategory {
+  // 生成模型 / 搜索引擎入口隐藏（功能保留）：旧链接带回的 ?tab= 一律回落。
+  // 恢复入口时删除本段。
+  if (requestedTab === "generation" || requestedTab === "search") {
+    return canChat ? "chat" : "voice";
+  }
   if (requestedTab === "generation" && canProviders) return "generation";
   if (requestedTab === "voice" && canVoice) return "voice";
   if (requestedTab === "search" && canSearch) return "search";
@@ -228,19 +233,22 @@ export default function ModelsPage() {
                 },
               ]
             : []),
-          ...(canProviders
-            ? [
-                {
-                  key: "generation",
-                  label: (
-                    <Space className={styles.modelTabLabel} size={6}>
-                      <Images size={15} />
-                      {t("models.generationModelsTab")}
-                    </Space>
-                  ),
-                },
-              ]
-            : []),
+          // 生成模型入口隐藏（功能保留）：`MediaGenerationSettingsPanel` 渲染分支、
+          // `?tab=generation` 处理与设置页 `/settings/media-generation` 均未删除。
+          // 恢复时取消本段注释，并恢复顶部 `Images` import。
+          // ...(canProviders
+          //   ? [
+          //       {
+          //         key: "generation",
+          //         label: (
+          //           <Space className={styles.modelTabLabel} size={6}>
+          //             <Images size={15} />
+          //             {t("models.generationModelsTab")}
+          //           </Space>
+          //         ),
+          //       },
+          //     ]
+          //   : []),
           ...(canVoice
             ? [
                 {
@@ -254,19 +262,22 @@ export default function ModelsPage() {
                 },
               ]
             : []),
-          ...(canSearch
-            ? [
-                {
-                  key: "search",
-                  label: (
-                    <Space className={styles.modelTabLabel} size={6}>
-                      <Search size={15} />
-                      {t("models.searchModelsTab")}
-                    </Space>
-                  ),
-                },
-              ]
-            : []),
+          // 搜索引擎入口隐藏（功能保留）：`SearchSettingsPanel` 渲染分支、
+          // `?tab=search` 处理与设置页 `/settings/search` 均未删除。
+          // 恢复时取消本段注释，并恢复顶部 `Search` import。
+          // ...(canSearch
+          //   ? [
+          //       {
+          //         key: "search",
+          //         label: (
+          //           <Space className={styles.modelTabLabel} size={6}>
+          //             <Search size={15} />
+          //             {t("models.searchModelsTab")}
+          //           </Space>
+          //         ),
+          //       },
+          //     ]
+          //   : []),
         ]}
       />
       {modelCategory === "generation" ? (
@@ -324,7 +335,9 @@ export default function ModelsPage() {
                                     key={provider.id}
                                     provider={provider}
                                     onSaved={fetchAll}
-                                    isHover={hoveredCard === String(provider.id)}
+                                    isHover={
+                                      hoveredCard === String(provider.id)
+                                    }
                                     onMouseEnter={() =>
                                       setHoveredCard(String(provider.id))
                                     }
@@ -459,7 +472,6 @@ export default function ModelsPage() {
           )}
         </>
       )}
-
     </PageShell>
   );
 }

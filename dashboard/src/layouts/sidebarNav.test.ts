@@ -44,11 +44,17 @@ describe("sidebarNav", () => {
     }
   });
 
-  it("covers every catalog key from the admin nav", () => {
+  it("renders the catalog minus the entries hidden on purpose", () => {
     const keys = buildNavSections(adminUser, { mobileEnabled: true }).flatMap(
       (section) => section.items.map((item) => item.key),
     );
-    expect(new Set(keys)).toEqual(new Set(SIDEBAR_NAV_KEYS));
+    // 这些 key 留在 catalog 里（老布局仍合法），但导航中不渲染。
+    const hidden = ["admin-advanced", "admin-storage", "bridge"];
+    const missing = [...SIDEBAR_NAV_KEYS].filter((key) => !keys.includes(key));
+    expect(missing.sort()).toEqual(hidden);
+    expect(keys.every((key) => SIDEBAR_NAV_KEYS.includes(key as never))).toBe(
+      true,
+    );
     const grouped = buildNavSections(adminUser, { mobileEnabled: true }).filter(
       (section) => section.id,
     );

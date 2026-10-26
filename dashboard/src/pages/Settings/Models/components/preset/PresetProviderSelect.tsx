@@ -112,7 +112,7 @@ export function PresetProviderSelect({
         getPopupContainer={(trigger) => trigger.parentElement ?? document.body}
         arrow={false}
         content={panel}
-        overlayStyle={{ maxWidth: 720 }}
+        overlayStyle={{ maxWidth: 1000 }}
       >
         <Button
           data-testid="preset-select-trigger"

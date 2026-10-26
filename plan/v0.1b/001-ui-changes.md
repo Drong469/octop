@@ -13,6 +13,7 @@
 | [`004-shortcuts.md`](004-shortcuts.md) | 快捷键专题（R13）：键位清单、设置页设计、分发与冲突处理 | 设计完成（2026-10-22，18 条决策） |
 | [`004-shortcuts-prd.md`](004-shortcuts-prd.md) | R13 的 PRD（用户故事、实现决策、测试接缝、不在范围） | `ready-for-agent`（2026-10-22） |
 | [`005-personal-section.md`](005-personal-section.md) | 设置中心「个人」分栏解耦专题（P1 起）：左侧栏与个性化页的入口重叠治理 | P1 方案已定待实施（2026-10-23） |
+| [`006-reasoning-effort.md`](006-reasoning-effort.md) | 思考强度落地专题：根因、机制实证与注入方案 | E1 方案已定待实施（2026-10-26） |
 
 ## 1. 文档使用规则
 
@@ -42,6 +43,9 @@
 | R11 | 设置中心大改：账号 + 应用设置合并为「应用设置」，5 个 tab 隐藏入口保留逻辑；新增网络代理 / 存储（含默认工作空间路径）；字体大小暂缓 | 设置中心（`pages/Settings/Account`、`settingsNav.ts`）+ `api/routers/settings.py` + Go 壳（目录对话框） | **跨端**：前端重构 + 后端新增 5 端点 + 壳改动；详见 `003-settings-ui-revamp.md` | 已出包 b15，待实机验收（2026-10-22） |
 | R12 | 界面字号可调（五档）：仅缩放文字，图标/间距/边框不变 | 前端构建期注入（PostCSS 插件 + `--font-scale`）、设置页自定义五档滑块、主侧边栏改用 `fs()` | 纯前端；源码样式零改动，便于合并上游；详见 `003-settings-ui-revamp.md` §12 | 已完成并实机验收（2026-10-22）：五档 0.90/1.00/1.08/1.15/1.22，1.22 档回归通过；内联字号与 antd 内部文字按 §12.13 明确不处理 |
 | R13 | 快捷键：可在设置中心查看 / 修改 / 恢复默认；先覆盖已有动作（设置、新建对话、侧栏、字号、发送、停止等） | 设置中心新增「快捷键」页 + 前端命令层与分发器；窗口级（全屏）与系统级（唤起主窗口）可能涉及 Go 壳 | 前端为主，部分需壳配合；详见 `004-shortcuts.md` | 已完成并实机验收（2026-10-23）：设置中心「快捷键」页、7 条动作、冲突检测与恢复默认全部上线；默认键见 `004-shortcuts.md` §5.6 |
+| R14 | 设置中心「管理」分组里的「存储」用不上（领导要求移除）；只关入口，不删功能 | 设置中心左栏（`layouts/settingsNav.ts`）、主侧边栏（`layouts/sidebarNav.tsx`） | 纯 UI（前端渲染，后端零改动） | ✅ 已同步产物（2026-10-23），入口隐藏，`/admin/backend` 仍可直接访问 |
+| R15 | 模型配置页的「生成模型」「搜索引擎」两个 tab 用不上，要求隐藏；只关入口，不删功能 | 模型配置页 tab 条（`pages/Settings/Models/index.tsx`） | 纯 UI（前端渲染，后端零改动） | ✅ 已同步产物（2026-10-23），tab 条只剩对话模型 / 语音模型 |
+| R16 | 「选择提供商」下拉面板太窄，右侧大片空白；希望拉宽到接近满页宽 | 模型配置页 · 预设提供商面板（`components/preset/PresetProviderSelect.tsx` + `index.module.less`） | 纯 UI（样式与栅格，后端零改动） | ✅ 已同步产物（2026-10-23） |
 
 ## 3. 决策记录
 
@@ -52,6 +56,9 @@
 | D3 | R2 实现路径 | **A（推荐）**：注入 JS 监听窗口四边 6px 内的 mousedown → 走 Wails 既有 `wails:resize:<edge>` 消息；**B**：给主窗开 `Windows.WebView2CompositionHosting` 走 Wails 原生边缘命中；**C**：放弃无边框（不推荐） | 待定 |
 | D4 | 边缘感应宽度 / 最大化时行为 | 6 CSS px；最大化态由壳注入 `window.__octopMaximised` 标志，边缘不响应（与 Wails 自身命中逻辑一致） | 待定 |
 | D5 | R3 删除范围 | 输入框预览条的 chip 与历史消息上方的 chip **两处都删**；清空选择的能力由模型选择器里的「自动 / 使用智能体默认模型」承担（`ChatInputActionsRow.tsx:580-588` → `onModelChange(null)`），功能不丢 | 2026-10-20 定稿：两处都删 |
+| D6 | R14 隐藏方式 | 注释掉两处导航项（`settingsNav.ts` 与 `sidebarNav.tsx`），**函数体与页面均不删**；`SIDEBAR_NAV_KEYS` 中的 `admin-storage` 保留（老布局仍合法），`SETTINGS_PATHS` 中的 `/admin/backend` 保留（页面仍在设置中心外壳内）；直接访问 URL 仍可用 | 2026-10-23 定稿 |
+| D7 | R15 隐藏方式 | 注释 tab items 中 `generation` / `search` 两段与 `Images` / `Search` 图标 import；`resolveModelCategory` 顶部加一段「旧 `?tab=generation\|search` 回落对话模型」，避免历史链接停在被隐藏的 tab；`MediaGenerationSettingsPanel` / `SearchSettingsPanel` 渲染分支与既有 `?tab=` 处理逻辑全部保留 | 2026-10-23 定稿 |
+| D8 | R16 加宽方式 | 宽度改为 `min(1000px, calc(100vw - 320px))`（减去侧栏与页面内边距），Popover 的 `overlayStyle.maxWidth` 同步由 720 提到 1000，否则外层会把面板压回原宽；栅格由固定 4 列改为 `auto-fill / minmax(148px, 1fr)`，宽屏列数自然增加 | 2026-10-23 定稿 |
 
 ## 4. 技术方案
 
@@ -146,6 +153,67 @@
 **已知取舍**：聊天记录里将看不出「这条消息用了哪个模型」。如需追溯，可看轨迹/用量面板（`TrajectoryMetricsBar` 等），不依赖 chip。
 
 **工作量**：3 个文件、约 20 行删除；`tsc -b` + 3 个相关测试文件。
+
+### R14 · 存储入口隐藏（2026-10-23）
+
+**现状实证**：
+
+| 事实 | 位置 |
+|---|---|
+| 设置中心左栏「管理」分组含 `admin-storage`（`/admin/backend`） | `layouts/settingsNav.ts:155-160` |
+| 主侧边栏同一项由 `navAllowed(user, "admin-storage")` 控制 | `layouts/sidebarNav.tsx:293-300` |
+| 该 key 同时登记在 `SIDEBAR_NAV_KEYS` 与 `SIDEBAR_GROUPED_NAV_KEYS`，并同步于后端 `preferences.py` 白名单 | `layouts/sidebarNav.tsx:53-74`、`infra/users/preferences.py` |
+| `/admin/backend` 在 `SETTINGS_PATHS` 内，页面渲染在设置中心外壳 | `layouts/settingsNav.ts:40-56` |
+
+**改动**：
+
+- `settingsNav.ts`：导航项整段注释，注明「路由与页面均未删除」。
+- `sidebarNav.tsx`：`adminItems.push` 整段注释；`HardDrive` 图标 import 一并注释（否则 `tsc` 报未使用）。
+- 不动 `SIDEBAR_NAV_KEYS` / `SIDEBAR_GROUPED_NAV_KEYS` / 后端白名单：老布局里带 `admin-storage` 仍然合法。
+- 不动路由、页面、后端接口：直接访问 `/admin/backend` 功能完整。
+
+**测试**：`sidebarNav.test.ts` 原「covers every catalog key」断言长期失败（catalog 比渲染多出隐藏项）。本次改为「渲染项 = catalog 减去显式隐藏项」，把隐藏清单写成 `["admin-advanced", "admin-storage", "bridge"]`——这条既存失败随之转绿，以后再加隐藏入口只需往数组里添一项。`settingsNav.test.ts` 补两条断言：`paths` 不含 `/admin/backend`、`isSettingsPath("/admin/backend")` 为真。
+
+**验证**：`npx tsc -b` 零错误；`settingsNav` / `sidebarNav` / `sidebarNavLayout` / `controlAdminPath` 四个测试文件全通过。
+
+### R15 · 模型配置隐藏「生成模型」「搜索引擎」（2026-10-23）
+
+**现状实证**：
+
+| 事实 | 位置 |
+|---|---|
+| tab 条由四段 `...(canX ? [{...}] : [])` 拼成：`chat` / `generation` / `voice` / `search` | `pages/Settings/Models/index.tsx:217-270` |
+| 当前 tab 由 `?tab=` 决定，非法值走 `resolveModelCategory` 回落 | 同上 `:51-69`、`:128-134` |
+| 两个 tab 的内容分别是独立面板组件 | `:272-277` |
+
+**改动**：
+
+- tab items 中 `generation` 与 `search` 两段整段注释，注明恢复方式。
+- `Images` / `Search` 图标 import 一并注释（否则 `tsc` 报未使用）。
+- `resolveModelCategory` 顶部新增回落：旧链接带 `?tab=generation` 或 `?tab=search` 时直接返回对话模型（或语音模型），不再进入被隐藏的分支。
+- 不动 `MediaGenerationSettingsPanel` / `SearchSettingsPanel` 的渲染分支，不动 `setModelCategory` 的 `?tab=` 写入逻辑，不动后端接口。
+
+**测试**：`dashboard/src` 下没有任何测试引用这两个 tab 或两个面板组件，无需改写。
+
+**验证**：`npx tsc -b` 零错误；`npm run build` 通过，产物已同步两处便携包。
+
+**恢复方式**：取消 tab items 两段注释、取消 `Images` / `Search` import 注释、删除 `resolveModelCategory` 顶部的回落段落。
+
+### R16 · 「选择提供商」面板加宽（2026-10-23）
+
+**成因**：宽度被两处同时限制——`index.module.less` 的 `.presetPanel { width: 640px; max-width: 78vw }`，以及 `PresetProviderSelect.tsx` 的 `overlayStyle={{ maxWidth: 720 }}`。只改前者，后者仍会把面板压回去。
+
+**改动**：
+
+| 位置 | 改动 |
+|---|---|
+| `index.module.less` `.presetPanel` | `width: min(1000px, calc(100vw - 320px))`，删除 `max-width: 78vw` |
+| `index.module.less` `.presetPanelGrid` | `repeat(4, minmax(0, 1fr))` → `repeat(auto-fill, minmax(148px, 1fr))`，列数随宽度增加 |
+| `PresetProviderSelect.tsx` | `overlayStyle.maxWidth` 720 → 1000 |
+
+**为什么用 `calc(100vw - 320px)`**：面板挂在页面流内（`getPopupContainer` 取 `trigger.parentElement`），按视口减掉左栏与内边距才是真实可用宽度；`min(..., 1000px)` 防止超宽屏把卡片拉成一条。
+
+**验证**：`npx tsc -b` 零错误；`npm run build` 通过，产物已同步两处便携包。窄屏下 `auto-fill` 会自然回落到两列，无需额外断点。
 
 ## 5. 步骤执行表
 

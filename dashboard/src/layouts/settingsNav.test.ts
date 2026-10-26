@@ -40,6 +40,9 @@ describe("buildSettingsNav", () => {
     // The retired advanced settings page keeps its URL but loses its nav entry.
     expect(paths).not.toContain("/admin/advanced");
     expect(isSettingsPath("/admin/advanced")).toBe(true);
+    // 存储入口隐藏，URL 保留。
+    expect(paths).not.toContain("/admin/backend");
+    expect(isSettingsPath("/admin/backend")).toBe(true);
     // Working surfaces never live in the settings center.
     expect(paths).not.toContain("/workbench");
     expect(paths).not.toContain("/remote-desktop");

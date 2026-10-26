@@ -152,12 +152,14 @@ const SETTINGS_NAV_GROUPS: GroupDef[] = [
         labelKey: "nav.models",
         perm: PERM.modelsPage,
       },
-      {
-        key: "admin-storage",
-        path: "/admin/backend",
-        labelKey: "nav.adminStorage",
-        perm: PERM.storage,
-      },
+      // 存储入口隐藏（功能保留）：`/admin/backend` 路由与页面均未删除，
+      // 需要恢复时取消本段注释即可。
+      // {
+      //   key: "admin-storage",
+      //   path: "/admin/backend",
+      //   labelKey: "nav.adminStorage",
+      //   perm: PERM.storage,
+      // },
       {
         key: "admin-plugins",
         path: "/admin/plugins",

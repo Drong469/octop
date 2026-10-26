@@ -1387,8 +1387,8 @@
 
 /* ── 007: preset dropdown panel ──────────────────────────────────────── */
 .presetPanel {
-  width: 640px;
-  max-width: 78vw;
+  /* 撑满内容区：视口宽减去侧栏与页面内边距，再以 1000px 封顶。 */
+  width: min(1000px, calc(100vw - 320px));
   max-height: 420px;
   padding: 4px;
   overflow-y: auto;
@@ -1407,7 +1407,8 @@
 
 .presetPanelGrid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* 列数随面板宽度自适应：窄屏回落两列，宽屏可到六列。 */
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
   gap: 8px;
 }
 

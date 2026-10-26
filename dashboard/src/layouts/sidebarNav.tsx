@@ -17,7 +17,7 @@ import {
   Puzzle,
   Notebook,
   Package,
-  HardDrive,
+  // HardDrive,  存储入口隐藏（功能保留）：恢复时取消本行注释。
   GraduationCap,
   Shield,
   PanelsTopLeft,
@@ -290,14 +290,16 @@ export function buildNavSections(
       labelKey: "nav.models",
     });
   }
-  if (navAllowed(user, "admin-storage")) {
-    adminItems.push({
-      key: "admin-storage",
-      path: "/admin/backend",
-      icon: <HardDrive size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.adminStorage",
-    });
-  }
+  // 存储入口隐藏（功能保留）：路由 `/admin/backend` 与页面均未删除，
+  // 需要恢复时取消本段注释即可。
+  // if (navAllowed(user, "admin-storage")) {
+  //   adminItems.push({
+  //     key: "admin-storage",
+  //     path: "/admin/backend",
+  //     icon: <HardDrive size={iconSize} strokeWidth={iconStroke} />,
+  //     labelKey: "nav.adminStorage",
+  //   });
+  // }
   if (navAllowed(user, "admin-plugins")) {
     adminItems.push({
       key: "admin-plugins",
