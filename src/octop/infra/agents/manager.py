@@ -3493,7 +3493,43 @@ class AgentManager:
             configurable = dict(req.get("configurable") or {})
             configurable["plugin_tool_configs"] = tool_configs
             req["configurable"] = configurable
-        return apply_agent_runtime_to_stream_request(req, agent_cfg)
+        prepared = apply_agent_runtime_to_stream_request(req, agent_cfg)
+        return self._apply_reasoning_overrides(agent_id, prepared)
+
+    def _apply_reasoning_overrides(self, agent_id: str, request: dict[str, Any]) -> dict[str, Any]:
+        """Move the turn's reasoning overrides into ``model_settings``.
+
+        ``build_harness_request`` parks them under
+        ``configurable["octop_reasoning_overrides"]`` as ``{model_fields,
+        extra_body}``, a key the harness never reads. It only merges
+        ``configurable["model_settings"]`` into each model call, so the two
+        halves are re-homed here.
+        """
+        configurable = request.get("configurable")
+        if not isinstance(configurable, dict):
+            return request
+        overrides = configurable.get("octop_reasoning_overrides")
+        if not isinstance(overrides, dict) or not overrides:
+            return request
+
+        settings = dict(configurable.get("model_settings") or {})
+        fields = overrides.get("model_fields")
+        if isinstance(fields, dict):
+            settings.update(fields)
+        extra_body = overrides.get("extra_body")
+        if isinstance(extra_body, dict) and extra_body:
+            merged_extra = dict(settings.get("extra_body") or {})
+            merged_extra.update(extra_body)
+            settings["extra_body"] = merged_extra
+        logger.info("Agent %s: reasoning overrides → %s", agent_id, settings)
+        if not settings:
+            return request
+
+        out = dict(request)
+        updated = dict(configurable)
+        updated["model_settings"] = settings
+        out["configurable"] = updated
+        return out
 
     def _stream_model_label(self, agent_id: str, request: dict[str, Any], thread_id: str) -> str:
         raw = request.get("model")
