@@ -467,6 +467,8 @@ export default function ChatInputActionsRow({
       return t("chat.reasoningAlways", "始终推理");
     }
     if (active) {
+      // 自动模式下强度不由用户决定，摘要也回落到「自动」。
+      if (reasoningMode === "auto") return reasoningModeLabel("auto");
       return reasoningEffort || reasoningModeLabel(reasoningMode);
     }
     return (
@@ -525,34 +527,31 @@ export default function ChatInputActionsRow({
               {reasoningMode === mode && <Check size={16} />}
             </button>
           ))}
-          {reasoningModelCapability.efforts.length > 0 && (
-            <>
-              <div className={styles.reasoningMenuDivider} />
-              <div className={styles.reasoningMenuSectionLabel}>
-                {t("chat.reasoningEffort", "思考强度")}
-              </div>
-              {reasoningModelCapability.efforts.map((effort) => (
-                <button
-                  key={effort}
-                  type="button"
-                  className={`${styles.reasoningMenuChoice} ${
-                    reasoningEffort === effort
-                      ? styles.reasoningMenuChoiceActive
-                      : ""
-                  }`}
-                  onClick={() =>
-                    onReasoningChange?.(
-                      reasoningMode === "disabled" ? "enabled" : reasoningMode,
-                      effort,
-                    )
-                  }
-                >
-                  <span>{effort}</span>
-                  {reasoningEffort === effort && <Check size={16} />}
-                </button>
-              ))}
-            </>
-          )}
+          {/* 「自动」由模型自行决定档位，强度选择只在「开启」时有意义。 */}
+          {reasoningMode === "enabled" &&
+            reasoningModelCapability.efforts.length > 0 && (
+              <>
+                <div className={styles.reasoningMenuDivider} />
+                <div className={styles.reasoningMenuSectionLabel}>
+                  {t("chat.reasoningEffort", "思考强度")}
+                </div>
+                {reasoningModelCapability.efforts.map((effort) => (
+                  <button
+                    key={effort}
+                    type="button"
+                    className={`${styles.reasoningMenuChoice} ${
+                      reasoningEffort === effort
+                        ? styles.reasoningMenuChoiceActive
+                        : ""
+                    }`}
+                    onClick={() => onReasoningChange?.("enabled", effort)}
+                  >
+                    <span>{effort}</span>
+                    {reasoningEffort === effort && <Check size={16} />}
+                  </button>
+                ))}
+              </>
+            )}
         </>
       )}
     </div>
@@ -763,9 +762,7 @@ export default function ChatInputActionsRow({
           <span className={styles.mobileOverflowItemMain}>
             <Mic size={16} />
             <span>
-              {recording
-                ? t("voice.stopRecording")
-                : t("voice.startRecording")}
+              {recording ? t("voice.stopRecording") : t("voice.startRecording")}
             </span>
           </span>
           <span className={styles.mobileOverflowItemMeta}>

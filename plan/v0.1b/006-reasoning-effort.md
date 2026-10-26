@@ -159,7 +159,20 @@ expected one of `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `ultra`, `m
 - DeepSeek 实际接受 8 个档位：`none / minimal / low / medium / high / xhigh / ultra / max`，比官方文档介绍的 `low/high/max` 更宽
 - MiMo 接受任意值但不分级；DeepSeek 严格校验并返回 422 —— 两家上游的宽容度不同，配置时不能一概而论
 
-### 11.4 一个副产物问题
+### 11.4 「自动」语义对齐（2026-10-26）
+
+定义：**自动 = 不干预上游**——开关不发，强度也不发，全用供应商默认。
+
+| 层 | 改动 |
+|---|---|
+| 前端 | 「思考模式 = 自动」时不渲染强度列表，仅「开启」显示；模型行摘要同步显示「自动」 |
+| 后端 | `_selected_reasoning` 在 `mode=auto` 时直接返回空 effort，各 adapter 分支的 `if selected_effort` 自然跳过 |
+
+存储层不动：`threads.reasoning_effort` 保留上次选择，切回「开启」时能恢复，符合「自动只是本次不干预」的语义。
+
+测试：`test_provider_reasoning.py` 补 3 条（thinking / openai 两种 adapter 在 auto 下均为空、enabled 仍正常下发）。
+
+### 11.5 一个副产物问题
 
 `demo` 报错后，界面提示是「该接口可能不接受用量字段，可关闭实时 Token 后重试」（`turn_failure` 把 422 归因成用量字段问题）。这个文案会误导排查方向，属既有问题，与本专题无关，未修。
 

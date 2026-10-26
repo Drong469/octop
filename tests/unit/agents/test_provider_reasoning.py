@@ -27,6 +27,43 @@ def test_minimax_token_plan_reasoning_is_always_on() -> None:
     assert capability["default_mode"] == "enabled"
 
 
+def _thinking_capability() -> dict[str, object]:
+    return {
+        "supported": True,
+        "toggle": True,
+        "default_mode": "auto",
+        "efforts": ["low", "high"],
+        "default_effort": "high",
+        "adapter": "thinking",
+    }
+
+
+def test_auto_mode_sends_nothing_and_defers_to_the_provider() -> None:
+    params = reasoning_request_parameters(
+        _thinking_capability(), mode="auto", effort="low"
+    )
+
+    assert params == {}
+
+
+def test_auto_mode_sends_nothing_for_openai_adapter() -> None:
+    capability = {**_thinking_capability(), "adapter": "openai_reasoning_effort"}
+
+    params = reasoning_request_parameters(capability, mode="auto", effort="high")
+
+    assert params == {}
+
+
+def test_enabled_mode_still_sends_the_effort() -> None:
+    params = reasoning_request_parameters(
+        _thinking_capability(), mode="enabled", effort="high"
+    )
+
+    assert params == {
+        "extra_body": {"thinking": {"type": "enabled"}, "reasoning_effort": "high"}
+    }
+
+
 def test_deepseek_v4_uses_nested_effort_parameter() -> None:
     for base_url in (
         "https://api.lkeap.cloud.tencent.com/plan/v3",

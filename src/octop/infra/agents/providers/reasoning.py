@@ -150,6 +150,10 @@ def _selected_reasoning(
     if not capability.get("toggle", True) and selected_mode == "disabled":
         selected_mode = "enabled"
 
+    if selected_mode == "auto":
+        # Auto means "leave it to the provider": no toggle, no effort either.
+        return selected_mode, ""
+
     allowed_efforts = set(_string_list(capability.get("efforts")))
     selected_effort = (effort or capability.get("default_effort") or "").strip().lower()
     if selected_effort not in allowed_efforts:
