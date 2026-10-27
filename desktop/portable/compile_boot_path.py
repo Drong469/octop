@@ -31,14 +31,21 @@ def _bootstrap(packages: Path) -> None:
 
 
 def _run_boot() -> None:
-    """Import (and boot) the same path the desktop shell takes."""
+    """Import (and boot) the same path the desktop shell takes.
+
+    ``build_app`` belongs here: routing pulls in every router module, and a
+    boot probe without it under-counts the module set that packages/modules.zip
+    is built from (plan/v0.1b/007).
+    """
     import octop.cli.main  # noqa: F401
     import octop.launch  # noqa: F401
+    from octop.api.app import build_app
     from octop.infra.server import OctopServer
 
     async def _start_stop() -> None:
         server = OctopServer()
         await server.start()
+        build_app(server)
         await server.stop()
 
     asyncio.run(_start_stop())

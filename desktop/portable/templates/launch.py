@@ -12,7 +12,18 @@ import os
 import runpy
 import site
 import sys
+import zipfile
 from pathlib import Path
+
+
+def _zip_usable(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        with zipfile.ZipFile(path) as archive:
+            return bool(archive.namelist())
+    except (OSError, zipfile.BadZipFile):
+        return False
 
 
 def _bootstrap() -> Path:
@@ -34,6 +45,26 @@ def _bootstrap() -> Path:
 
     # Process .pth files (required for pywin32 layout).
     site.addsitedir(str(packages))
+
+    # Boot-path modules are packed into modules.zip (plan 007): reading one file
+    # instead of ~4k is what per-file antivirus scans charge for. The archive is
+    # an accelerator only — sources stay on disk, so subprocesses and
+    # agent-written scripts keep importing normally. Missing or corrupt archive
+    # falls back to the disk tree.
+    #
+    # Order matters: the archive must win over packages/ but lose to the
+    # interpreter's own site-packages. The portable runtime ships its own copy
+    # of a few libraries (anyio, httpx, certifi, typing_extensions…), and on
+    # disk those already shadow packages/. Putting the zip first would flip that
+    # and mix versions (observed: typing_extensions downgraded under anyio).
+    modules_zip = packages / "modules.zip"
+    if _zip_usable(modules_zip):
+        try:
+            at = sys.path.index(str(packages))
+        except ValueError:
+            sys.path.insert(0, str(modules_zip))
+        else:
+            sys.path.insert(at, str(modules_zip))
 
     if sys.platform == "win32":
         dll_dir = packages / "pywin32_system32"

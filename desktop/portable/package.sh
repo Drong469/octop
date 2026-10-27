@@ -134,6 +134,32 @@ prune_vendor_payloads() {
   fi
 }
 
+# Pack the startup path into packages/modules.zip (plan 007). Mandatory on the
+# host platform: without the archive a cold start pays per module file, which is
+# the dominant cost when a third-party antivirus is installed. Cross-assembled
+# trees are skipped — their .pyc would carry the wrong magic.
+zip_staged_packages() {
+  local plat="$1"
+  local staging="$2"
+  local host
+  host="$(host_plat)"
+  if [[ "$plat" != "$host" ]]; then
+    echo "[package] ${plat}: skipping modules.zip (cross assemble on ${host})" >&2
+    return 0
+  fi
+  local py
+  py="$(runtime_python "${staging}/runtime")"
+  if [[ ! -x "$py" && ! -f "$py" ]]; then
+    echo "[package] ${plat}: ERROR no interpreter for modules.zip (${py})" >&2
+    exit 1
+  fi
+  echo "[package] ${plat}: packing boot path → packages/modules.zip" >&2
+  if ! "$py" "${REPO_ROOT}/desktop/portable/zip_modules.py" "${staging}/packages"; then
+    echo "[package] ${plat}: ERROR modules.zip failed" >&2
+    exit 1
+  fi
+}
+
 assemble_one() {
   local plat="$1"
   local runtime="${GREEN_RUNTIMES}/${plat}"
@@ -317,6 +343,7 @@ assemble_one() {
 
   compile_staged_packages "$plat" "$staging"
   prune_vendor_payloads "$plat" "$staging"
+  zip_staged_packages "$plat" "$staging"
 
   {
     echo "platform=${plat}"
