@@ -99,36 +99,6 @@ def prune_botocore(root: Path, dry_run: bool) -> int:
     return removed
 
 
-def prune_dev_tools(root: Path, dry_run: bool) -> int:
-    """uv/uvx are build tools; the runtime never shells out to them (38MB)."""
-    removed = 0
-    bin_dir = root / "bin"
-    if not bin_dir.is_dir():
-        return 0
-    for exe in sorted(bin_dir.glob("uv*.exe")):
-        removed += exe.stat().st_size
-        if not dry_run:
-            exe.unlink()
-    return removed
-
-
-def prune_google_discovery_cache(root: Path, dry_run: bool) -> int:
-    """googleapiclient ships a cache of every Google API schema (~98MB).
-
-    The client downloads the schema it needs at call time, so removing the
-    pre-baked cache costs a one-time fetch, not a feature.
-    """
-    cache = root / "googleapiclient" / "discovery_cache" / "documents"
-    if not cache.is_dir():
-        return 0
-    removed = 0
-    for doc in sorted(cache.glob("*.json")):
-        removed += doc.stat().st_size
-        if not dry_run:
-            doc.unlink()
-    return removed
-
-
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("packages", type=Path)
@@ -146,13 +116,10 @@ def main() -> int:
 
     lark = prune_lark(root, args.dry_run)
     data = prune_botocore(root, args.dry_run)
-    dev_mb = prune_dev_tools(root, args.dry_run) / (1024 * 1024)
-    gcache_mb = prune_google_discovery_cache(root, args.dry_run) / (1024 * 1024)
     total = sum(1 for p in root.rglob("*") if p.is_file())
     print(
-        f"[prune] lark_oapi removed={lark}; botocore/data removed={data}; "
-        f"uv removed={dev_mb:.1f}MB; google discovery cache removed={gcache_mb:.1f}MB; "
-        f"packages files now={total}"
+        f"[prune] lark_oapi removed={lark}; botocore/data removed={data} "
+        f"(kept {','.join(BOTOCORE_DATA_KEEP)}); packages files now={total}"
         f"{' (dry run)' if args.dry_run else ''}",
         file=sys.stderr,
     )
