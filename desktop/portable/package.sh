@@ -114,6 +114,26 @@ compile_staged_packages() {
   echo "[package] ${plat}: bytecode precompiled in ${elapsed}s" >&2
 }
 
+# Drop vendor payloads we do not ship (plan 008). Mandatory: a silent skip would
+# let the size creep back. The script asserts the boot path never imports
+# lark_oapi and aborts before touching anything if it does.
+prune_vendor_payloads() {
+  local plat="$1"
+  local staging="$2"
+  local py
+  py="$(runtime_python "${staging}/runtime")"
+  if [[ ! -x "$py" && ! -f "$py" ]]; then
+    echo "[package] ${plat}: ERROR no interpreter for vendor prune (${py})" >&2
+    exit 1
+  fi
+  echo "[package] ${plat}: pruning vendor payloads (lark_oapi, botocore data)" >&2
+  if ! OCTOP_GREEN="${staging}" "$py" "${REPO_ROOT}/desktop/portable/prune_vendor.py" \
+    "${staging}/packages"; then
+    echo "[package] ${plat}: ERROR vendor prune failed" >&2
+    exit 1
+  fi
+}
+
 assemble_one() {
   local plat="$1"
   local runtime="${GREEN_RUNTIMES}/${plat}"
@@ -296,6 +316,7 @@ assemble_one() {
   verify_no_homebrew_dylibs "${staging}/packages" "$plat"
 
   compile_staged_packages "$plat" "$staging"
+  prune_vendor_payloads "$plat" "$staging"
 
   {
     echo "platform=${plat}"

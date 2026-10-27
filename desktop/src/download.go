@@ -294,11 +294,15 @@ func extractPortable(root string) error {
 		return err
 	}
 	defer cleanup()
-	// Split extraction: Go unpacks runtime/, the bundled interpreter unpacks
-	// packages/ (see extract_split.go for why).
-	if err := extractGreenSplit(zipPath, root); err != nil {
-		// Never block an install on an interpreter quirk: redo with the Go path.
-		return unzipGreen(zipPath, root)
+	// tar.exe (Windows bsdtar, Microsoft-signed) first: measured 23-26s for the
+	// whole tree versus 82s with the split extractor, because realtime AV charges
+	// a signed system binary far less per written file. Falls back to the split
+	// path on anything unexpected (older Windows without tar, corrupt archive).
+	if err := extractGreenWithTar(zipPath, root); err != nil {
+		if splitErr := extractGreenSplit(zipPath, root); splitErr != nil {
+			// Never block an install on an interpreter quirk: redo with the Go path.
+			return unzipGreen(zipPath, root)
+		}
 	}
 	return nil
 }
