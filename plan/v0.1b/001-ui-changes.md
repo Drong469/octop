@@ -47,6 +47,7 @@
 | R15 | 模型配置页的「生成模型」「搜索引擎」两个 tab 用不上，要求隐藏；只关入口，不删功能 | 模型配置页 tab 条（`pages/Settings/Models/index.tsx`） | 纯 UI（前端渲染，后端零改动） | ✅ 已同步产物（2026-10-23），tab 条只剩对话模型 / 语音模型 |
 | R16 | 「选择提供商」下拉面板太窄，右侧大片空白；希望拉宽到接近满页宽 | 模型配置页 · 预设提供商面板（`components/preset/PresetProviderSelect.tsx` + `index.module.less`） | 纯 UI（样式与栅格，后端零改动） | ✅ 已同步产物（2026-10-23） |
 | R17 | 模型「保存修改」只改本地草稿，必须再点抽屉底部保存才落库，与按钮语义不符 | 模型配置抽屉（`ModelListEditor.tsx` / `ProviderConfigModal.tsx`） | 纯 UI（提交时机，后端零改动） | ✅ 已同步产物（2026-10-26） |
+| R18 | 「测试连接」两个入口判据不同：模型行按钮只看已保存标记，表单按钮看当前用途值，导致给向量模型发对话探测、报出误导性的网关错误 | 模型配置抽屉（`ModelListEditor.tsx`） | 纯 UI（探测判据，后端零改动） | ✅ 已同步产物（2026-10-26） |
 
 ## 3. 决策记录
 
@@ -232,6 +233,16 @@
 | `ProviderFormPanel.tsx` | 不传 `onCommitModels`，新建 provider 仍是草稿模式（此时还没有 id） |
 
 **未改**：`enableModelAfterDownload`（下载后启用）本就即时 PATCH，未动。
+
+### R18 · 测试连接统一判据（2026-10-26）
+
+**现状**：两个入口各算各的——模型行按钮用 `isEmbeddingModel(已保存的模型)`，表单底部用 `purposeValue === "embedding"`。给向量模型点行内按钮时若还没保存用途，就会走对话探测，网关返回 `Field required: input.contents`，看起来像 Key 或模型有问题。
+
+**改动**：抽 `resolveIsEmbedding(modelId)` 一处判定，规则为「ONNX 恒为嵌入 → 编辑态用表单里的用途 → 否则用已保存标记」，`runTest` 不再接收 `embedding` 参数。
+
+**未改**：错误文案映射（用户要求不动）。`ProviderFormPanel` 的草稿测试走自己的 `isEmbeddingModel`，行为已正确，未动。
+
+**验证**：`npx tsc -b` 零错误，`npm run build` 通过并同步两处便携包。
 
 **验证**：`npx tsc -b` 零错误，`npm run build` 通过并同步两处便携包。前端单测在本机无法取到输出（vitest 进程被环境判定为 watch 后终止），本次靠类型检查与实机验证。
 
