@@ -21,6 +21,10 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { request } from "../../../../../api/request";
+import {
+  DEFAULT_REASONING_ADAPTER,
+  inferReasoningAdapter,
+} from "../../../../../api/reasoningAdapter";
 import type { ProviderRow, ProviderModel } from "../../useProviders";
 import { isEmbeddingModel } from "../../useProviders";
 import { isOnnxProviderRow } from "../../presetUtils";
@@ -98,7 +102,12 @@ export function ModelListEditor({
   const [adding, setAdding] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [editingModelId, setEditingModelId] = useState<string | null>(null);
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  // Both sections open by default: the capability fields are the point of this
+  // form, and hiding them behind two collapsed headers made every edit a
+  // two-click detour. Users can still collapse them.
+  const [showAdvanced, setShowAdvanced] = useState(true);
+  // The protocol picker stays folded: the default is inferred from BASE URL and
+  // almost nobody needs to override it.
   const [showReasoningProtocol, setShowReasoningProtocol] = useState(false);
   const [testingIds, setTestingIds] = useState<Set<string>>(new Set());
   const [testResults, setTestResults] = useState<
@@ -107,6 +116,21 @@ export function ModelListEditor({
   const [testingForm, setTestingForm] = useState(false);
   const [form] = Form.useForm();
   const formAnchorRef = useRef<HTMLDivElement>(null);
+  // Set once the user picks a protocol by hand, so the BASE URL heuristic stops
+  // overwriting their choice.
+  const adapterTouchedRef = useRef(false);
+  const baseUrlValue = Form.useWatch("base_url", form);
+  // New models follow the BASE URL; existing ones keep what they were saved
+  // with, and a manual pick wins from then on.
+  useEffect(() => {
+    if (!adding || adapterTouchedRef.current) {
+      return;
+    }
+    form.setFieldValue(
+      "reasoning_adapter",
+      inferReasoningAdapter(baseUrlValue ?? ""),
+    );
+  }, [adding, baseUrlValue, form]);
   const isOnnx = isOnnxProviderRow(provider);
   const purposeValue = Form.useWatch("purpose", form);
   const embeddingOn = isOnnx || purposeValue === "embedding";
@@ -153,17 +177,25 @@ export function ModelListEditor({
     });
   };
 
+  /** Single rule for every test entry point: ONNX is always an embedding
+   *  runtime, the form's current purpose wins while editing, otherwise the
+   *  saved model flag decides which endpoint the probe should hit. */
+  const resolveIsEmbedding = (modelId: string): boolean => {
+    if (isOnnx) return true;
+    const inForm = adding || editingModelId === modelId;
+    const purpose = inForm ? form.getFieldValue("purpose") : undefined;
+    if (typeof purpose === "string") return purpose === "embedding";
+    return isEmbeddingModel(models.find((m) => m.id === modelId));
+  };
+
   const runTest = async (
     modelId: string,
     modelName: string,
-    embedding?: boolean,
   ): Promise<{ ok: boolean; latency_ms?: number; error?: string }> => {
     if (onTestModel) {
       return onTestModel(modelId, modelName);
     }
-    const isEmbedding =
-      embedding ??
-      (isOnnx || isEmbeddingModel(models.find((m) => m.id === modelId)));
+    const isEmbedding = resolveIsEmbedding(modelId);
     return request<{
       ok: boolean;
       latency_ms?: number;
@@ -224,7 +256,7 @@ export function ModelListEditor({
     }
     setTestingForm(true);
     try {
-      const result = await runTest(modelId, modelId, embeddingOn);
+      const result = await runTest(modelId, modelId);
       const modelName =
         (form.getFieldValue("name") as string | undefined)?.trim() || modelId;
       if (result.ok) {
@@ -351,31 +383,24 @@ export function ModelListEditor({
       reasoning_default_effort:
         model.reasoning_config?.default_effort ?? undefined,
       reasoning_effort_type: model.reasoning_config?.effort_type ?? "enum",
-      reasoning_adapter: model.reasoning_config?.adapter ?? "thinking",
+      reasoning_adapter:
+        model.reasoning_config?.adapter ?? DEFAULT_REASONING_ADAPTER,
       input: model.input ?? ["text"],
       purpose: Boolean(model.embedding || model.task === "embedding")
         ? "embedding"
         : "chat",
     });
-    const hasAdvanced = (model as Record<string, unknown>).reasoning != null;
-    setShowAdvanced(hasAdvanced);
-    const cfg = model.reasoning_config;
-    setShowReasoningProtocol(
-      Boolean(
-        (cfg?.efforts?.length ?? 0) > 0 ||
-          cfg?.default_effort ||
-          (cfg?.adapter && cfg.adapter !== "thinking") ||
-          (cfg?.effort_type && cfg.effort_type !== "enum"),
-      ),
-    );
+    setShowAdvanced(true);
+    setShowReasoningProtocol(false);
   };
 
   const startAdding = () => {
     setEditingModelId(null);
     form.resetFields();
     setAdding(true);
-    setShowAdvanced(false);
+    setShowAdvanced(true);
     setShowReasoningProtocol(false);
+    adapterTouchedRef.current = false;
     form.setFieldsValue({
       purpose: "chat",
       context_window: DEFAULT_CONTEXT_WINDOW,
@@ -751,8 +776,7 @@ export function ModelListEditor({
                                 ? t("models.hideCustomReasoning")
                                 : t("models.customReasoning")}
                             </Button>
-                            {showReasoningProtocol ? (
-                              <>
+                            <>
                                 <Form.Item
                                   name="reasoning_efforts"
                                   label={t(
@@ -807,16 +831,20 @@ export function ModelListEditor({
                                     />
                                   </Form.Item>
                                 </div>
+                                {showReasoningProtocol && (
                                 <Form.Item
                                   name="reasoning_adapter"
                                   label={t(
                                     "models.reasoningAdapter",
                                     "推理协议",
                                   )}
-                                  initialValue="thinking"
+                                  initialValue={DEFAULT_REASONING_ADAPTER}
                                   style={{ marginBottom: 10 }}
                                 >
                                   <Select
+                                    onChange={() => {
+                                      adapterTouchedRef.current = true;
+                                    }}
                                     options={[
                                       {
                                         value: "status_only",
@@ -877,8 +905,8 @@ export function ModelListEditor({
                                     ]}
                                   />
                                 </Form.Item>
+                                )}
                               </>
-                            ) : null}
                           </>
                         ) : null
                       }

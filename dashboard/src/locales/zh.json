@@ -4452,7 +4452,7 @@
     "profile": {
       "userNameTitle": "AI 对你的称呼",
       "userNameHint": "助手在对话里怎么称呼你。",
-      "userNamePlaceholder": "例如：老赖",
+      "userNamePlaceholder": "例如：小明",
       "aiNameTitle": "AI 的名字",
       "aiNameHint": "助手怎么称呼自己。",
       "aiNamePlaceholder": "例如：小元",
