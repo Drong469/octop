@@ -1,7 +1,7 @@
 # 002 · 启动速度优化
 
 > 状态：O1/O1b（解压 + 字节码）已交付 b13；b14/b15 未动启动路径；O2~O6 未开工（2026-10-26 复核，见 §7）
-> 关联：`plan/v0.1a/005-vm-test-issues.md`（三档启动实测、compileall 决策、壳 5 分钟等待）、`plan/v0.1a/006-desktop-single-user-autologin.md`（D20 首启超时误报、冷启动收敛曲线）、`plan/v0.1b/001-ui-changes.md`（同期 UI 改动）
+> 关联：`plan/archive/v0.1a/005-vm-test-issues.md`（三档启动实测、compileall 决策、壳 5 分钟等待）、`plan/archive/v0.1a/006-desktop-single-user-autologin.md`（D20 首启超时误报、冷启动收敛曲线）、`plan/v0.1b/001-ui-changes.md`（同期 UI 改动）
 > 定位：本文件只处理"启动慢"这一条主线，跨壳 / 绿包 / 前端 / 后端各层；它不是 UI 改动，验收口径以秒为单位。
 
 ## 0. 结论摘要（先读这节）

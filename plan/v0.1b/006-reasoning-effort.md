@@ -186,9 +186,10 @@ expected one of `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `ultra`, `m
 
 | 文件 | 内容 |
 |---|---|
-| `infra/agents/reasoning_settings.py`（新建） | 纯函数 `reasoning_model_settings(mode, effort, provider_kind, efforts)`：只有 `mode=enabled` + `provider_kind=openai` + effort 非空 + 命中已声明档位（未声明则放行）时，返回 `{"reasoning_effort": ...}`，其余一律 `None` |
-| `infra/agents/providers/store.py` | 新增 `get_provider_kind(ref)`，按 `<provider>/<model>` 取协议类型 |
-| `infra/agents/manager.py` | `_prepare_stream_request` 在 `apply_agent_runtime_to_stream_request` 之后追加 `_apply_reasoning_effort`；新增 `_request_model_ref` 解析本轮实际模型（request.model → configurable.model → 线程覆盖 → agent 默认 → 全局兜底） |
+| `infra/agents/manager.py` | 新增 `_apply_reasoning_overrides`（:3499）：把 `configurable["octop_reasoning_overrides"]` 的 `model_fields` / `extra_body` 合并进 `configurable["model_settings"]`；`_prepare_stream_request` 在 `apply_agent_runtime_to_stream_request` 之后调用它 |
+| `infra/agents/providers/reasoning.py` | 既有实现，未改：`reasoning_request_parameters` 负责 9 种协议的参数映射，auto / disabled / 档位白名单的语义都在这里 |
+
+> 2026-10-28 更正：本节原稿列出的 `infra/agents/reasoning_settings.py`、`_apply_reasoning_effort`、`get_provider_kind` 三个符号**从未进入最终实现**，那是发现既有 adapter 能力之前的中间稿。实际实现只有上表两个文件。
 
 放在 `_prepare_stream_request` 的**最后一步**是有意的：先让 agent 级 `model_settings` 合并完，再叠加本轮的 `reasoning_effort`，避免被覆盖。
 
