@@ -33,6 +33,24 @@
 依赖由 `uv.lock` 锁定（打包走 `uv export --frozen`），上游发版不会自动影响我们。
 `uv lock --upgrade` 需单独评估，不要随手跑——它会引入一整批未经测试的新版本。
 
+### 改依赖或版本号时
+
+`uv.lock` 会记录 octop 自身的版本，所以每次改 `pyproject.toml` 的 `version` 都要同步一次：
+
+```powershell
+$env:UV_DEFAULT_INDEX = 'https://pypi.org/simple'   # 必须覆盖，见下
+uv lock
+git diff --stat uv.lock                             # 期望只有 1 行变化
+Remove-Item Env:\UV_DEFAULT_INDEX
+```
+
+**不要在 `UV_DEFAULT_INDEX` 指向镜像的环境里直接跑 `uv lock`**：它会把 lock 里所有包的下载地址
+从 `pypi.org` 换成镜像域名，一次改动 3000+ 行，review 时根本看不出来，但会让 CI 和客户机器
+拉到错误的源。
+
+`--locked` / `uv lock --check` 在本项目**不可用**：它们分不清「依赖变了」和「只是 version 字段
+变了」，每次 bump 版本都会假报错。打包继续用 `--frozen`。
+
 代码保留 `upstream` remote（`TencentCloud/Octop`），但**不做 `merge`**：
 
 - 两边产品定位已不同，2026-10-29 时已有 205 个文件分叉（品牌、UI、打包链路、单用户登录）
