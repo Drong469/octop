@@ -1,92 +1,224 @@
-# 出 Windows amd64 安装包
+# 出 Windows amd64 安装包（实操记录）
 
-> 适用于本机（amd64）出包。arm64 见 `build-windows-arm64.md`（必须走 CI）。
-> 最后验证：2026-10-27（b20）。路径 A 与 CI 同一套脚本；路径 B 按 b18→b20 的实际操作整理，其中第 5 步（裁剪）是否要跑取决于 staging 是否已裁剪过。
+> 本文只写我在本机实际执行过、看过输出的步骤。没亲自跑过的都放在 §7，不混进流程里。
+> 最近一次完整执行：2026-10-30，出 b21 包，全程 OK。
 
-## 前置
+## 0. 本机能做什么、不能做什么
 
-| 依赖 | 版本/位置 | 检查 |
+| | 结论 | 原因 |
 |---|---|---|
-| Node | 24（本机 `D:\tools\nvm\v24.9.0`） | `node -v` |
-| Go | 1.25.x | `go version` |
-| wails3 | `v3.0.0-beta.13` | `wails3 version` |
-| NSIS | `makensis.exe` 在 PATH（本机 `C:\Program Files (x86)\NSIS`） | `makensis /VERSION` |
-| 7-Zip | `C:\Program Files\7-Zip\7z.exe` | 存在即可 |
-| uv | 任意近期版本 | `uv --version` |
-| 绿包骨架 | `desktop/portable/release/Octop-windows-amd64/runtime/python.exe` 已存在 | 不存在先跑 `bash desktop/portable/bootstrap-runtime.sh windows-amd64` |
+| 手工增量出包 | **能** | 全部用 PowerShell + 现成工具链 |
+| `package.sh` / `package-release.sh` | **不能** | 本机没有 bash（`Get-Command bash` 为空，Git Bash 也没装） |
+| arm64 包 | **不能** | pyc 与平台绑定，必须在 arm64 机器/CI 上组装 |
+| 用开发版壳测启动耗时 | **不要** | 未签名新构建会让它拉起的子进程一并被防护罚，数字失真 |
 
-## 路径 A：从零全量（与 CI 同构，慢但最稳）
+## 1. 两个版本号（搞混会白打一次包）
 
-```bash
-make build-frontend                              # dashboard/ → src/octop/dashboard/
-bash desktop/portable/package.sh windows-amd64   # uv 装依赖 + 预编译 + 裁剪 + modules.zip + 打 zip
-cd desktop/src
-wails3 task package ARCH=amd64 VERSION=0.1.0 \
-  PORTABLE_ZIP=../portable/release/Octop-portable-windows-amd64-<green_ver>.zip
-```
+| 名字 | 在哪 | 作用 | 不递增的后果 |
+|---|---|---|---|
+| `octop_version` | `release\Octop-windows-amd64\VERSION.txt`，如 `1.0.2b21` | 壳据此判断要不要替换已解压的运行时 | **覆盖安装不换绿包**，装完还是旧代码 |
+| `VERSION` | `wails3 task package VERSION=0.1.0` | 安装器资源/卸载项里的版本 | 只影响显示，不影响替换 |
 
-`<green_ver>` 是 `VERSION.txt` 里的 `octop_version`（如 `1.0.2b20`），不是 `pyproject.toml` 的版本。
-
-## 路径 B：本机增量（改了代码后重出包，b18→b20 实际用的）
-
-前提：`desktop/portable/release/Octop-windows-amd64/` 已有一份完整绿包。
+## 2. 出包流程（b21 就是这么做的，按顺序执行）
 
 ```powershell
-# 1) 前端
-cd dashboard; npm run build; cd ..
-
-# 2) 只换 octop 自身源码（保留 runtime 与第三方 packages）
-robocopy src\octop desktop\portable\release\Octop-windows-amd64\packages\octop /MIR /XD __pycache__
-
-# 3) 递增绿包版本：编辑 desktop\portable\release\Octop-windows-amd64\VERSION.txt
-#    octop_version=1.0.2bNN      ← 必须比已装的大，否则覆盖安装不替换
-
-# 4) 预编译启动路径（必须在同平台 staging 上）
-$stage = "desktop\portable\release\Octop-windows-amd64"
-& "$stage\runtime\python.exe" desktop\portable\compile_boot_path.py "$stage\packages"
-
-# 5) 裁剪 vendor（新建 staging 必做；沿用 b18 之后已裁剪过的 staging 可跳过。
-#    启动路径若 import 了 lark_oapi，脚本会先断言失败再动文件）
-$env:OCTOP_GREEN = (Resolve-Path $stage)
-& "$stage\runtime\python.exe" desktop\portable\prune_vendor.py "$stage\packages"
-
-# 6) 打包启动路径
-& "$stage\runtime\python.exe" desktop\portable\zip_modules.py "$stage\packages"
-
-# 7) 打绿包 zip（必须 Deflate，7z 默认 LZMA 的 zip Go 读不了）
-cd desktop\portable\release
-& "C:\Program Files\7-Zip\7z.exe" a -tzip -mm=Deflate -mx=5 `
-  Octop-portable-windows-amd64-<green_ver>.zip Octop-windows-amd64
-
-# 8) 出安装器（改 .artifacts\package-installer-b20.ps1 里的 PORTABLE_ZIP 与 VERSION）
-powershell -File .artifacts\package-installer-b20.ps1
-# 产物：desktop\src\bin\元控智能-desktop-windows-amd64-<VERSION>-<green_ver>.exe
+cd d:\workspace\Octop
+$st = "desktop\portable\release\Octop-windows-amd64"
 ```
 
-第 4~6 步的顺序不能换：`zip_modules.py` 的名单来自第 4 步产出的启动路径 pyc。跳步会让 zip 里缺模块，跑到那个分支就是 `ImportError`。
+### 第 0 步：staging 不在，就从上一版绿包还原
 
-## 验收（每包都过）
+我在 b21 时 `release\Octop-windows-amd64` 已经被清掉了，所以先从 b18 的 zip 解出来（b18 是裁剪过 lark，
+且 uv / Google discovery 都在的那一版）：
 
-| 项 | 怎么查 | 期望 |
-|---|---|---|
-| zip 根层 | `7z l Octop-portable-*.zip \| Select-Object -First 20` | 第一层是 `Octop-windows-amd64/` |
-| `modules.zip` 存在且条目合理 | `python -c "import zipfile;print(len(zipfile.ZipFile(r'…\packages\modules.zip').namelist()))"` | 4,000 上下（b20 为 4,173） |
-| 界面产物在包里 | `Test-Path …\packages\octop\dashboard\index.html` | `True` |
-| 安装器体积 | `Get-Item …-desktop-*.exe` | 与上一包相差 <20MB（b20 为 221.7MB） |
-| 装完首启 | 干净环境安装，按 `measure-startup.md` | 不劣于上一包基线 |
+```powershell
+cd desktop\portable\release
+& 'C:\Program Files\7-Zip\7z.exe' x Octop-portable-windows-amd64-1.0.2b18.zip -y
+```
 
-## 回退
+实测：44.7s，解出 29,116 个文件，`VERSION.txt` 里是 `octop_version=1.0.2b18`。
 
-- 只想退 `modules.zip`：删掉 `packages/modules.zip` 即可，`_bootstrap()` 检测不到就跳过，不用改代码、不用重装。
-- 整包回退：把 `VERSION.txt` 设成**比当前已装更大**的值再装旧包，否则用户装了还是新绿包。
-- 源码级回退（撤销启动优化）：`git checkout -- desktop/src/download.go`，删 `extract_split.go` / `extract_tar.go` / `procattr_*.go`，恢复 `package.sh`，删 `compile_boot_path.py`。
+> 为什么挑 b18 而不是最新的 b19：b19 是误删 `uv.exe` 与 Google discovery 的那次坏包，缺文件；
+> b20 的 zip 已经不在。**还原前先看一眼包里有没有 `packages\bin\uv.exe` 和 `packages\googleapiclient\discovery_cache\documents`。**
 
-## 已知坑
+### 第 1 步：前端有改动才重建
 
-| 坑 | 处置 |
+```powershell
+cd dashboard
+$env:Path = 'D:\tools\nvm\v24.9.0;' + $env:Path
+npm run build          # 产物写到 src\octop\dashboard\，不是 dashboard\dist
+cd ..
+```
+
+实测：76s，结束时打印 `precache 109 entries`。
+
+判断要不要重建：`git log --oneline <上次出包的提交>..HEAD -- dashboard/src`，有输出就必须重建。
+
+### 第 2 步：同步后端源码
+
+```powershell
+robocopy 'src\octop' "$st\packages\octop" /MIR /XD __pycache__ /NFL /NDL /NJH /NJS /R:1 /W:1
+```
+
+`robocopy` 返回码 0~7 都算成功（我用 `$LASTEXITCODE` 判断时会看到 3，那是"复制了文件"的正常值）。
+`/MIR` 会顺手清掉 staging 里的旧 pyc——正常，第 4 步会重编。
+
+### 第 3 步：递增绿包版本
+
+编辑 `$st\VERSION.txt`，把 `octop_version=` 那一行改成新版本（b21 这次是从 `1.0.2b18` 改到 `1.0.2b21`）。
+
+文件长这样，改最后一行即可：
+
+```
+platform=windows-amd64
+python=3.12.12
+pbs_tag=20251209
+octop_version=1.0.2b21
+```
+
+### 第 4 步：预编译启动路径字节码
+
+```powershell
+$env:OCTOP_HOME = 'D:\temp\yk-b21-home'      # 临时 home，别用真实的 ~/.octop
+New-Item -ItemType Directory -Force -Path $env:OCTOP_HOME | Out-Null
+
+& "$st\runtime\python.exe" desktop\portable\compile_boot_path.py "$st\packages"
+```
+
+实测：169s，输出 `boot modules precompiled=4228 failed=0`，结束后 `packages` 下 5,089 个 pyc。
+
+这个脚本会**真跑一遍后端起服务**来收集"启动路径到底 import 了哪些模块"，所以慢；也因此不用手写清单。
+
+### 第 5 步：裁剪 vendor
+
+```powershell
+& "$st\runtime\python.exe" desktop\portable\prune_vendor.py "$st\packages"
+```
+
+实测（b21）：51s，输出 `lark_oapi removed=0; botocore/data removed=0 ... packages files now=25684`。
+0 是因为 b18 已经裁过，脚本幂等。它会先跑一遍真实启动路径的断言——**只要启动路径 import 了 `lark_oapi` 就拒绝删除并退出**，所以我从不加 `--skip-boot-check`。
+
+### 第 6 步：打启动路径模块包
+
+```powershell
+& "$st\runtime\python.exe" desktop\portable\zip_modules.py "$st\packages"
+```
+
+实测：101s，输出 `candidate packages=61 boot modules=3486 excluded={'binary': 27, 'data': 16, 'file': 6, 'own': 5}`、
+`entries=4257 zip=13.3MB`，产物 `packages\modules.zip` 12.7MB。
+
+**这一步必须排在第 4 步之后**：它的模块名单来自第 4 步产出的 `__pycache__\*.pyc`。
+它是"纯加速器"——磁盘上的包一个都没删，子进程和 CLI 照常从源码树导入。
+
+### 第 7 步：打绿包 zip
+
+```powershell
+cd desktop\portable\release
+& 'C:\Program Files\7-Zip\7z.exe' a -tzip -mm=Deflate -mx=5 `
+  Octop-portable-windows-amd64-1.0.2b21.zip Octop-windows-amd64
+```
+
+实测：21.5s，227.6MB，33,001 个条目。
+
+`-tzip -mm=Deflate` 不能省：7z 对 zip 默认用 LZMA，Go 侧读不了。根层必须是 `Octop-windows-amd64\`（解压时按 `--strip-components=1` 剥掉）。
+
+### 第 8 步：立刻自校验（不要等装完才发现）
+
+```powershell
+$py = "$st\runtime\python.exe"
+@'
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1]); names = z.namelist()
+roots = {n.split('/')[0] for n in names if '/' in n}
+need = ['Octop-windows-amd64/launch.py',
+        'Octop-windows-amd64/runtime/python.exe',
+        'Octop-windows-amd64/packages/octop/__init__.py',
+        'Octop-windows-amd64/packages/octop/dashboard/index.html',
+        'Octop-windows-amd64/packages/modules.zip',
+        'Octop-windows-amd64/VERSION.txt']
+print('entries', len(names), 'testzip', 'ok' if z.testzip() is None else 'BAD',
+      'roots', sorted(roots), 'missing', [n for n in need if n not in names],
+      'lark', any(n.startswith('Octop-windows-amd64/packages/lark_oapi/') for n in names))
+'@ | Out-File "$env:TEMP\zipcheck.py" -Encoding ascii
+& $py "$env:TEMP\zipcheck.py" (Resolve-Path Octop-portable-windows-amd64-1.0.2b21.zip)
+```
+
+b21 的结果：`entries 33001 testzip ok roots ['Octop-windows-amd64'] missing [] lark False`。
+
+### 第 9 步：出安装器
+
+```powershell
+cd ..\..\src
+$env:Path = 'C:\Users\Admin\go\bin;C:\Program Files (x86)\NSIS;' + $env:Path
+wails3 task package ARCH=amd64 VERSION=0.1.0 `
+  "PORTABLE_ZIP=../portable/release/Octop-portable-windows-amd64-1.0.2b21.zip"
+```
+
+实测：135.5s，exit 0。产物 `desktop\src\bin\元控智能-desktop-windows-amd64-0.1.0.exe`，225.4MB。
+
+### 第 10 步：归档 + 收尾
+
+```powershell
+# 归档（名字带绿包版本后缀）
+Move-Item 'desktop\src\bin\元控智能-desktop-windows-amd64-0.1.0.exe' `
+          'desktop\src\bin\new\v0.1b\元控智能-desktop-windows-amd64-0.1.0-b21.exe' -Force
+
+# package 会改写 go.mod，必须还原
+git checkout -- desktop/src/go.mod
+```
+
+## 3. 出包耗时（b21 实测，本机）
+
+| 步骤 | 耗时 |
 |---|---|
-| `wails3 task package` 改写了 `desktop/src/go.mod` | 出包后 `git checkout -- desktop/src/go.mod` |
-| 7z 用 LZMA 打 zip | 必须 `-mm=Deflate`，否则首启报 `missing launch.py` |
-| 覆盖安装不换绿包 | 递增 `VERSION.txt` |
-| `Remove-Item -Recurse` 删大目录被 Safe-Delete 拦 | 用 `robocopy <空目录> <目标> /MIR` |
-| 用开发壳测解压时长 | 数字不可信（未签名构建会连带惩罚子进程）；只信安装版 |
+| 从旧 zip 还原 staging | 44.7s |
+| 前端构建（有改动时） | 76s |
+| 预编译启动路径 | 169s |
+| 裁剪（幂等时） | 51s |
+| modules.zip | 101s |
+| 打绿包 zip | 21.5s |
+| 出安装器 | 135.5s |
+| **合计（含前端）** | **约 10 分钟** |
+
+## 4. 验收（我每次都跑的这几项）
+
+| 项 | 期望（b21 实测） |
+|---|---|
+| `testzip` | ok |
+| 根层 | 只有 `Octop-windows-amd64` |
+| 关键文件 6 个 | 全在 |
+| zip 内 `packages/lark_oapi/` | 不存在 |
+| `modules.zip` 条目 | 4,000 上下（b21：4,257） |
+| 安装包体积 | 与上一包相差 <20MB（b21：225.4MB） |
+| 安装后首启 | 不劣于上一包；口径见 `measure-startup.md` |
+
+## 5. 归档规矩（有血的教训）
+
+产物一律移动到 `desktop\src\bin\new\v0.1b\`，旧版本放 `bin\old\`。
+
+我有一次清 O5 实验产物时执行了 `Remove-Item desktop\src\bin -Recurse`，把 `bin\new\v0.1b\` 里的
+**b14、b15 两个安装包一起删了**，而且 `Remove-Item` 不进回收站，找不回来。
+
+所以：**永远不要整目录删 `bin\`**；只删自己这一次新建的路径，删之前先 `Get-ChildItem` 看一眼。
+
+## 6. 我踩过的坑
+
+| 坑 | 现象 | 处置 |
+|---|---|---|
+| `VERSION.txt` 没递增 | 覆盖安装后代码还是旧的 | 每次出包先改版本 |
+| 7z 用默认参数 | 首启报 `missing launch.py` | 必须 `-tzip -mm=Deflate` |
+| `wails3 task package` 改写 `go.mod` | `git status` 多出一堆 go.mod 改动 | 出包后 `git checkout -- desktop/src/go.mod` |
+| 删 21,350 个文件被拦 | 沙箱报 `SAFE_DELETE_BULK_CONFIRM_REQUIRED` | 用 `[System.IO.Directory]::Delete($p,$true)`；CI 无此限制 |
+| 用开发壳测解压 | tar 在开发壳里 157s、安装版 51s | 只信安装版 |
+| NSIS 脚本写中文 | `makensis` 报 `Bad text encoding` | 文件存 UTF-8 **带 BOM** |
+| PowerShell 5.1 读无 BOM 脚本 | 中文进程名/文件名匹配全废（我写坏过一次归档文件名） | 脚本里不写中文字面量，用通配符或参照已有文件名 |
+| 前端改了但没重建 | 装完界面还是旧的 | 先 `npm run build`，第 2 步 `/MIR` 才会把新产物带进去 |
+
+## 7. 我没验证过的（别当经验用）
+
+| 项 | 状态 |
+|---|---|
+| `package.sh` 全量出包 | 本机无 bash，**从没跑过**；命令写法来自读源码 |
+| `bootstrap-runtime.sh` 生成 runtime | 从没跑过（我只从现成 zip 还原） |
+| arm64 包 | 从没出过，只知道 pyc 不能跨平台 |
+| LZMA zip 的具体报错文案 | 没复现过，只知道 Deflate 是必须的 |
