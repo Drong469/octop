@@ -430,13 +430,34 @@ export function ModelListEditor({
     return () => window.cancelAnimationFrame(frame);
   }, [isFormVisible, editingModelId, adding]);
 
+  // 进入时按「启用优先」排一次序，之后冻结：切换开关时行不会当场跳位。
+  // 需要重排时关闭再打开面板即可（编辑用的是 destroyOnHidden 的 Drawer）。
+  const entryOrderRef = useRef<string[] | null>(null);
+  if (entryOrderRef.current === null && models.length > 0) {
+    entryOrderRef.current = [...models]
+      .sort(
+        (a, b) =>
+          Number(b.enabled !== false) - Number(a.enabled !== false),
+      )
+      .map((m) => m.id);
+  }
+
   const filteredModels = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    if (!query) return models;
-    return models.filter(
-      (m) =>
-        m.id.toLowerCase().includes(query) ||
-        m.name.toLowerCase().includes(query),
+    const matched = query
+      ? models.filter(
+          (m) =>
+            m.id.toLowerCase().includes(query) ||
+            m.name.toLowerCase().includes(query),
+        )
+      : models;
+    const order = entryOrderRef.current;
+    if (!order) return matched;
+    const rank = new Map(order.map((id, index) => [id, index]));
+    return [...matched].sort(
+      (a, b) =>
+        (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
+        (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER),
     );
   }, [models, searchQuery]);
 

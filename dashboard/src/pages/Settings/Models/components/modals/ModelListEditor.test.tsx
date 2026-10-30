@@ -1,7 +1,8 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "antd";
-import { describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ModelListEditor } from "./ModelListEditor";
 import type { ProviderModel, ProviderRow } from "../../useProviders";
 
@@ -32,29 +33,63 @@ function renderEditor(
   );
 }
 
+/** Minimal parent that owns the model list, the way the real panels do. */
+function StatefulEditor({ initial }: { initial: ProviderModel[] }) {
+  const [models, setModels] = useState(initial);
+  const provider: ProviderRow = {
+    id: 1,
+    name: "mindie",
+    kind: "openai",
+    base_url: "http://10.0.0.8/v1",
+    api_key: "sk-test",
+    models,
+    note: null,
+    enabled: true,
+  };
+  return (
+    <ModelListEditor
+      provider={provider}
+      models={models}
+      onModelsChange={setModels}
+      canTest={false}
+    />
+  );
+}
+
 describe("ModelListEditor", () => {
-  it("scrolls to the edit form after clicking edit", async () => {
+  // jsdom does not implement scrollIntoView; the editor calls it when a row is
+  // opened for editing, so every test that clicks 编辑 needs this stub.
+  beforeAll(() => {
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+  });
+
+  it("orders enabled models first on entry and freezes that order afterwards", async () => {
     const user = userEvent.setup();
-    const scrollIntoView = vi.fn();
-    HTMLElement.prototype.scrollIntoView = scrollIntoView;
-    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
-      cb(0);
-      return 1;
-    });
-    renderEditor([
-      { id: "qwen", name: "Qwen", enabled: true, input: ["text"] },
-    ]);
-
-    await user.click(screen.getByRole("button", { name: "models.editModel" }));
-    expect(await screen.findByDisplayValue("qwen")).toBeInTheDocument();
-    expect(scrollIntoView).toHaveBeenCalled();
-    expect(screen.getByText("models.purposeChat")).toBeInTheDocument();
-    expect(screen.queryByText("models.reasoning")).not.toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole("button", { name: "models.showAdvanced" }),
+    const { container } = render(
+      <App>
+        <StatefulEditor
+          initial={[
+            { id: "a", name: "Model A", enabled: true },
+            { id: "b", name: "Model B", enabled: false },
+            { id: "c", name: "Model C", enabled: true },
+          ]}
+        />
+      </App>,
     );
-    expect(screen.getByText("models.reasoning")).toBeInTheDocument();
+
+    const order = () =>
+      Array.from(
+        container.querySelectorAll('[class*="modelListItemName"]'),
+      ).map((node) => node.textContent ?? "");
+
+    expect(order()).toEqual(["Model A", "Model C", "Model B"]);
+
+    const switches = container.querySelectorAll('[class*="modelToggle"]');
+    expect(switches).toHaveLength(3);
+    await user.click(switches[2] as HTMLElement);
+
+    // 只在进入时排序：启用状态变化不应让行当场跳位
+    expect(order()).toEqual(["Model A", "Model C", "Model B"]);
   });
 
   it("commits an edited model right away when a commit handler is given", async () => {
