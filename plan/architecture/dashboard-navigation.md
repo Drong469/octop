@@ -11,7 +11,7 @@
 | 分组 | 条目（从左到右） |
 |---|---|
 | —（顶部无标题） | 对话、专家、自动化任务、Token 用量 |
-| 设置 | 个性化、记忆、渠道、连接器、技能包、知识库 |
+| 设置 | 个性化、记忆、渠道、技能·连接器、知识库 |
 | 控制 | 工作台、ACP 协作 |
 | 管理 | 模型、插件、安全防护 |
 
@@ -19,7 +19,18 @@
 
 由 `dashboard/src/layouts/settingsNav.ts` 生成：
 
-账户、个性化、记忆、渠道、连接器、技能包、知识库、ACP 协作、快捷键、模型、插件、安全防护。
+系统：账户；个人：个性化、记忆、渠道、技能·连接器；协作：ACP 协作；管理：快捷键、模型、知识库、插件、安全防护。
+
+## 技能·连接器页
+
+`dashboard/src/pages/Agent/Connectors/index.tsx` 的 `CONNECTOR_TABS`：
+
+| tab | 内容 |
+|---|---|
+| 已启用连接器 | 已创建的连接器实例 |
+| 内置连接器 | 目录内置的连接器 |
+| 自定义连接器 | `CustomMcpTab`（自定义 MCP 服务） |
+| 技能包 | `SkillPackagesPanel`，与 `/skill-packages` 同一份内容，需要 `skill_packages` 权限 |
 
 ## 记忆页
 
@@ -53,6 +64,7 @@
 | `admin-storage` | `/admin/backend` | 侧边栏·管理、设置中心 | 高级配置，不对最终用户开放 | 取消两处注释 |
 | `admin-advanced` | `/admin/advanced` | 侧边栏·管理、设置中心 | 同上 | 取消两处注释 |
 | `bridge` | `/bridge` | 侧边栏·设置 | Beta，未交付 | 取消 `sidebarNav.tsx` 中 settings 组的注释 |
+| `skill-packages` | `/skill-packages` | 侧边栏·设置、设置中心 | 入口并入「技能·连接器」页的技能包 tab | 取消两处注释，恢复 `Package` 导入 |
 
 侧边栏的全部隐藏项同时登记在 `sidebarNav.test.ts` 的 `hidden` 清单里，作为"目录项总数减去故意隐藏项"的守卫；设置中心同理在 `settingsNav.test.ts` 断言 `paths` 不含这些路由。
 

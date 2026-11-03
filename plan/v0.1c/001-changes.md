@@ -36,6 +36,8 @@
 | R10 | 前端 | 记忆流水线与统计卡片是两个同名入口，目标页还不同；记忆沉淀 tab 与「待处理」卡片重复 | `pages/Agent/Memory/Overview.tsx`、`pages/Agent/Memory/Overview.module.less`、`pages/Agent/Memory/MemoryPanel.tsx` | 流水线取消跳转回归纯展示；卡片悬停改为位移 + 品牌阴影；记忆沉淀 tab 隐藏，改由待处理卡片进入 | ✅ 2026-11-03 |
 | R11 | 前端 | 记忆页「整理记录」「对话记录」两个 tab 没有使用场景 | `pages/Agent/Memory/MemoryPanel.tsx` | 注释两个 tab、内容分支与组件导入；顶部只剩 概览 / 用户画像 / 设置 | ✅ 2026-11-03 |
 | R12 | 后端 + 前端 | Windows 上技能包无法启用，提示「存储根目录须为 / 或工作区根目录」 | `infra/agents/manager.py`、`infra/agents/workspace/dir.py`、`tests/unit/agents/*`、`locales/{zh,en}.json` | 判定改为「技能包目录在 root_dir 之下即可」（盘符根、家目录、`~/.octop` 均可）；skills_dir 改传虚拟路径；提示语改为引导语。详见 `002-skill-package-windows.md` | ✅ 2026-11-03 |
+| R13 | 前端 | 设置中心左栏「知识库」挂在「个人」组，与模型、插件同属资源管理 | `layouts/settingsNav.ts`、`layouts/settingsNav.test.ts`、`../architecture/dashboard-navigation.md` | 条目移入「管理」组，排在「模型」之后、「插件」之前；补分组归属断言 | ✅ 2026-11-03 |
+| R14 | 前端 | 技能包与连接器是两个独立入口，技能包在高频使用场景之外 | `layouts/settingsNav.ts`、`layouts/sidebarNav.tsx`、`pages/Agent/Connectors/{index.tsx,index.module.less}`、`pages/SkillPackages/index.tsx`、`locales/{zh,en}.json`、`sidebarNav.test.ts`、`settingsNav.test.ts` | 两处导航入口合并为「技能·连接器」；连接器页新增第 4 个 tab「技能包」，复用抽出的 `SkillPackagesPanel`；`/skill-packages` 路由保留直输可达 | ✅ 2026-11-03 |
 
 ## 3. 决策记录
 
@@ -51,6 +53,7 @@
 | D6 | 2026-11-02 | 记忆树隐藏 tab，但内容保留为带返回按钮的独立视图 | antd Tabs 的 `items` 同时决定头与内容，直接删 tab 会让画像里的「去记忆库」跳进空白页；拆出内容渲染是成本最低且可回退的做法 |
 | D7 | 2026-11-03 | 记忆流水线的「对话记忆」「待处理」取消跳转，入口只保留统计卡片 | 同屏两个同名入口指向不同页面（流水线跳对话记录、卡片跳原始素材），保留两个只会造成歧义；流水线回归纯展示 |
 | D8 | 2026-11-03 | 技能包挂载改按「包目录能否表达为 backend 虚拟路径」判断，不再看 root 的字面值 | 只要包目录在 root_dir 之下就能挂（盘符根、家目录、`~/.octop` 都行），跨盘明确拒绝；工作区受限的后端不再假性通过（原实现能过校验，但运行时抛 `PermissionError`） |
+| D9 | 2026-11-03 | 技能包并入连接器页做第 4 个 tab，入口改名「技能·连接器」；隐藏导航入口但保留 `/skill-packages` 路由 | 技能包与连接器都服务「专家能力装配」，分列两个入口让用户在设置之间来回跳；页面路由保留可直输，回退只需取消两处导航注释 |
 
 ## 4. 非显然结论
 
@@ -70,6 +73,10 @@
 
 1. **模块是否在 `packages/modules.zip` 里**：启动路径导入到的模块会被收进 zip 且优先于磁盘，改了必须重新打包。本次的 `proactive_care_config` 与 `proactive/scheduler` 不在启动路径上（zip 列表零命中），覆盖磁盘即可。
 2. **`packages/octop/**/__pycache__/*.pyc` 是 unchecked-hash 预编译**（`flags=1`）：Python 不校验源文件，覆盖 `.py` 后旧字节码仍生效。改完必须删掉对应 `__pycache__/*.pyc`。详见 `002-skill-package-windows.md`。
+
+### R14 · 把自带 `PageShell` 的页面塞进 tab
+
+`SkillPackagesPage` 拆成 `SkillPackagesPanel`（内容本体）与薄壳（`PageShell` 提供标题、副标题与 `fill`）。嵌入 tab 时由连接器页提供外层 `PageShell`，高度要自己补：`PageShell.Tabbed` 的 `.tabbedBody` 是普通块级滚动容器，不是 flex 容器，只挂 `pageShellStyles.fillChild`（`flex:1`）撑不开；`Connectors/index.module.less` 的 `.fillTab` 补 `height:100%`，移动端回落 `auto`。同类页面（Channels、Memory）能直接用 `fillChild`，是因为它们的内容容器本身就是 `display:flex` 的 `PageShell` 内容区。
 
 ### R11 · 隐藏后完全不可达
 

@@ -280,6 +280,7 @@
     "experts": "专家",
     "tasks": "自动化任务",
     "connectors": "连接器",
+    "connectorsSkills": "技能·连接器",
     "bridge": "云端协同",
     "acp": "ACP 协作",
     "agents": "专家",
@@ -6394,8 +6395,8 @@
       "subtitle": "创建和管理专家定期执行的计划任务，也可立刻手动运行"
     },
     "connectors": {
-      "title": "连接器",
-      "subtitle": "连接文档、网盘与邮箱，并在对话中按需使用"
+      "title": "技能·连接器",
+      "subtitle": "连接文档、网盘与邮箱，管理技能包，并在对话中按需使用"
     },
     "acp": {
       "title": "ACP 协作",

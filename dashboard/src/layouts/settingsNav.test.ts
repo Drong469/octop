@@ -46,6 +46,16 @@ describe("buildSettingsNav", () => {
     // 用户入口隐藏，URL 保留。
     expect(paths).not.toContain("/admin/users");
     expect(isSettingsPath("/admin/users")).toBe(true);
+    // 知识库挂在「管理」组，不在「个人」组。
+    const personal = groups.find((group) => group.id === "personal");
+    const admin = groups.find((group) => group.id === "admin");
+    expect(personal?.items.map((item) => item.path)).not.toContain(
+      "/knowledge-bases",
+    );
+    expect(admin?.items.map((item) => item.path)).toContain("/knowledge-bases");
+    // 技能包入口并入「技能·连接器」页的 tab，URL 保留。
+    expect(paths).not.toContain("/skill-packages");
+    expect(isSettingsPath("/skill-packages")).toBe(true);
     // Working surfaces never live in the settings center.
     expect(paths).not.toContain("/workbench");
     expect(paths).not.toContain("/remote-desktop");

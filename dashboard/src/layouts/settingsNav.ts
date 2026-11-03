@@ -101,21 +101,17 @@ const SETTINGS_NAV_GROUPS: GroupDef[] = [
       {
         key: "connectors",
         path: "/connectors",
-        labelKey: "nav.connectors",
+        labelKey: "nav.connectorsSkills",
         perm: PERM.connectors,
       },
-      {
-        key: "skill-packages",
-        path: "/skill-packages",
-        labelKey: "nav.skillPackages",
-        perm: PERM.skillPackages,
-      },
-      {
-        key: "knowledge-bases",
-        path: "/knowledge-bases",
-        labelKey: "nav.knowledgeBases",
-        perm: PERM.knowledgeBasesPage,
-      },
+      // 技能包入口并入「技能·连接器」页的 tab；`/skill-packages` 路由保留，直输可达。
+      // 恢复：取消本段注释即可。
+      // {
+      //   key: "skill-packages",
+      //   path: "/skill-packages",
+      //   labelKey: "nav.skillPackages",
+      //   perm: PERM.skillPackages,
+      // },
     ],
   },
   {
@@ -153,6 +149,12 @@ const SETTINGS_NAV_GROUPS: GroupDef[] = [
         path: "/admin/models",
         labelKey: "nav.models",
         perm: PERM.modelsPage,
+      },
+      {
+        key: "knowledge-bases",
+        path: "/knowledge-bases",
+        labelKey: "nav.knowledgeBases",
+        perm: PERM.knowledgeBasesPage,
       },
       // 存储入口隐藏（功能保留）：`/admin/backend` 路由与页面均未删除，
       // 需要恢复时取消本段注释即可。

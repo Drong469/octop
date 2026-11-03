@@ -16,7 +16,7 @@ import {
   Sparkles,
   Puzzle,
   Notebook,
-  Package,
+  // Package,  技能包入口并入「技能·连接器」：恢复时取消本行注释。
   // HardDrive,  存储入口隐藏（功能保留）：恢复时取消本行注释。
   GraduationCap,
   Shield,
@@ -203,17 +203,19 @@ export function buildNavSections(
       key: "connectors",
       path: "/connectors",
       icon: <Link2 size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.connectors",
+      labelKey: "nav.connectorsSkills",
     });
   }
-  if (navAllowed(user, "skill-packages")) {
-    settingsItems.push({
-      key: "skill-packages",
-      path: "/skill-packages",
-      icon: <Package size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.skillPackages",
-    });
-  }
+  // 技能包入口并入「技能·连接器」页的 tab；`/skill-packages` 路由保留，直输可达。
+  // 恢复：取消本段注释即可。
+  // if (navAllowed(user, "skill-packages")) {
+  //   settingsItems.push({
+  //     key: "skill-packages",
+  //     path: "/skill-packages",
+  //     icon: <Package size={iconSize} strokeWidth={iconStroke} />,
+  //     labelKey: "nav.skillPackages",
+  //   });
+  // }
   if (navAllowed(user, "knowledge-bases")) {
     settingsItems.push({
       key: "knowledge-bases",

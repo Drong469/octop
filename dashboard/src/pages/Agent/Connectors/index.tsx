@@ -11,6 +11,7 @@ import {
   Download,
   ExternalLink,
   Link2,
+  Package,
   Plug,
   Plus,
   RefreshCw,
@@ -20,7 +21,8 @@ import {
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 
-import PageShell from "../../../layouts/PageShell";
+import PageShell, { pageShellStyles } from "../../../layouts/PageShell";
+import { SkillPackagesPanel } from "../../SkillPackages";
 import TabBar, { type TabBarItem } from "../../../components/TabLabel/TabBar";
 import StreamSetupGuide from "../../../components/StreamSetupGuide/StreamSetupGuide";
 import { OctopEmptyMascot } from "../../../components/EmptyState/OctopEmptyMascot";
@@ -2246,16 +2248,19 @@ function ConnectorConfigDrawer({
   );
 }
 
-type ConnectorTab = "enabled" | "builtin" | "custom";
+type ConnectorTab = "enabled" | "builtin" | "custom" | "skills";
 
 const CONNECTOR_TABS: TabBarItem<ConnectorTab>[] = [
   { key: "enabled", labelKey: "connectors.tabEnabled", icon: Link2 },
   { key: "builtin", labelKey: "connectors.tabBuiltin", icon: Blocks },
   { key: "custom", labelKey: "connectors.tabCustom", icon: Wrench },
+  { key: "skills", labelKey: "skillPackages.title", icon: Package },
 ];
 
 export default function ConnectorsPage() {
   const { t } = useTranslation();
+  const user = useCurrentUser();
+  const canSkills = userCan(user, "skill-packages");
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<ConnectorTab>("enabled");
   const [drawerEntry, setDrawerEntry] = useState<ConnectorCatalogEntry | null>(
@@ -2339,7 +2344,11 @@ export default function ConnectorsPage() {
       subtitle={t("pageShell.connectors.subtitle")}
       tabBar={
         <TabBar
-          tabs={CONNECTOR_TABS}
+          tabs={
+            canSkills
+              ? CONNECTOR_TABS
+              : CONNECTOR_TABS.filter((tab) => tab.key !== "skills")
+          }
           activeKey={activeTab}
           onChange={(key) => {
             if (key === "custom") setCustomFocusServerName(null);
@@ -2348,7 +2357,11 @@ export default function ConnectorsPage() {
         />
       }
     >
-      {activeTab === "custom" ? (
+      {activeTab === "skills" ? (
+        <div className={`${pageShellStyles.fillChild} ${styles.fillTab}`}>
+          <SkillPackagesPanel />
+        </div>
+      ) : activeTab === "custom" ? (
         <CustomMcpTab focusServerName={customFocusServerName} />
       ) : activeTab === "enabled" ? (
         loading ? (

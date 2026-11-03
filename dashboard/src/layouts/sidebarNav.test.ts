@@ -55,6 +55,8 @@ describe("sidebarNav", () => {
       "admin-users",
       "bridge",
       "remote-desktop",
+      // 技能包入口并入「技能·连接器」页的 tab。
+      "skill-packages",
     ];
     const missing = [...SIDEBAR_NAV_KEYS].filter((key) => !keys.includes(key));
     expect(missing.sort()).toEqual(hidden);

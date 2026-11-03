@@ -1085,3 +1085,15 @@
 .customMcpFooterSaveOnly {
   justify-content: flex-end;
 }
+
+/* 技能包 tab：面板自己管内部滚动，撑满 tab 主体。 */
+.fillTab {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+
+  @media (max-width: 767px) {
+    height: auto;
+  }
+}

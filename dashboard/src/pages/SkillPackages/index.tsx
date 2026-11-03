@@ -157,7 +157,8 @@ function PackageIconPicker({
   );
 }
 
-export default function SkillPackagesPage() {
+/** 技能包内容本体，供独立页与「技能·连接器」页的 tab 复用。 */
+export function SkillPackagesPanel() {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const { viewMode, setViewMode, showCardView } = useCardTableView("card");
@@ -580,11 +581,7 @@ export default function SkillPackagesPage() {
   const showEmptyGuide = !loading && packages.length === 0;
 
   return (
-    <PageShell
-      title={t("skillPackages.title")}
-      subtitle={isMobile ? undefined : t("skillPackages.subtitle")}
-      fill
-    >
+    <>
       {loading && packages.length === 0 ? (
         <div className={styles.emptyLayout}>
           <div className={styles.centered}>
@@ -1090,6 +1087,20 @@ export default function SkillPackagesPage() {
           />
         ) : null}
       </Drawer>
+    </>
+  );
+}
+
+export default function SkillPackagesPage() {
+  const { t } = useTranslation();
+  const isMobile = useIsMobile();
+  return (
+    <PageShell
+      title={t("skillPackages.title")}
+      subtitle={isMobile ? undefined : t("skillPackages.subtitle")}
+      fill
+    >
+      <SkillPackagesPanel />
     </PageShell>
   );
 }

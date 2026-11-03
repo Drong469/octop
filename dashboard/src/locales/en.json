@@ -280,6 +280,7 @@
     "experts": "Experts",
     "tasks": "Automation",
     "connectors": "Connectors",
+    "connectorsSkills": "Skills · Connectors",
     "bridge": "Cloud collab",
     "acp": "ACP Collaboration",
     "agents": "Agents",
@@ -6394,8 +6395,8 @@
       "subtitle": "Create and manage scheduled tasks for your experts, or run one immediately"
     },
     "connectors": {
-      "title": "Connectors",
-      "subtitle": "Connect docs, cloud storage, and email, then use them in chat as needed"
+      "title": "Skills · Connectors",
+      "subtitle": "Connect docs, cloud storage, and email; manage skill packages, then use them in chat as needed"
     },
     "acp": {
       "title": "ACP Collaboration",
