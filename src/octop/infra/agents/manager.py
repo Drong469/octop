@@ -2398,18 +2398,52 @@ class AgentManager:
         self.persist_harness_config(agent_id, cfg)
         self.sync_effective_tools_disabled(agent_id)
 
-    def _resolve_skill_package_dirs(self, agent_id: str) -> list[str]:
-        """Resolve persisted package ids to existing absolute package skill directories."""
+    def _skill_package_roots(self, package_ids: Sequence[str]) -> list[Path]:
+        """Host skill directories for *package_ids*; unknown packages are skipped."""
         store = SkillPackageStore(
             repo=self._repos.skill_package_repo,
             root=self._paths.skill_packages_dir,
         )
-        roots: list[str] = []
-        for package_id in skill_package_ids_list(self.get_config(agent_id)):
+        roots: list[Path] = []
+        for package_id in package_ids:
             if self._repos.skill_package_repo.get(package_id) is None:
                 continue
-            roots.append(str(store.package_skills_dir(package_id).resolve()))
+            roots.append(store.package_skills_dir(package_id).resolve())
         return roots
+
+    def _resolve_skill_package_dirs(self, agent_id: str) -> list[str]:
+        """Resolve persisted package ids to existing absolute package skill directories."""
+        return [
+            str(root)
+            for root in self._skill_package_roots(
+                skill_package_ids_list(self.get_config(agent_id))
+            )
+        ]
+
+    def _skill_package_dirs_for_harness(
+        self,
+        package_roots: Sequence[Path],
+        backend: Any,
+    ) -> list[str]:
+        """Rewrite package roots into the ``/``-rooted form the harness expects.
+
+        The harness only treats ``/``-prefixed strings as absolute, so a Windows
+        host path (``C:\\Users\\…``) must arrive as ``/Users/…``. Roots the
+        backend cannot express are dropped; callers gate on
+        :meth:`_backend_supports_host_skill_packages` first.
+        """
+        from octop.infra.agents.workspace.dir import (  # noqa: PLC0415
+            backend_virtual_path,
+            local_backend_root_dir,
+        )
+
+        root_dir = local_backend_root_dir({"backend": backend})
+        dirs: list[str] = []
+        for host in package_roots:
+            virtual = backend_virtual_path(host, root_dir=root_dir)
+            if virtual:
+                dirs.append(virtual)
+        return dirs
 
     @staticmethod
     def _normalize_skills_dir_config(value: Any) -> list[str]:
@@ -2430,13 +2464,22 @@ class AgentManager:
         spec: Any,
         *,
         workspace_dir: Path | None = None,
+        package_roots: Sequence[str | Path] | None = None,
     ) -> bool:
-        """Local backends that can mount global package host paths via skills_dir.
+        """Local backends whose root can express the package skill directories.
 
-        POSIX defaults use ``root_dir='/'``. Windows defaults scope the backend to
-        the agent workspace (``root_dir='/'`` is unsafe across drives) — both are
-        local host backends and may attach absolute ``skills_dir`` package roots.
+        The harness reads ``skills_dir`` entries as ``/``-rooted paths, so a
+        package root is mountable when it can be rewritten relative to the
+        backend root: POSIX ``/`` and Windows drive roots (``C:/``) cover their
+        whole drive, a scoped backend covers only its workspace. Pass
+        *package_roots* to check the actual directories; without it the answer
+        only describes the backend shape.
         """
+        from octop.infra.agents.workspace.dir import (  # noqa: PLC0415
+            backend_virtual_path,
+            is_host_root_sentinel,
+        )
+
         if not isinstance(spec, dict):
             return False
         kind = str(spec.get("type") or "").lower()
@@ -2445,7 +2488,12 @@ class AgentManager:
         root_dir = str(spec.get("root_dir") or "").strip()
         if not root_dir:
             return False
-        if root_dir == "/":
+        if package_roots:
+            return all(
+                backend_virtual_path(root, root_dir=root_dir)
+                for root in package_roots
+            )
+        if is_host_root_sentinel(root_dir):
             return True
         if workspace_dir is None:
             return False
@@ -2499,6 +2547,7 @@ class AgentManager:
         if normalized_ids and not self._backend_supports_host_skill_packages(
             self._backend_spec_for_row(row),
             workspace_dir=workspace_dir,
+            package_roots=self._skill_package_roots(normalized_ids),
         ):
             raise OctopError(
                 ErrorCode.SKILL_PACKAGE_BACKEND_UNSUPPORTED,
@@ -2525,12 +2574,18 @@ class AgentManager:
         cfg = self.get_config(agent_id)
         backend = self._backend_spec_for_row(row)
         workspace_dir = self.resolve_workspace_dir(agent_id)
+        package_roots = self._skill_package_roots(skill_package_ids_list(cfg))
         supports_packages = self._backend_supports_host_skill_packages(
             backend,
             workspace_dir=workspace_dir,
+            package_roots=package_roots,
         )
         configured = self._normalize_skills_dir_config(cfg.get("skills"))
-        package_dirs = self._resolve_skill_package_dirs(agent_id) if supports_packages else []
+        package_dirs = (
+            self._skill_package_dirs_for_harness(package_roots, backend)
+            if supports_packages
+            else []
+        )
         skill_dirs = configured + package_dirs
         config = getattr(agent, "config", None)
         if config is None:
@@ -3793,11 +3848,15 @@ class AgentManager:
         plugin_skills_disabled: set[str] = set()
         if not team_host:
             configured_skill_dirs = self._normalize_skills_dir_config(cfg.get("skills"))
+            package_roots = self._skill_package_roots(
+                skill_package_ids_list(cfg)
+            )
             package_skill_dirs = (
-                self._resolve_skill_package_dirs(row.agent_id)
+                self._skill_package_dirs_for_harness(package_roots, backend)
                 if self._backend_supports_host_skill_packages(
                     backend,
                     workspace_dir=workspace_dir,
+                    package_roots=package_roots,
                 )
                 else []
             )

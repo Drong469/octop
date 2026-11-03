@@ -45,7 +45,7 @@ def _running_on_windows() -> bool:
     return os.name == "nt"
 
 
-def _is_host_root_sentinel(root: str | Path | None) -> bool:
+def is_host_root_sentinel(root: str | Path | None) -> bool:
     """True when *root* means the whole host filesystem (not a jail).
 
     POSIX uses ``/``. Windows uses a drive root such as ``C:/`` (what
@@ -86,7 +86,7 @@ def local_backend_root_dir(cfg: dict[str, Any] | None) -> str | None:
 
 def uses_scoped_workspace_default(cfg: dict[str, Any] | None) -> bool:
     root_raw = local_backend_root_dir(cfg)
-    return root_raw is not None and not _is_host_root_sentinel(root_raw)
+    return root_raw is not None and not is_host_root_sentinel(root_raw)
 
 
 def _ensure_dir(path: Path) -> bool:
@@ -100,7 +100,7 @@ def _ensure_dir(path: Path) -> bool:
 def neutralize_unwritable_local_root(cfg: dict[str, Any]) -> dict[str, Any]:
     """If scoped ``root_dir`` cannot be created, fall back to host root ``/``."""
     root = local_backend_root_dir(cfg)
-    if root is None or _is_host_root_sentinel(root):
+    if root is None or is_host_root_sentinel(root):
         return cfg
     try:
         Path(root).expanduser().resolve().mkdir(parents=True, exist_ok=True)
@@ -145,7 +145,7 @@ def agent_host_data_dirs(
     candidates.append(paths.agent_workspace(agent_id))
     candidates.append(paths.root / SCOPED_WORKSPACE_DIRNAME / agent_id)
     root_raw = local_backend_root_dir(cfg)
-    if root_raw is not None and not _is_host_root_sentinel(root_raw):
+    if root_raw is not None and not is_host_root_sentinel(root_raw):
         try:
             root = Path(root_raw).expanduser().resolve()
         except OSError:
@@ -294,7 +294,7 @@ def default_agent_workspace_dir(
     Not what harness receives.
     """
     root_raw = local_backend_root_dir(cfg)
-    if root_raw is not None and not _is_host_root_sentinel(root_raw):
+    if root_raw is not None and not is_host_root_sentinel(root_raw):
         try:
             root = Path(root_raw).expanduser().resolve()
         except OSError:
@@ -354,6 +354,34 @@ def _path_under(child: Path, root: Path) -> bool:
         return False
 
 
+def backend_virtual_path(
+    host_path: str | Path,
+    *,
+    root_dir: str | Path | None,
+) -> str | None:
+    """Express a host path the way the harness backend expects it.
+
+    The harness treats only ``/``-prefixed strings as absolute, so a Windows
+    path such as ``C:\\Users\\…`` must become ``/Users/…`` before it reaches
+    ``skills_dir``. Any path under ``root_dir`` can be expressed; ``None``
+    means it sits on another drive or outside the root.
+    """
+    root_text = str(root_dir or "").strip()
+    if not root_text:
+        return None
+    host = Path(host_path).expanduser()
+    if not host.is_absolute():
+        return None
+    if root_text in ("/", "\\"):
+        return host.as_posix()
+    try:
+        rel = _relative_under(host, Path(root_text).expanduser())
+    except (OSError, ValueError):
+        return None
+    text = rel.as_posix()
+    return "/" if text in ("", ".") else f"/{text}"
+
+
 def resolve_workspace_host_path(raw: str, cfg: dict[str, Any] | None = None) -> Path:
     """Map persisted ``workspace_dir`` to an on-disk path for Octop host FS ops.
 
@@ -368,7 +396,7 @@ def resolve_workspace_host_path(raw: str, cfg: dict[str, Any] | None = None) -> 
         return Path(text).expanduser().resolve()
 
     root_raw = local_backend_root_dir(cfg)
-    if root_raw is None or _is_host_root_sentinel(root_raw):
+    if root_raw is None or is_host_root_sentinel(root_raw):
         return Path(text).expanduser().resolve()
 
     root = Path(root_raw).expanduser().resolve()
@@ -446,7 +474,7 @@ def agent_facing_workspace_root(
         return ""
     if text == "/" or text.startswith("/.octop/"):
         return text if text != "/" else "/"
-    if not virtual_mode or root_dir is None or _is_host_root_sentinel(root_dir):
+    if not virtual_mode or root_dir is None or is_host_root_sentinel(root_dir):
         return text
     try:
         ws = Path(text).expanduser().resolve()
@@ -570,6 +598,7 @@ __all__ = [
     "WORKSPACE_DEFAULT_ROOT_KEY",
     "agent_auth_dir",
     "apply_default_workspace_root",
+    "backend_virtual_path",
     "builtin_workspace_root",
     "agent_facing_workspace_dir_from_config",
     "agent_host_data_dirs",
@@ -578,6 +607,7 @@ __all__ = [
     "default_agent_workspace_dir",
     "harness_workspace_path",
     "host_system_dir",
+    "is_host_root_sentinel",
     "join_agent_facing",
     "local_backend_root_dir",
     "neutralize_unwritable_local_root",

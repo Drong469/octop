@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -31,6 +32,25 @@ def test_skill_package_ids_list_keeps_only_non_empty_list_items() -> None:
     assert skill_package_ids_list({"skill_package_ids": "PACK01"}) == []
 
 
+def _covering_root(path: Path) -> str:
+    """Backend root that contains *path*: drive root on Windows, ``/`` elsewhere."""
+    return f"{path.drive}/" if os.name == "nt" else "/"
+
+
+def _harness_resolves_to(entry: str, *, root_dir: str, workspace: Path, target: Path) -> bool:
+    """True when the harness maps *entry* back onto *target* on disk."""
+    from octop_harness.backends import resolve_backend
+    from octop_harness.backends.workspace import BackendWorkspace
+
+    backend = resolve_backend(
+        {"type": "local_shell", "root_dir": root_dir, "virtual_mode": True},
+        workspace_dir=workspace,
+        system_files_path=".octop",
+    )
+    facade = BackendWorkspace(backend, workspace, system_files_path=".octop")
+    return Path(facade.resolve_path(entry)).resolve() == target.resolve()
+
+
 @pytest.mark.asyncio
 async def test_persist_skill_package_ids_hot_syncs_without_reload(
     manager: AgentManager,
@@ -41,7 +61,15 @@ async def test_persist_skill_package_ids_hot_syncs_without_reload(
 
     agent_id = "AGENT01"
     package_id = "PACK01"
-    manager._repos.agent_repo.create(agent_id=agent_id, user_id=None, name="agent")
+    root_dir = _covering_root(manager.paths.skill_packages_dir)
+    manager._repos.agent_repo.create(
+        agent_id=agent_id,
+        user_id=None,
+        name="agent",
+        config_json=json.dumps(
+            {"backend": {"type": "local_shell", "root_dir": root_dir, "virtual_mode": True}}
+        ),
+    )
     manager._repos.skill_package_repo.create(
         id=package_id,
         name="Package",
@@ -60,8 +88,15 @@ async def test_persist_skill_package_ids_hot_syncs_without_reload(
     await manager.persist_skill_package_ids(agent_id, [package_id])
 
     assert manager.get_config(agent_id)["skill_package_ids"] == [package_id]
-    expected = str((manager.paths.skill_packages_dir / package_id / "skills").resolve())
-    assert fake_agent.config.skills_dir == [expected]
+    target = (manager.paths.skill_packages_dir / package_id / "skills").resolve()
+    entries = list(fake_agent.config.skills_dir or [])
+    assert len(entries) == 1
+    assert _harness_resolves_to(
+        entries[0],
+        root_dir=root_dir,
+        workspace=manager.resolve_workspace_dir(agent_id),
+        target=target,
+    )
     fake_agent.reload_subagents.assert_called_once_with()
     assert scheduled == []
     assert agent_id not in manager._reload_dirty
@@ -197,13 +232,10 @@ def test_backend_blocks_acp_outbound_allows_host_and_workspace_root(
 
 
 @pytest.mark.asyncio
-async def test_persist_skill_package_ids_accepts_workspace_scoped_backend(
+async def test_persist_skill_package_ids_rejects_workspace_scoped_backend(
     manager: AgentManager,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Default Windows agents use workspace root_dir, not '/'."""
-    from unittest.mock import MagicMock
-
+    """A workspace-scoped root cannot reach packages that live outside it."""
     agent_id = "AGENT01"
     package_id = "PACK01"
     workspace = manager.paths.ensure_agent_workspace(agent_id)
@@ -219,18 +251,11 @@ async def test_persist_skill_package_ids_accepts_workspace_scoped_backend(
     )
     manager._repos.skill_package_repo.create(id=package_id, name="Package", created_by="1")
 
-    fake_agent = MagicMock()
-    fake_agent.config = MagicMock()
-    fake_hm = MagicMock()
-    fake_hm.get_agent.return_value = MagicMock(agent=fake_agent)
-    manager._harness_manager = fake_hm
-    monkeypatch.setattr(manager, "_schedule_reload", lambda _aid: None)
+    with pytest.raises(OctopError) as exc_info:
+        await manager.persist_skill_package_ids(agent_id, [package_id])
 
-    await manager.persist_skill_package_ids(agent_id, [package_id])
-
-    assert manager.get_config(agent_id)["skill_package_ids"] == [package_id]
-    expected = str((manager.paths.skill_packages_dir / package_id / "skills").resolve())
-    assert fake_agent.config.skills_dir == [expected]
+    assert exc_info.value.code is ErrorCode.SKILL_PACKAGE_BACKEND_UNSUPPORTED
+    assert "skill_package_ids" not in manager.get_config(agent_id)
 
 
 @pytest.mark.asyncio
@@ -249,6 +274,7 @@ async def test_persist_skill_package_ids_rejects_unknown_package(
 def test_build_harness_config_includes_existing_skill_package_dirs(manager: AgentManager) -> None:
     package_id = "PACK01"
     agent_id = "AGENT01"
+    root_dir = _covering_root(manager.paths.skill_packages_dir)
     manager._repos.skill_package_repo.create(
         id=package_id,
         name="Package",
@@ -258,15 +284,32 @@ def test_build_harness_config_includes_existing_skill_package_dirs(manager: Agen
         agent_id=agent_id,
         user_id=None,
         name="agent",
-        config_json='{"skill_package_ids":["PACK01", "MISSING"]}',
+        config_json=json.dumps(
+            {
+                "skill_package_ids": ["PACK01", "MISSING"],
+                "backend": {
+                    "type": "local_shell",
+                    "root_dir": root_dir,
+                    "virtual_mode": True,
+                },
+            }
+        ),
     )
     row = manager.get_row(agent_id)
     assert row is not None
 
     cfg = manager._build_harness_config(row)
 
-    expected = str((manager.paths.skill_packages_dir / package_id / "skills").resolve())
-    assert expected in list(cfg.skills_dir or [])
+    target = (manager.paths.skill_packages_dir / package_id / "skills").resolve()
+    assert any(
+        _harness_resolves_to(
+            entry,
+            root_dir=root_dir,
+            workspace=manager.resolve_workspace_dir(agent_id),
+            target=target,
+        )
+        for entry in list(cfg.skills_dir or [])
+    )
     persisted = manager.get_row(agent_id)
     assert persisted is not None
     assert json.loads(persisted.skill_package_ids or "[]") == ["PACK01", "MISSING"]
