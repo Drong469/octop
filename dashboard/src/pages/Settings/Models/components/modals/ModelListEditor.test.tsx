@@ -9,6 +9,7 @@ import type { ProviderModel, ProviderRow } from "../../useProviders";
 function renderEditor(
   models: ProviderModel[],
   onCommitModels?: (models: ProviderModel[]) => void,
+  initialEditingModelId?: string | null,
 ) {
   const provider: ProviderRow = {
     id: 1,
@@ -28,6 +29,7 @@ function renderEditor(
         onModelsChange={vi.fn()}
         onCommitModels={onCommitModels}
         canTest={false}
+        initialEditingModelId={initialEditingModelId}
       />
     </App>,
   );
@@ -114,6 +116,85 @@ describe("ModelListEditor", () => {
     expect(onCommit.mock.calls[0][0]).toEqual([
       expect.objectContaining({ id: "qwen", name: "Qwen2" }),
     ]);
+  });
+
+  it("opens straight into the requested model's edit form", async () => {
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      cb(0);
+      return 1;
+    });
+    renderEditor(
+      [
+        { id: "qwen", name: "Qwen", enabled: true, input: ["text"] },
+        { id: "glm", name: "GLM", enabled: true, input: ["text"] },
+      ],
+      undefined,
+      "glm",
+    );
+
+    // 不用点行内按钮，进来就是编辑态，且填的是被点的那一行。
+    expect(await screen.findByDisplayValue("GLM")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("glm")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "models.saveEdit" }),
+    ).toBeInTheDocument();
+  });
+
+  it("re-opens the same model when the request repeats", async () => {
+    const scrollSpy = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrollSpy;
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      cb(0);
+      return 1;
+    });
+    const models = [
+      { id: "qwen", name: "Qwen", enabled: true, input: ["text"] },
+    ];
+    const provider: ProviderRow = {
+      id: 1,
+      name: "mindie",
+      kind: "openai",
+      base_url: "http://10.0.0.8/v1",
+      api_key: "sk-test",
+      models,
+      note: null,
+      enabled: true,
+    };
+    const view = render(
+      <App>
+        <ModelListEditor
+          provider={provider}
+          models={models}
+          onModelsChange={vi.fn()}
+          canTest={false}
+          initialEditingModelId="qwen"
+          focusNonce={1}
+        />
+      </App>,
+    );
+
+    expect(await screen.findByDisplayValue("Qwen")).toBeInTheDocument();
+    const before = scrollSpy.mock.calls.length;
+    expect(before).toBeGreaterThan(0);
+
+    // 同一个模型再点一次：nonce +1，表单重新填、滚动重新触发。
+    view.rerender(
+      <App>
+        <ModelListEditor
+          provider={provider}
+          models={models}
+          onModelsChange={vi.fn()}
+          canTest={false}
+          initialEditingModelId="qwen"
+          focusNonce={2}
+        />
+      </App>,
+    );
+
+    await waitFor(() =>
+      expect(scrollSpy.mock.calls.length).toBeGreaterThan(before),
+    );
+    expect(screen.getByDisplayValue("Qwen")).toBeInTheDocument();
   });
 
   it("stays local when no commit handler is given", async () => {

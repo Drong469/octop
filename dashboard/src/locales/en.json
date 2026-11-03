@@ -2880,7 +2880,6 @@
     "saved": "Security settings saved",
     "saveFailed": "Save failed",
     "saveAll": "Save all security settings",
-    "saveAllHint": "Saves every security tab (tool approval, filesystem, PII, command guard, skill scan). Running agents reload automatically.",
     "tabHitl": "Tool approval",
     "tabFilesystem": "Filesystem",
     "tabPii": "PII redaction",
@@ -3327,6 +3326,7 @@
     "modelDisabled": "Model \"{{name}}\" disabled",
     "toggleFailed": "Failed to toggle model state",
     "testConnection": "Test Connection",
+    "editModel": "Edit model",
     "testing": "Testing...",
     "testSuccess": "{{name}} connected, response {{time}}ms",
     "testFailed": "Test failed: {{error}}",
@@ -6472,7 +6472,7 @@
     },
     "security": {
       "title": "Security",
-      "subtitle": "Configure tool approval, command guard, file access, and PII protection"
+      "subtitle": "Choose which tools need your approval in chat"
     },
     "adminPlugins": {
       "title": "Plugin Management",

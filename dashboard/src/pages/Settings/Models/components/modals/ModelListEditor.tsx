@@ -63,6 +63,10 @@ interface ModelListEditorProps {
   /** API path prefix for test. Defaults to "/providers". */
   apiPrefix?: string;
   canTest?: boolean;
+  /** 从模型池直接点「编辑」进来时，列表就绪后自动进入该模型的编辑态。 */
+  initialEditingModelId?: string | null;
+  /** 每次点击都 +1：同一个模型重复点也要重新展开并滚动。 */
+  focusNonce?: number;
   localDownload?: LocalModelDownloadControl;
   onTestModel?: (
     modelId: string,
@@ -83,6 +87,8 @@ export function ModelListEditor({
   onCommitModels,
   apiPrefix = "/providers",
   canTest,
+  initialEditingModelId,
+  focusNonce = 0,
   localDownload,
   onTestModel,
 }: ModelListEditorProps) {
@@ -420,6 +426,21 @@ export function ModelListEditor({
   const isFormVisible = adding || isEditing;
   const hasApiKey = canTest ?? !!provider.api_key;
 
+  // 模型池点进来的「编辑」：等列表就绪后进入该模型的编辑态。
+  // `focusNonce` 每次点击都 +1，所以同一个模型再点一次也会重新展开并滚动
+  // （面板不重建，用户已改过的字段会被重新填回保存值）。
+  // 模型已不存在时静默跳过，面板仍按默认（列表 + 新增）打开。
+  const appliedNonceRef = useRef(-1);
+  useEffect(() => {
+    if (!initialEditingModelId) return;
+    if (appliedNonceRef.current === focusNonce) return;
+    const target = models.find((m) => m.id === initialEditingModelId);
+    // 列表还没就绪时不记账，等 models 到位再应用。
+    if (!target) return;
+    appliedNonceRef.current = focusNonce;
+    startEditing(target as ProviderModel & Record<string, unknown>);
+  }, [initialEditingModelId, focusNonce, models]);
+
   useEffect(() => {
     if (!isFormVisible) return;
     const el = formAnchorRef.current;
@@ -428,17 +449,14 @@ export function ModelListEditor({
       el.scrollIntoView({ behavior: "smooth", block: "center" });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [isFormVisible, editingModelId, adding]);
+  }, [isFormVisible, editingModelId, adding, focusNonce]);
 
   // 进入时按「启用优先」排一次序，之后冻结：切换开关时行不会当场跳位。
   // 需要重排时关闭再打开面板即可（编辑用的是 destroyOnHidden 的 Drawer）。
   const entryOrderRef = useRef<string[] | null>(null);
   if (entryOrderRef.current === null && models.length > 0) {
     entryOrderRef.current = [...models]
-      .sort(
-        (a, b) =>
-          Number(b.enabled !== false) - Number(a.enabled !== false),
-      )
+      .sort((a, b) => Number(b.enabled !== false) - Number(a.enabled !== false))
       .map((m) => m.id);
   }
 
@@ -798,61 +816,61 @@ export function ModelListEditor({
                                 : t("models.customReasoning")}
                             </Button>
                             <>
+                              <Form.Item
+                                name="reasoning_efforts"
+                                label={t(
+                                  "models.reasoningEfforts",
+                                  "支持的思考强度",
+                                )}
+                                style={{ marginBottom: 10 }}
+                              >
+                                <Select
+                                  mode="tags"
+                                  tokenSeparators={[","]}
+                                  placeholder="low, medium, high, max, xhigh"
+                                />
+                              </Form.Item>
+                              <div style={{ display: "flex", gap: 12 }}>
                                 <Form.Item
-                                  name="reasoning_efforts"
+                                  name="reasoning_default_effort"
                                   label={t(
-                                    "models.reasoningEfforts",
-                                    "支持的思考强度",
+                                    "models.reasoningDefaultEffort",
+                                    "默认强度",
                                   )}
-                                  style={{ marginBottom: 10 }}
+                                  style={{ flex: 1, marginBottom: 10 }}
+                                >
+                                  <Input placeholder="high" />
+                                </Form.Item>
+                                <Form.Item
+                                  name="reasoning_effort_type"
+                                  label={t(
+                                    "models.reasoningEffortType",
+                                    "强度类型",
+                                  )}
+                                  initialValue="enum"
+                                  style={{ flex: 1, marginBottom: 10 }}
                                 >
                                   <Select
-                                    mode="tags"
-                                    tokenSeparators={[","]}
-                                    placeholder="low, medium, high, max, xhigh"
+                                    options={[
+                                      {
+                                        value: "enum",
+                                        label: t(
+                                          "models.reasoningEffortEnum",
+                                          "强度档位",
+                                        ),
+                                      },
+                                      {
+                                        value: "token_budget",
+                                        label: t(
+                                          "models.reasoningEffortBudget",
+                                          "Token 预算",
+                                        ),
+                                      },
+                                    ]}
                                   />
                                 </Form.Item>
-                                <div style={{ display: "flex", gap: 12 }}>
-                                  <Form.Item
-                                    name="reasoning_default_effort"
-                                    label={t(
-                                      "models.reasoningDefaultEffort",
-                                      "默认强度",
-                                    )}
-                                    style={{ flex: 1, marginBottom: 10 }}
-                                  >
-                                    <Input placeholder="high" />
-                                  </Form.Item>
-                                  <Form.Item
-                                    name="reasoning_effort_type"
-                                    label={t(
-                                      "models.reasoningEffortType",
-                                      "强度类型",
-                                    )}
-                                    initialValue="enum"
-                                    style={{ flex: 1, marginBottom: 10 }}
-                                  >
-                                    <Select
-                                      options={[
-                                        {
-                                          value: "enum",
-                                          label: t(
-                                            "models.reasoningEffortEnum",
-                                            "强度档位",
-                                          ),
-                                        },
-                                        {
-                                          value: "token_budget",
-                                          label: t(
-                                            "models.reasoningEffortBudget",
-                                            "Token 预算",
-                                          ),
-                                        },
-                                      ]}
-                                    />
-                                  </Form.Item>
-                                </div>
-                                {showReasoningProtocol && (
+                              </div>
+                              {showReasoningProtocol && (
                                 <Form.Item
                                   name="reasoning_adapter"
                                   label={t(
@@ -926,8 +944,8 @@ export function ModelListEditor({
                                     ]}
                                   />
                                 </Form.Item>
-                                )}
-                              </>
+                              )}
+                            </>
                           </>
                         ) : null
                       }

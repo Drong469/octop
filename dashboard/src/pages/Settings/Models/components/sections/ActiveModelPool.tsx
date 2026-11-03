@@ -5,7 +5,7 @@
  * Mirrors finnie's ActiveModelPool component.
  */
 import { useMemo, useState } from "react";
-import { Brain, Check, Info, Star, X, Zap } from "lucide-react";
+import { Brain, Check, Info, Pencil, Star, X, Zap } from "lucide-react";
 import { Button, Empty, Popover, Segmented, Select, Tag, Tooltip } from "antd";
 import { message } from "@/utils/antdMessage";
 
@@ -31,6 +31,8 @@ interface ActiveModelPoolProps {
     { mode: "auto" | "enabled" | "disabled"; effort?: string | null }
   >;
   onSaved: () => void | Promise<void>;
+  /** 跳到该供应商的「管理模型」并展开这一行的编辑表单。 */
+  onEditModel?: (providerId: number, modelId: string) => void;
 }
 
 interface GroupedModels {
@@ -46,6 +48,7 @@ export function ActiveModelPool({
   providers,
   modelReasoning,
   onSaved,
+  onEditModel,
 }: ActiveModelPoolProps) {
   const { t } = useTranslation();
   const [setting, setSetting] = useState<string | null>(null);
@@ -359,9 +362,19 @@ export function ActiveModelPool({
                     {capTags}
                     {renderReasoningPreference(m, key)}
 
-                    {canTest && (
-                      <div className={styles.poolModelActions}>
-                        {isTesting ? (
+                    <div className={styles.poolModelActions}>
+                      {onEditModel && (
+                        <Tooltip title={t("models.editModel", "编辑模型")}>
+                          <Button
+                            type="text"
+                            size="small"
+                            icon={<Pencil size={14} />}
+                            onClick={() => onEditModel(m.provider_id, m.model)}
+                          />
+                        </Tooltip>
+                      )}
+                      {canTest &&
+                        (isTesting ? (
                           <Button type="text" size="small" loading />
                         ) : testState === "success" ? (
                           <Check size={14} style={{ color: "#52c41a" }} />
@@ -376,9 +389,8 @@ export function ActiveModelPool({
                               onClick={() => void handleTestModel(m)}
                             />
                           </Tooltip>
-                        )}
-                      </div>
-                    )}
+                        ))}
+                    </div>
                   </div>
                 );
               })}

@@ -13,22 +13,24 @@
   line-height: 1.55;
 }
 
+/* 单功能页的说明行：替代原来的 TabPanelHeader（标题+图标已随分页隐藏）。 */
+.panelIntro {
+  margin: 0 0 16px;
+  color: var(--fn-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
 .footer {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 12px 20px;
   margin-top: 8px;
   padding-top: 20px;
   border-top: 1px solid var(--fn-border-primary);
   width: 100%;
-}
-
-.runtimeHint {
-  flex: 1;
-  min-width: 0;
-  font-size: 12px;
-  line-height: 1.5;
 }
 
 @media (max-width: 767px) {

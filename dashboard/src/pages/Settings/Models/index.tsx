@@ -99,6 +99,10 @@ export default function ModelsPage() {
     { mode: "preset"; preset: ProviderPreset } | { mode: "custom" } | null
   >(null);
   const [editProvider, setEditProvider] = useState<ProviderRow | null>(null);
+  /** 从可用模型池点「编辑」时指定的模型；为 null 表示只打开供应商配置。 */
+  const [editModelId, setEditModelId] = useState<string | null>(null);
+  /** 每次点「编辑」都 +1，保证同一个模型重复点也能重新展开。 */
+  const [editNonce, setEditNonce] = useState(0);
   const inlinePanelRef = useRef<HTMLDivElement | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -115,13 +119,26 @@ export default function ModelsPage() {
   const openEditProvider = (provider: ProviderRow) => {
     setInlineForm(null);
     setEditProvider(provider);
+    setEditModelId(null);
+  };
+  /** 模型池的「编辑」：打开同一块面板，并直接落到该模型的编辑表单。 */
+  const openEditModel = (providerId: number, modelId: string) => {
+    const provider = providers.find((p) => p.id === providerId);
+    if (!provider) return;
+    setInlineForm(null);
+    setEditProvider(provider);
+    setEditModelId(modelId);
+    setEditNonce((n) => n + 1);
   };
 
   // Bring the inline config/edit panel into view as soon as it opens — the
   // panel renders below the preset section, so without this the user has to
   // scroll down to notice anything happened.
+  // 从模型池点「编辑」时不走这里：面板内的编辑器会一次性把表单定位到终点，
+  // 两段动画叠在一起才会出现「先闪一下再滑一下」。
   useEffect(() => {
     if (!inlineForm && !editProvider) return;
+    if (editModelId) return;
     const raf = requestAnimationFrame(() => {
       inlinePanelRef.current?.scrollIntoView({
         behavior: "smooth",
@@ -129,7 +146,7 @@ export default function ModelsPage() {
       });
     });
     return () => cancelAnimationFrame(raf);
-  }, [inlineForm, editProvider]);
+  }, [inlineForm, editProvider, editModelId]);
   const modelCategory = resolveModelCategory(
     searchParams.get("tab"),
     canChat,
@@ -300,6 +317,7 @@ export default function ModelsPage() {
             modelReasoning={modelReasoning}
             providers={providers}
             onSaved={fetchAll}
+            onEditModel={canProviders ? openEditModel : undefined}
           />
 
           <Divider style={{ margin: "24px 0" }} />
@@ -377,10 +395,15 @@ export default function ModelsPage() {
           {editProvider && (
             <div ref={inlinePanelRef} style={{ marginTop: 16 }}>
               <ProviderConfigModal
-                key={editProvider.id}
+                key={`${editProvider.id}:${editModelId ?? ""}`}
                 provider={editProvider}
                 inline
-                onClose={() => setEditProvider(null)}
+                focusModelId={editModelId}
+                focusNonce={editNonce}
+                onClose={() => {
+                  setEditProvider(null);
+                  setEditModelId(null);
+                }}
                 onSaved={fetchAll}
                 apiPrefix="/admin/providers"
               />

@@ -39,6 +39,8 @@
 | R13 | 前端 | 设置中心左栏「知识库」挂在「个人」组，与模型、插件同属资源管理 | `layouts/settingsNav.ts`、`layouts/settingsNav.test.ts`、`../architecture/dashboard-navigation.md` | 条目移入「管理」组，排在「模型」之后、「插件」之前；补分组归属断言 | ✅ 2026-11-03 |
 | R14 | 前端 | 技能包与连接器是两个独立入口，技能包在高频使用场景之外 | `layouts/settingsNav.ts`、`layouts/sidebarNav.tsx`、`pages/Agent/Connectors/{index.tsx,index.module.less}`、`pages/SkillPackages/index.tsx`、`locales/{zh,en}.json`、`sidebarNav.test.ts`、`settingsNav.test.ts` | 两处导航入口合并为「技能·连接器」；连接器页新增第 4 个 tab「技能包」，复用抽出的 `SkillPackagesPanel`；`/skill-packages` 路由保留直输可达 | ✅ 2026-11-03 |
 | R15 | 前端 | 聊天输入区工具条过重：快捷指令、上传、AI 润色三个按钮常驻 | `pages/Chat/components/{ChatInputActionsRow.tsx,ChatInputActionsRow.test.tsx,ChatInput.tsx}`、`chatInputCore.partial.less`、`chatThemeOverrides.partial.less` | 隐藏快捷指令与润色入口；文件/文件夹上传并入「+」菜单；模型按钮外显当前模型短名；工具条按钮收为 32px 无描边、发送键改圆形 | ✅ 2026-11-03 |
+| R18 | 前端 | 改一个模型要先点供应商的修改、再进「管理模型」、再点该模型的修改，三层跳转 | `pages/Settings/Models/{index.tsx,components/sections/ActiveModelPool.tsx,components/modals/ProviderConfigModal.tsx,components/modals/ModelListEditor.tsx,components/modals/ModelListEditor.test.tsx}`、`locales/{zh,en}.json` | 可用模型池每行最右加「编辑模型」（Pencil，位于测试连接左侧）；点击后打开同一块配置面板并直接展开该模型的编辑表单，滚动复用原有 `scrollIntoView`；`ProviderConfigModal` 增 `focusModelId`、`ModelListEditor` 增 `initialEditingModelId`（一次性生效，模型不存在则静默跳过）。从模型池进入时跳过页面级滚动，只留表单一次平滑滚动（原来两段动画叠在一起会「闪一下」）；同一模型重复点击靠 `focusNonce` 重新展开 | ✅ 2026-11-03 |
+| R17 | 前端 | 安全防护页有 6 个 tab，普通用户看不懂命令防护、文件访问、敏感信息、技能扫描、审计日志 | `pages/Settings/Security/index.tsx`、`locales/{zh,en}.json` | 分页整体隐藏（`tabBar={null}`），只留「工具审批」；其余 tab 功能保留，`?tab=audit` 等直连仍可渲染；副标题改为「配置哪些工具在对话中需要你批准」；页脚保存按钮改右下角、去掉「会一并保存所有安全页签…」说明小字；页头只保留说明文字（「工具审批」标题与图标随分页一起隐藏） | ✅ 2026-11-03 |
 | R16 | 前端 | 侧边栏「对话」点击无反应；工具条另有重复的「新建对话」按钮 | `layouts/Sidebar.tsx`、`pages/Chat/index.tsx`、`pages/Chat/components/{ChatInputActionsRow.tsx,ChatInputActionsRow.test.tsx,ChatInput.tsx}`、`chatInputCore.partial.less`、`chatThemeOverrides.partial.less` | 「对话」改为新建会话动作：0 专家落现有空态、单专家直接用、多专家用最近使用；已在空白会话只聚焦输入框；移除工具条新建按钮及其 prop 链与 `.newChatBtn` 样式 | ✅ 2026-11-03 |
 
 ## 3. 决策记录
@@ -56,6 +58,7 @@
 | D7 | 2026-11-03 | 记忆流水线的「对话记忆」「待处理」取消跳转，入口只保留统计卡片 | 同屏两个同名入口指向不同页面（流水线跳对话记录、卡片跳原始素材），保留两个只会造成歧义；流水线回归纯展示 |
 | D8 | 2026-11-03 | 技能包挂载改按「包目录能否表达为 backend 虚拟路径」判断，不再看 root 的字面值 | 只要包目录在 root_dir 之下就能挂（盘符根、家目录、`~/.octop` 都行），跨盘明确拒绝；工作区受限的后端不再假性通过（原实现能过校验，但运行时抛 `PermissionError`） |
 | D9 | 2026-11-03 | 技能包并入连接器页做第 4 个 tab，入口改名「技能·连接器」；隐藏导航入口但保留 `/skill-packages` 路由 | 技能包与连接器都服务「专家能力装配」，分列两个入口让用户在设置之间来回跳；页面路由保留可直输，回退只需取消两处导航注释 |
+| D12 | 2026-11-03 | 安全防护只暴露「工具审批」一个 tab，连分页条一起去掉；其余 tab 用 `?tab=` 仍可直连 | 客户是普通用户，「命令防护 / 文件访问 / 敏感信息 / 技能扫描 / 审计日志」这些词他们判断不了，留一个能被理解的功能即可；只藏导航不删实现，回退只需把 `tabBar` 传回并恢复 `TabBar` 导入 |
 | D11 | 2026-11-03 | 侧边栏「对话」= 新建会话动作，不再只是模块入口；会话归属沿用「最近使用的专家」，已在空白会话时不重复建 | 会话必须挂在专家下（各自 workspace），所以「点一下就聊」只能落在某个专家；最近使用即"你正在看的那个"，无需新设置项。空白会话重复点击会攒出一堆空记录，故只聚焦输入框 |
 | D10 | 2026-11-03 | 聊天工具条只留高频入口：快捷指令靠 `/` 唤出、上传并入 `+` 菜单、润色入口隐藏但保留后端接口（已提炼进 `../adr/004-hidden-entry-points.md`） | 三个按钮都能用一次键位或一次点开替代，常驻只增加视觉重量；判据是「入口是否有等价替代」，没有替代的功能只注释不删实现 |
 

@@ -84,6 +84,10 @@ interface ProviderConfigModalProps {
   apiPrefix?: string;
   /** Render in-page (same panel look as the create flow) instead of a drawer. */
   inline?: boolean;
+  /** 从可用模型池点「编辑」进来时，直接展开该模型的编辑表单。 */
+  focusModelId?: string | null;
+  /** 每次点击 +1，用于让同一模型的重复点击也能重新展开。 */
+  focusNonce?: number;
 }
 
 function formatFileSize(bytes: number): string {
@@ -100,6 +104,8 @@ export function ProviderConfigModal({
   onSaved,
   apiPrefix = "/providers",
   inline = false,
+  focusModelId = null,
+  focusNonce,
 }: ProviderConfigModalProps) {
   const { t } = useTranslation();
   const { modal, message } = App.useApp();
@@ -699,7 +705,9 @@ export function ProviderConfigModal({
     ).trim();
     const fullKey = provider.api_key ?? "";
     const untouched =
-      !current || current === maskedApiKey || (apiKeyRevealed && current === fullKey);
+      !current ||
+      current === maskedApiKey ||
+      (apiKeyRevealed && current === fullKey);
     // 用户已经开始输入新 key 时不打断，只切换图标没有意义，直接忽略。
     if (!untouched) return;
     const next = !apiKeyRevealed;
@@ -1095,6 +1103,8 @@ export function ProviderConfigModal({
         onModelsChange={handleModelsChange}
         onCommitModels={(models) => void handleCommitModels(models)}
         apiPrefix={apiPrefix}
+        initialEditingModelId={focusModelId}
+        focusNonce={focusNonce}
         localDownload={
           isOllama || isOnnx
             ? {

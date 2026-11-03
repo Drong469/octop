@@ -2880,7 +2880,6 @@
     "saved": "安全配置已保存",
     "saveFailed": "保存失败",
     "saveAll": "保存全部安全设置",
-    "saveAllHint": "会一并保存所有安全页签（工具审批、文件访问、敏感信息、命令防护、技能扫描）。运行中的专家会在保存后自动重载。",
     "tabHitl": "工具审批",
     "tabFilesystem": "文件访问",
     "tabPii": "敏感信息",
@@ -3327,6 +3326,7 @@
     "modelDisabled": "模型 \"{{name}}\" 已禁用",
     "toggleFailed": "切换模型状态失败",
     "testConnection": "测试连接",
+    "editModel": "编辑模型",
     "testing": "测试中...",
     "testSuccess": "{{name}} 连接正常，响应 {{time}}ms",
     "testFailed": "测试失败: {{error}}",
@@ -6472,7 +6472,7 @@
     },
     "security": {
       "title": "安全防护",
-      "subtitle": "配置工具审批、命令防护、文件访问与敏感信息防护"
+      "subtitle": "配置哪些工具在对话中需要你批准"
     },
     "adminPlugins": {
       "title": "插件管理",

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Form, Input, Modal, Select, Switch, Typography } from "antd";
+import { Button, Form, Input, Modal, Select, Switch } from "antd";
 import { message } from "@/utils/antdMessage";
 import {
   EyeOff,
@@ -20,7 +20,9 @@ import {
 } from "../../../api/modules/security";
 import { TabPanelHeader } from "../AdvancedSettings/TabPanelHeader";
 import tabStyles from "../AdvancedSettings/tabContent.module.less";
-import TabBar, { type TabBarItem } from "../../../components/TabLabel/TabBar";
+// 分页已隐藏（只留「工具审批」）：恢复时取消本行注释，并把 `tabBar` 传回 `TabBar`。
+// import TabBar from "../../../components/TabLabel/TabBar";
+import type { TabBarItem } from "../../../components/TabLabel/TabBar";
 import AuditLogPanel from "./AuditLogPanel";
 import HitlToolsPicker from "./HitlToolsPicker";
 import ToolGuardRulesPanel from "./ToolGuardRulesPanel";
@@ -29,7 +31,6 @@ import ForbiddenPage from "../../../components/ForbiddenPage";
 import { useGatedSearchTabs } from "../../../hooks/useGatedSearchTabs";
 import { SECURITY_TAB_PERMISSIONS, userCan } from "../../../utils/permissions";
 
-const { Text } = Typography;
 const { confirm } = Modal;
 const { TextArea } = Input;
 
@@ -90,22 +91,19 @@ function PolicyFooter({
       <Button type="primary" loading={saving} onClick={onSave}>
         {t("security.saveAll")}
       </Button>
-      <Text type="secondary" className={styles.runtimeHint}>
-        {t("security.saveAllHint")}
-      </Text>
     </div>
   );
 }
 
 export default function SecuritySettingsPage() {
   const { t } = useTranslation();
-  const { user, allowedTabs, activeTab, forbidden, selectTab } =
-    useGatedSearchTabs({
-      tabs: TABS,
-      tabPermissions: SECURITY_TAB_PERMISSIONS,
-      parseTab,
-      querylessKey: "hitl",
-    });
+  // 分页隐藏后不再需要 `allowedTabs` / `selectTab`；恢复分页时一并取回。
+  const { user, activeTab, forbidden } = useGatedSearchTabs({
+    tabs: TABS,
+    tabPermissions: SECURITY_TAB_PERMISSIONS,
+    parseTab,
+    querylessKey: "hitl",
+  });
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -209,11 +207,9 @@ export default function SecuritySettingsPage() {
       case "hitl":
         return (
           <>
-            <TabPanelHeader
-              icon={<UserCheck size={22} />}
-              title={t("security.tabHitl")}
-              description={t("security.hitlDesc")}
-            />
+            {/* 分页隐藏后页面上只有这一个功能，不再放「工具审批」标题与图标；
+                说明文字保留（它解释的是这个开关本身）。 */}
+            <p className={styles.panelIntro}>{t("security.hitlDesc")}</p>
             <div className={tabStyles.formFields}>
               <Form.Item
                 name="hitl_enabled"
@@ -391,13 +387,14 @@ export default function SecuritySettingsPage() {
 
   if (forbidden) return <ForbiddenPage />;
 
+  // 只保留「工具审批」这一个入口：其余 tab 隐藏但功能保留，`?tab=audit` 等直连
+  // 依旧能渲染。恢复分页时把 `tabBar` 换回
+  // <TabBar tabs={allowedTabs} activeKey={activeTab} onChange={selectTab} />
   return (
     <PageShell.Tabbed
       title={t("pageShell.security.title")}
       subtitle={t("pageShell.security.subtitle")}
-      tabBar={
-        <TabBar tabs={allowedTabs} activeKey={activeTab} onChange={selectTab} />
-      }
+      tabBar={null}
     >
       {activeTab === "audit" ? (
         <div className={styles.panel}>
