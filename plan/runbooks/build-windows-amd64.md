@@ -1,7 +1,7 @@
 # 出 Windows amd64 安装包（实操记录）
 
 > 本文只写我在本机实际执行过、看过输出的步骤。没亲自跑过的都放在 §7，不混进流程里。
-> 最近一次完整执行：2026-10-30，出 b21 包，全程 OK。
+> 最近一次完整执行：2026-11-03，出 b22 包（v0.1c），全程 OK。
 
 ## 0. 本机能做什么、不能做什么
 
@@ -62,6 +62,15 @@ robocopy 'src\octop' "$st\packages\octop" /MIR /XD __pycache__ /NFL /NDL /NJH /N
 
 `robocopy` 返回码 0~7 都算成功（我用 `$LASTEXITCODE` 判断时会看到 3，那是"复制了文件"的正常值）。
 `/MIR` 会顺手清掉 staging 里的旧 pyc——正常，第 4 步会重编。
+
+**这一步会覆盖掉 no-op 的 `sw.js`**：`npm run build` 产物里是带 precache 的 workbox 版，`/MIR` 会把它同步进 staging，前端更新就会永远滞后一拍。同步完立刻换回绿包里的 no-op 版本：
+
+```powershell
+Copy-Item 'C:\Users\Admin\.octop\portable\packages\octop\dashboard\sw.js' `
+          "$st\packages\octop\dashboard\sw.js" -Force
+```
+
+第 8 步自校验会打印 `sw_head`，看到 `self.addEventListener('install',()=>s` 才算换回来了。
 
 ### 第 3 步：递增绿包版本
 
@@ -194,7 +203,7 @@ git checkout -- desktop/src/go.mod
 
 ## 5. 归档规矩（有血的教训）
 
-产物一律移动到 `desktop\src\bin\new\v0.1b\`，旧版本放 `bin\old\`。
+产物一律移动到 `desktop\src\bin\new\<批次>\`（当前批次 `v0.1c`），旧版本放 `bin\old\`。
 
 我有一次清 O5 实验产物时执行了 `Remove-Item desktop\src\bin -Recurse`，把 `bin\new\v0.1b\` 里的
 **b14、b15 两个安装包一起删了**，而且 `Remove-Item` 不进回收站，找不回来。
@@ -213,6 +222,7 @@ git checkout -- desktop/src/go.mod
 | NSIS 脚本写中文 | `makensis` 报 `Bad text encoding` | 文件存 UTF-8 **带 BOM** |
 | PowerShell 5.1 读无 BOM 脚本 | 中文进程名/文件名匹配全废（我写坏过一次归档文件名） | 脚本里不写中文字面量，用通配符或参照已有文件名 |
 | 前端改了但没重建 | 装完界面还是旧的 | 先 `npm run build`，第 2 步 `/MIR` 才会把新产物带进去 |
+| 构建产物的 `sw.js` 覆盖了 no-op 版 | 装了新包，界面还是旧的一屏 | 第 2 步之后按上面那段 `Copy-Item` 换回来，用第 8 步的 `sw_head` 确认 |
 
 ## 7. 我没验证过的（别当经验用）
 
