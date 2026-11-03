@@ -32,6 +32,8 @@
 | R7 | 前端 | 记忆页「用户画像」tab 冗余，入口移到账户菜单 | `pages/Agent/Memory/MemoryPanel.tsx`、`pages/Agent/Memory/index.tsx`、`pages/Agent/Memory/ProfileOverview.tsx`、`pages/Agent/Profile/index.tsx`、`routes/index.tsx`、`components/AvatarDropdown.tsx`、`locales/{zh,en}.json` | 新建 `/profile` 独立页 + 记忆页 `?tab=` / `?entity=` 深链 | ⛔ 2026-11-02 已实施后回退 |
 | R8 | 前端 | 记忆树 tab 与用户画像入口重复，页面顶部 tab 过多 | `pages/Agent/Memory/MemoryPanel.tsx`、`locales/{zh,en}.json` | 隐藏 tab；记忆树改为独立视图，只从画像「去记忆库」进入，顶部给「返回用户画像」 | ✅ 2026-11-02 |
 | R9 | 前端 | 概览页四个统计卡片不可点，看不出数据去哪查 | `pages/Agent/Memory/Overview.tsx`、`pages/Agent/Memory/Overview.module.less`、`pages/Agent/Memory/MemoryPanel.tsx`、`locales/{zh,en}.json` | 卡片可点：长期记忆→列表视图、关键主题→主题视图、对话记忆→原始素材、待处理→记忆沉淀；记忆树记录来源页，返回按钮随之变化 | ✅ 2026-11-02 |
+| R10 | 前端 | 记忆流水线与统计卡片是两个同名入口，目标页还不同；记忆沉淀 tab 与「待处理」卡片重复 | `pages/Agent/Memory/Overview.tsx`、`pages/Agent/Memory/Overview.module.less`、`pages/Agent/Memory/MemoryPanel.tsx` | 流水线取消跳转回归纯展示；卡片悬停改为位移 + 品牌阴影；记忆沉淀 tab 隐藏，改由待处理卡片进入 | ✅ 2026-11-03 |
+| R11 | 前端 | 记忆页「整理记录」「对话记录」两个 tab 没有使用场景 | `pages/Agent/Memory/MemoryPanel.tsx` | 注释两个 tab、内容分支与组件导入；顶部只剩 概览 / 用户画像 / 设置 | ✅ 2026-11-03 |
 
 ## 3. 决策记录
 
@@ -43,6 +45,7 @@
 | D4 | 2026-11-02 | 主动关心默认关闭，并用迁移把存量 `enabled` 一次性置 0 | 入口隐藏后用户再也关不掉；若保留开启状态，功能会在后台继续往会话里推消息，界面上却没有任何地方可以停。功能尚未交付客户，覆盖成本为零 |
 | D5 | 2026-11-02 | ~~画像移出记忆页后，「整理画像」「查看全部」不删除，改为深链~~ **已撤销**：画像入口留在记忆页 tab 内 | 原考虑是保留「看结论 → 核对源头」的回路；实施后独立页 + 账户菜单入口的跳转体验割裂（多一步、离开上下文），整批回退 |
 | D6 | 2026-11-02 | 记忆树隐藏 tab，但内容保留为带返回按钮的独立视图 | antd Tabs 的 `items` 同时决定头与内容，直接删 tab 会让画像里的「去记忆库」跳进空白页；拆出内容渲染是成本最低且可回退的做法 |
+| D7 | 2026-11-03 | 记忆流水线的「对话记忆」「待处理」取消跳转，入口只保留统计卡片 | 同屏两个同名入口指向不同页面（流水线跳对话记录、卡片跳原始素材），保留两个只会造成歧义；流水线回归纯展示 |
 
 ## 4. 非显然结论
 
@@ -75,3 +78,9 @@
 antd `Tabs` 的 `items` 同时决定 tab 头和面板内容，没有「隐藏头、保留内容」的开关。所以不能只把 `library` 从 `TABS` 里注释掉——画像里的「去记忆库」会 `setActiveTab("library")` 跳进一个不存在的面板。
 
 做法：内容单独用 `libraryContent` 渲染，`activeTab === "library"` 时不走 `Tabs`，直接出独立视图并配一个返回按钮（R9 之后入口有两个，按钮文案随来源变化：画像 → 「返回用户画像」，概览 → 「返回概览」）。将来若要恢复 tab，取消 `TABS` 与 `MemoryTab` 类型的注释，把 `libraryContent` 接回 `items` 即可。
+
+R10 之后同一套机制也承接了「记忆沉淀」：`hiddenViewContent` 按 `activeTab` 在记忆树与候选列表之间切换，`returnTab` 记录来源页。两处共用一份返回按钮，新增隐藏视图时只需在 `hiddenViewContent` 里加一个分支。`pendingCount` 目前没有 badge 宿主（candidates tab 已隐藏），保留请求与状态，恢复 tab 时直接可用。
+
+### R11 · 隐藏后完全不可达
+
+`JournalList`（整理记录）与 `ConversationRecords`（对话记录）在代码里只被记忆页的 tab 引用，隐藏后没有任何入口可达，数据仍留在库里。恢复时取消 `TABS` 与 `switch` 两处注释即可；`MemoryTab` 类型保留这两个值，不影响编译。

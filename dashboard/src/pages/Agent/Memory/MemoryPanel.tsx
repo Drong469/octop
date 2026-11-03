@@ -16,24 +16,24 @@ import {
   // Bell, 主动关心入口隐藏（功能保留）：恢复时取消本行注释。
   // Heart, 情绪日记入口隐藏（功能保留）：恢复时取消本行注释。
   // Network, 记忆树入口隐藏（功能保留）：恢复 tab 时取消本行注释。
+  // Inbox, 记忆沉淀入口隐藏（功能保留）：恢复 tab 时取消本行注释。
   ChevronLeft,
-  Inbox,
   LayoutDashboard,
-  MessageSquare,
-  ScrollText,
+  // MessageSquare, 对话记录入口隐藏（功能保留）：恢复 tab 时取消本行注释。
+  // ScrollText, 整理记录入口隐藏（功能保留）：恢复 tab 时取消本行注释。
   Settings,
   User,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import TabLabel from "../../../components/TabLabel";
 
-import ConversationRecords from "./ConversationRecords";
+// import ConversationRecords from "./ConversationRecords"; 对话记录入口隐藏（功能保留）：恢复 tab 时取消本行注释。
 import Overview from "./Overview";
 import ProfileOverview from "./ProfileOverview";
 import AtomsList from "./AtomsList";
 import RawEventsList from "./RawEventsList";
 // import EpisodesList from "./EpisodesList"; 情绪日记入口隐藏（功能保留）：恢复时取消本行注释。
-import JournalList from "./JournalList";
+// import JournalList from "./JournalList"; 整理记录入口隐藏（功能保留）：恢复 tab 时取消本行注释。
 import CandidatesReview from "./CandidatesReview";
 import MemoryTree from "./MemoryTree";
 // import ProactiveConfig from "./ProactiveConfig"; 主动关心入口隐藏（功能保留）：恢复时取消本行注释。
@@ -92,25 +92,28 @@ const TABS: TabDef[] = [
   //   fallback: "情绪日记",
   //   icon: Heart,
   // },
-  {
-    key: "candidates",
-    labelKey: "memory.tabs.candidates",
-    fallback: "记忆沉淀",
-    showPendingBadge: true,
-    icon: Inbox,
-  },
-  {
-    key: "journal",
-    labelKey: "memory.tabs.journal",
-    fallback: "整理记录",
-    icon: ScrollText,
-  },
-  {
-    key: "conversations",
-    labelKey: "memory.conversationHistory",
-    fallback: "对话记录",
-    icon: MessageSquare,
-  },
+  // 记忆沉淀入口隐藏（功能保留）：改由概览的「待处理」卡片与画像的「整理画像」进入。
+  // 恢复时取消本项与下方 case "candidates" 的注释。
+  // {
+  //   key: "candidates",
+  //   labelKey: "memory.tabs.candidates",
+  //   fallback: "记忆沉淀",
+  //   showPendingBadge: true,
+  //   icon: Inbox,
+  // },
+  // 整理记录与对话记录入口隐藏（功能保留）：没有其它入口，恢复时取消两项注释。
+  // {
+  //   key: "journal",
+  //   labelKey: "memory.tabs.journal",
+  //   fallback: "整理记录",
+  //   icon: ScrollText,
+  // },
+  // {
+  //   key: "conversations",
+  //   labelKey: "memory.conversationHistory",
+  //   fallback: "对话记录",
+  //   icon: MessageSquare,
+  // },
   // 主动关心入口隐藏（功能保留，后端默认关闭）：与情绪日记联动，一并隐藏。
   // 恢复时取消本项与下方 case "proactive" 的注释。
   // {
@@ -142,22 +145,25 @@ export default function MemoryPanel({
   const [activeTab, setActiveTab] = useState<MemoryTab>("overview");
   const [libraryView, setLibraryView] = useState<LibraryView>("tree");
   const [pendingCount, setPendingCount] = useState(0);
-  /** 记忆树不是 tab，记住是从哪进来的，返回时回到原处。 */
-  const [libraryReturnTab, setLibraryReturnTab] =
-    useState<MemoryTab>("overview");
-
-  const openLibrary = useCallback(
-    (view: LibraryView, from: MemoryTab) => {
-      setLibraryReturnTab(from);
-      setLibraryView(view);
-      setActiveTab("library");
-    },
-    [],
-  );
+  /** 记忆树与记忆沉淀都不在 tab 里，记住来源页，返回时回到原处。 */
+  const [returnTab, setReturnTab] = useState<MemoryTab>("overview");
   const [expandEntityId, setExpandEntityId] = useState<string | undefined>(
     undefined,
   );
   const [expandKey, setExpandKey] = useState(0);
+
+  const openHiddenView = useCallback((tab: MemoryTab, from: MemoryTab) => {
+    setReturnTab(from);
+    setActiveTab(tab);
+  }, []);
+
+  const openLibrary = useCallback(
+    (view: LibraryView, from: MemoryTab) => {
+      setLibraryView(view);
+      openHiddenView("library", from);
+    },
+    [openHiddenView],
+  );
 
   useEffect(() => {
     if (!agentId) {
@@ -232,7 +238,6 @@ export default function MemoryPanel({
         )}
       </div>
     );
-
   }, [agentId, expandEntityId, expandKey, libraryView, t]);
 
   const tabItems = useMemo(() => {
@@ -255,8 +260,9 @@ export default function MemoryPanel({
           children = (
             <Overview
               agentId={agentId}
-              onViewConversations={() => setActiveTab("conversations")}
-              onReviewCandidates={() => setActiveTab("candidates")}
+              onReviewCandidates={() =>
+                openHiddenView("candidates", "overview")
+              }
               onOpenSettings={() => setActiveTab("settings")}
               onOpenLibrary={(view) => openLibrary(view, "overview")}
             />
@@ -266,7 +272,7 @@ export default function MemoryPanel({
           children = (
             <ProfileOverview
               agentId={agentId}
-              onReview={() => setActiveTab("candidates")}
+              onReview={() => openHiddenView("candidates", "profile")}
               onViewAll={(entityId) => {
                 setExpandEntityId(entityId);
                 setExpandKey((k) => k + 1);
@@ -281,15 +287,15 @@ export default function MemoryPanel({
         // case "episodes":
         //   children = <EpisodesList agentId={agentId} />;
         //   break;
-        case "candidates":
-          children = <CandidatesReview agentId={agentId} />;
-          break;
-        case "journal":
-          children = <JournalList agentId={agentId} />;
-          break;
-        case "conversations":
-          children = <ConversationRecords agentId={agentId} />;
-          break;
+        // case "candidates":
+        //   children = <CandidatesReview agentId={agentId} />;
+        //   break;
+        // case "journal":
+        //   children = <JournalList agentId={agentId} />;
+        //   break;
+        // case "conversations":
+        //   children = <ConversationRecords agentId={agentId} />;
+        //   break;
         // case "proactive":
         //   children = (
         //     <ProactiveConfig
@@ -316,8 +322,15 @@ export default function MemoryPanel({
     );
   }
 
-  // 记忆树不再是 tab：只从用户画像的「去记忆库」进入，顶部给一个返回入口。
-  if (activeTab === "library") {
+  // 记忆树与记忆沉淀都不在 tab 里：从统计卡片或用户画像进入，顶部给一个返回入口。
+  const hiddenViewContent =
+    activeTab === "library" ? (
+      libraryContent
+    ) : activeTab === "candidates" ? (
+      <CandidatesReview agentId={agentId} />
+    ) : null;
+
+  if (hiddenViewContent) {
     return (
       <div className={styles.memoryTabs}>
         <div style={{ padding: "2px 0 10px" }}>
@@ -325,14 +338,14 @@ export default function MemoryPanel({
             type="text"
             size="small"
             icon={<ChevronLeft size={14} />}
-            onClick={() => setActiveTab(libraryReturnTab)}
+            onClick={() => setActiveTab(returnTab)}
           >
-            {libraryReturnTab === "profile"
+            {returnTab === "profile"
               ? t("memory.backToProfile", "返回用户画像")
               : t("memory.backToOverview", "返回概览")}
           </Button>
         </div>
-        {libraryContent}
+        {hiddenViewContent}
       </div>
     );
   }

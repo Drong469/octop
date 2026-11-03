@@ -42,7 +42,6 @@ import styles from "./Overview.module.less";
 
 interface Props {
   agentId: string;
-  onViewConversations?: () => void;
   onReviewCandidates?: () => void;
   onOpenSettings?: () => void;
   /** Open the memory library on a given view: topics / flat list / raw events. */
@@ -76,7 +75,6 @@ const KIND_COLOR_BASE: Record<string, string> = {
 
 export default function Overview({
   agentId,
-  onViewConversations,
   onReviewCandidates,
   onOpenSettings,
   onOpenLibrary,
@@ -212,13 +210,7 @@ export default function Overview({
         />
       </div>
 
-      <PipelineCard
-        loading={state.firstLoading}
-        counts={state.counts}
-        onViewConversations={onViewConversations}
-        onReviewCandidates={onReviewCandidates}
-        t={t}
-      />
+      <PipelineCard loading={state.firstLoading} counts={state.counts} t={t} />
 
       <Card
         className={`${styles.overviewChartCard} ${styles.overviewTurnsCard}`}
@@ -438,14 +430,10 @@ function SummaryCard({
 function PipelineCard({
   loading,
   counts,
-  onViewConversations,
-  onReviewCandidates,
   t,
 }: {
   loading: boolean;
   counts: StatsCounts | null;
-  onViewConversations?: () => void;
-  onReviewCandidates?: () => void;
   t: TFunction;
 }) {
   if (loading && !counts) {
@@ -496,16 +484,15 @@ function PipelineCard({
         </small>
       </div>
       <div className={styles.pipelineRow}>
+        {/* 流水线只做数据展示，跳转统一走上方统计卡片，避免同名入口指向不同页面。 */}
         <PipelineStage
           label={t("memory.pipeline.stageRaw", "对话记忆")}
           value={raw}
-          onClick={onViewConversations}
         />
         <span className={styles.pipelineConnector} />
         <PipelineStage
           label={t("memory.pipeline.stagePending", "待处理")}
           value={pending}
-          onClick={onReviewCandidates}
           warn={pending > 0}
         />
         <span className={styles.pipelineConnector} />
