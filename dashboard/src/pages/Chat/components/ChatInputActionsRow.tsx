@@ -4,14 +4,10 @@ import { useNavigate } from "react-router-dom";
 import {
   Send,
   Square,
-  MessageSquarePlus,
-  Paperclip,
   FileUp,
   FolderUp,
-  Zap,
   Link2,
   Sparkles,
-  Wand2,
   Mic,
   CircleDot,
   Play,
@@ -23,6 +19,7 @@ import {
   Bot,
   Plus,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Info,
@@ -38,6 +35,7 @@ import type { AgentSubagentSummary } from "../../../api/modules/subagents";
 import {
   modelOptionLabel,
   modelOptionValue,
+  modelShortLabel,
 } from "../../../utils/modelOptions";
 import { customProviderLogo, getProviderLogo } from "../../../assets/providers";
 import ContextWindowRing from "./ContextWindowRing";
@@ -51,11 +49,7 @@ import {
   conversationModeIcon,
 } from "./ConversationModePicker";
 import HitlPolicyPicker from "./HitlPolicyPicker";
-import SlashCommandMenu from "./SlashCommandMenu";
-import type { SlashMenuGroup } from "../../../utils/slashCategories";
-import type { SlashMenuItem } from "../hooks/useSlashMentionInput";
 import type { HitlSessionPolicy } from "../utils/hitlSessionPolicy";
-import { SHORTCUT_ICON_TONE_CLASS } from "../utils/slashShortcutStyles";
 import { isSttAvailable } from "../../../hooks/useVoiceInput";
 import { parseSkillSlugsInText } from "../utils/skillSlash";
 import { useSkillDisplayName } from "../../Agent/Skills/skillDisplayNames";
@@ -126,7 +120,6 @@ interface ChatInputActionsRowProps {
   disabled?: boolean;
   canSend: boolean;
   text: string;
-  polishing: boolean;
   uploading: boolean;
   recording: boolean;
   transcribing: boolean;
@@ -174,13 +167,8 @@ interface ChatInputActionsRowProps {
   onInsertExpertMention?: (agent: ChatAgentOption) => void;
   availableSubagents?: AgentSubagentSummary[];
   onInsertSubagentMention?: (subagent: AgentSubagentSummary) => void;
-  slashPickerGroups: SlashMenuGroup<SlashMenuItem>[] | null;
-  slashMenuItems: SlashMenuItem[];
-  onSlashShortcutSelect: (command: string) => void;
   onFileSelect: () => void;
   onFolderSelect: () => void;
-  onNewChat: () => void;
-  onPolish: () => void;
   onToggleVoice: () => void;
   onCancel: () => void;
   onSubmit: () => void;
@@ -193,7 +181,6 @@ export default function ChatInputActionsRow({
   disabled,
   canSend,
   text,
-  polishing,
   uploading,
   recording,
   transcribing,
@@ -232,13 +219,8 @@ export default function ChatInputActionsRow({
   onInsertExpertMention,
   availableSubagents,
   onInsertSubagentMention,
-  slashPickerGroups,
-  slashMenuItems,
-  onSlashShortcutSelect,
   onFileSelect,
   onFolderSelect,
-  onNewChat,
-  onPolish,
   onToggleVoice,
   onCancel,
   onSubmit,
@@ -256,8 +238,6 @@ export default function ChatInputActionsRow({
   const [plusPanelAlignBottom, setPlusPanelAlignBottom] = useState(false);
   const [modelQuery, setModelQuery] = useState("");
   const [isCompact, setIsCompact] = useState(false);
-  const [shortcutOpen, setShortcutOpen] = useState(false);
-  const [uploadOpen, setUploadOpen] = useState(false);
   const [reasoningModelRef, setReasoningModelRef] = useState<string | null>(
     null,
   );
@@ -360,18 +340,6 @@ export default function ChatInputActionsRow({
   );
   const activeSkillSlugs = parseSkillSlugsInText(text, skillTokenRefs);
   const showModePicker = Boolean(onConversationModeChange);
-  // 008 follow-up: the model picker left the plus menu (it has its own toolbar
-  // button), so it no longer keeps the menu alive on its own.
-  const showOverflowMenu =
-    showModePicker ||
-    showConnectorPicker ||
-    showKnowledgePicker ||
-    showSkillPicker ||
-    showExpertPicker ||
-    showSubagentPicker ||
-    // Dictation now lives in the plus menu, so the menu must exist even when
-    // every other entry is unavailable.
-    _sttAvailable;
 
   const overflowBadgeCount =
     selectedConnectors.length +
@@ -434,9 +402,21 @@ export default function ChatInputActionsRow({
       ? t("chat.reasoningEnabled", "开启")
       : t("chat.reasoningDisabled", "关闭");
 
+  const selectedModelEntry = availableModels?.find(
+    (model) => modelOptionValue(model) === selectedModel,
+  );
+  /** 工具条只显示模型短名（`name` 优先），完整「提供方 / 模型」留在 Tooltip。 */
+  const selectedModelShortName = selectedModel
+    ? selectedModelEntry?.name ||
+      selectedModelEntry?.model ||
+      modelShortLabel(selectedModel)
+    : "";
+  const selectedModelLogo = selectedModelEntry
+    ? resolveModelLogo(selectedModelEntry)
+    : null;
   const selectedModelTriggerLabel = selectedModel
     ? modelOptionLabel(
-        availableModels?.find((m) => modelOptionValue(m) === selectedModel) ?? {
+        selectedModelEntry ?? {
           provider_name: selectedModel.split("/")[0] || "",
           model: selectedModel.split("/").slice(1).join("/") || selectedModel,
         },
@@ -661,37 +641,6 @@ export default function ChatInputActionsRow({
     </div>
   );
 
-  const shortcutMenu = (
-    <div className={styles.shortcutPickerPanel}>
-      <div className={styles.skillPickerList}>
-        <SlashCommandMenu
-          groups={slashPickerGroups}
-          flatItems={slashMenuItems}
-          activeIndex={-1}
-          disabled={isStreaming || disabled}
-          variant="popover"
-          itemsGridClassName={styles.slashMenuGrid}
-          itemClassName={styles.slashPickerItem}
-          activeClassName=""
-          categoryClassName={styles.slashMenuCategory}
-          labelClassName={styles.skillPickerText}
-          nameClassName={styles.skillPickerName}
-          cmdClassName={styles.skillPickerDesc}
-          iconWrapClassName={(tone) =>
-            `${styles.shortcutPickerIcon} ${
-              SHORTCUT_ICON_TONE_CLASS[tone] ?? styles.shortcutPickerIconBlue
-            }`
-          }
-          onSelect={(command) => {
-            setShortcutOpen(false);
-            onSlashShortcutSelect(command);
-          }}
-          onHover={() => undefined}
-        />
-      </div>
-    </div>
-  );
-
   const ModeIcon = conversationModeIcon(conversationMode);
 
   const renderPlusMenu = () => (
@@ -842,6 +791,35 @@ export default function ChatInputActionsRow({
           </span>
         </button>
       )}
+      {/* 上传入口（原工具条回形针）：菜单常驻这两项，`+` 因此永远非空。 */}
+      <button
+        type="button"
+        className={styles.mobileOverflowItem}
+        disabled={uploading}
+        onClick={() => {
+          closePlusMenu();
+          onFileSelect();
+        }}
+      >
+        <span className={styles.mobileOverflowItemMain}>
+          <FileUp size={16} />
+          <span>{t("upload.files", "Files")}</span>
+        </span>
+      </button>
+      <button
+        type="button"
+        className={styles.mobileOverflowItem}
+        disabled={uploading}
+        onClick={() => {
+          closePlusMenu();
+          onFolderSelect();
+        }}
+      >
+        <span className={styles.mobileOverflowItemMain}>
+          <FolderUp size={16} />
+          <span>{t("upload.folder", "Folder")}</span>
+        </span>
+      </button>
     </div>
   );
 
@@ -933,148 +911,74 @@ export default function ChatInputActionsRow({
 
     return (
       <>
-        {showOverflowMenu && (
-          <Popover
-            trigger="click"
-            placement="topLeft"
-            arrow={false}
-            open={overflowPopoverOpen}
-            overlayClassName={styles.plusMenuPopover}
-            content={
-              <div className={styles.plusFlyout}>
-                {!isMobile || !compactPicker ? (
-                  <div ref={setPlusMenuEl} className={styles.plusFlyoutMenu}>
-                    {renderPlusMenu()}
+        <Popover
+          trigger="click"
+          placement="topLeft"
+          arrow={false}
+          open={overflowPopoverOpen}
+          overlayClassName={styles.plusMenuPopover}
+          content={
+            <div className={styles.plusFlyout}>
+              {!isMobile || !compactPicker ? (
+                <div ref={setPlusMenuEl} className={styles.plusFlyoutMenu}>
+                  {renderPlusMenu()}
+                </div>
+              ) : null}
+              {compactPicker ? (
+                <div
+                  ref={isMobile ? undefined : setPlusPanelEl}
+                  className={
+                    isMobile
+                      ? styles.plusFlyoutPanelInPlace
+                      : `${styles.plusFlyoutPanel}${
+                          plusPanelAlignBottom
+                            ? ` ${styles.plusFlyoutPanelAlignBottom}`
+                            : ""
+                        }`
+                  }
+                  style={
+                    !isMobile && plusPanelMaxHeight
+                      ? { maxHeight: plusPanelMaxHeight }
+                      : undefined
+                  }
+                  data-testid="composer-plus-panel"
+                  data-align={plusPanelAlignBottom ? "bottom" : "top"}
+                >
+                  {isMobile ? (
+                    <button
+                      type="button"
+                      className={styles.compactPickerBack}
+                      onClick={closeCompactPicker}
+                    >
+                      <ChevronLeft size={16} />
+                      <span>{compactPickerTitle[compactPicker]}</span>
+                    </button>
+                  ) : null}
+                  <div className={styles.plusFlyoutPanelBody}>
+                    {renderCompactPickerContent()}
                   </div>
-                ) : null}
-                {compactPicker ? (
-                  <div
-                    ref={isMobile ? undefined : setPlusPanelEl}
-                    className={
-                      isMobile
-                        ? styles.plusFlyoutPanelInPlace
-                        : `${styles.plusFlyoutPanel}${
-                            plusPanelAlignBottom
-                              ? ` ${styles.plusFlyoutPanelAlignBottom}`
-                              : ""
-                          }`
-                    }
-                    style={
-                      !isMobile && plusPanelMaxHeight
-                        ? { maxHeight: plusPanelMaxHeight }
-                        : undefined
-                    }
-                    data-testid="composer-plus-panel"
-                    data-align={plusPanelAlignBottom ? "bottom" : "top"}
-                  >
-                    {isMobile ? (
-                      <button
-                        type="button"
-                        className={styles.compactPickerBack}
-                        onClick={closeCompactPicker}
-                      >
-                        <ChevronLeft size={16} />
-                        <span>{compactPickerTitle[compactPicker]}</span>
-                      </button>
-                    ) : null}
-                    <div className={styles.plusFlyoutPanelBody}>
-                      {renderCompactPickerContent()}
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            }
-            onOpenChange={(open) => {
-              setOverflowPopoverOpen(open);
-              if (!open) closeCompactPicker();
-            }}
+                </div>
+              ) : null}
+            </div>
+          }
+          onOpenChange={(open) => {
+            setOverflowPopoverOpen(open);
+            if (!open) closeCompactPicker();
+          }}
+        >
+          <Tooltip
+            title={t("chat.composerMore", "更多工具")}
+            mouseEnterDelay={0.4}
           >
-            <Tooltip
-              title={t("chat.composerMore", "更多工具")}
-              mouseEnterDelay={0.4}
-            >
-              {plusButton}
-            </Tooltip>
-          </Popover>
-        )}
+            {plusButton}
+          </Tooltip>
+        </Popover>
         {onHitlPolicyChange && (
           <HitlPolicyPicker
             policy={hitlPolicy ?? { mode: "ask" }}
             onChange={onHitlPolicyChange}
           />
         )}
-        <Popover
-          trigger="click"
-          placement="topLeft"
-          open={shortcutOpen}
-          onOpenChange={setShortcutOpen}
-          overlayClassName={styles.skillPickerPopover}
-          content={shortcutMenu}
-        >
-          <Tooltip
-            title={t("shortcut.title", "快捷指令")}
-            mouseEnterDelay={0.4}
-          >
-            <button
-              className={styles.secondaryBtn}
-              type="button"
-              aria-label={t("shortcut.title", "快捷指令")}
-            >
-              <Zap size={16} />
-            </button>
-          </Tooltip>
-        </Popover>
-        <Popover
-          trigger="click"
-          placement="topLeft"
-          open={uploadOpen}
-          onOpenChange={setUploadOpen}
-          overlayClassName={styles.skillPickerPopover}
-          content={
-            <div className={styles.mobileOverflowMenu} role="menu">
-              <button
-                type="button"
-                role="menuitem"
-                className={styles.mobileOverflowItem}
-                onClick={() => {
-                  setUploadOpen(false);
-                  onFileSelect();
-                }}
-              >
-                <span className={styles.mobileOverflowItemMain}>
-                  <FileUp size={16} />
-                  <span>{t("upload.files", "Files")}</span>
-                </span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className={styles.mobileOverflowItem}
-                onClick={() => {
-                  setUploadOpen(false);
-                  onFolderSelect();
-                }}
-              >
-                <span className={styles.mobileOverflowItemMain}>
-                  <FolderUp size={16} />
-                  <span>{t("upload.folder", "Folder")}</span>
-                </span>
-              </button>
-            </div>
-          }
-        >
-          <Tooltip title={t("upload.tooltip", "Upload")} mouseEnterDelay={0.4}>
-            <button
-              className={styles.secondaryBtn}
-              type="button"
-              disabled={uploading}
-              aria-label={t("upload.tooltip", "Upload")}
-              aria-haspopup="menu"
-            >
-              <Paperclip size={16} />
-            </button>
-          </Tooltip>
-        </Popover>
       </>
     );
   };
@@ -1089,8 +993,8 @@ export default function ChatInputActionsRow({
       <div className={styles.secondaryActions}>{renderSecondaryActions()}</div>
       {conversationMode !== "craft" ? (
         <p className={styles.modeHint} data-testid="conversation-mode-hint">
-          <ModeIcon size={14} aria-hidden />
-          <span>{t(`chat.conversationMode.${conversationMode}Reminder`)}</span>
+          <ModeIcon size={16} aria-hidden />
+          <span>{t(`chat.conversationMode.${conversationMode}`)}</span>
         </p>
       ) : null}
       <div className={styles.inputActions}>
@@ -1103,49 +1007,8 @@ export default function ChatInputActionsRow({
           selectedConnectors={selectedConnectors}
           isMobile={isMobile}
         />
-        {/* Desktop: dedicated newChatBtn; mobile: replace polish with new-chat */}
-        {useCompactControls ? (
-          <Tooltip title={t("chatWelcome.newChat")} mouseEnterDelay={0.4}>
-            <button
-              className={styles.newChatBtn}
-              onClick={onNewChat}
-              type="button"
-            >
-              <MessageSquarePlus size={16} strokeWidth={1.75} />
-            </button>
-          </Tooltip>
-        ) : (
-          <>
-            <Tooltip title={t("chatWelcome.newChat")} mouseEnterDelay={0.4}>
-              <button
-                className={styles.newChatBtn}
-                onClick={onNewChat}
-                type="button"
-              >
-                <MessageSquarePlus size={16} strokeWidth={1.75} />
-              </button>
-            </Tooltip>
-            <Tooltip title={t("chat.polish.tooltip")} mouseEnterDelay={0.4}>
-              <button
-                className={styles.secondaryBtn}
-                onClick={onPolish}
-                type="button"
-                disabled={
-                  !text.trim() ||
-                  polishing ||
-                  isStreaming ||
-                  disabled ||
-                  !agentId
-                }
-              >
-                <Wand2
-                  size={16}
-                  className={polishing ? styles.spinIcon : undefined}
-                />
-              </button>
-            </Tooltip>
-          </>
-        )}
+        {/* 新建会话入口收进侧边栏「对话」；「AI 润色」按钮也在这一位置隐藏
+            （功能保留，恢复见 ChatInput 里的注释段与 `plan/adr/004`）。 */}
         {showModelPicker && (
           <Popover
             open={modelPopoverOpen}
@@ -1161,13 +1024,30 @@ export default function ChatInputActionsRow({
           >
             <Tooltip title={selectedModelTriggerLabel} mouseEnterDelay={0.4}>
               <button
-                className={`${styles.secondaryBtn}${
-                  selectedModel ? ` ${styles.secondaryBtnActive}` : ""
-                }`}
+                className={styles.modelTrigger}
                 type="button"
                 aria-label={t("chat.selectModel")}
               >
-                <Cpu size={16} />
+                {selectedModelLogo ? (
+                  <img
+                    src={selectedModelLogo}
+                    alt=""
+                    className={styles.modelTriggerLogo}
+                  />
+                ) : (
+                  <Cpu size={16} />
+                )}
+                {!useCompactControls && selectedModelShortName ? (
+                  <>
+                    <span className={styles.modelTriggerLabel}>
+                      {selectedModelShortName}
+                    </span>
+                    <ChevronDown
+                      size={14}
+                      className={styles.modelTriggerCaret}
+                    />
+                  </>
+                ) : null}
               </button>
             </Tooltip>
           </Popover>

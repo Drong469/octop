@@ -35,7 +35,6 @@ const baseProps = {
   isStreaming: false,
   canSend: false,
   text: "",
-  polishing: false,
   uploading: false,
   recording: false,
   transcribing: false,
@@ -43,20 +42,15 @@ const baseProps = {
   onModelChange: vi.fn(),
   onConversationModeChange: vi.fn(),
   onHitlPolicyChange: vi.fn(),
-  slashPickerGroups: null,
-  slashMenuItems: [],
-  onSlashShortcutSelect: vi.fn(),
   onFileSelect: vi.fn(),
   onFolderSelect: vi.fn(),
-  onNewChat: vi.fn(),
-  onPolish: vi.fn(),
   onToggleVoice: vi.fn(),
   onCancel: vi.fn(),
   onSubmit: vi.fn(),
 };
 
 describe("ChatInputActionsRow plus menu", () => {
-  it("keeps approval, shortcuts, and attachments on the toolbar", () => {
+  it("keeps only the plus button and approval on the toolbar", () => {
     render(
       <MemoryRouter>
         <ChatInputActionsRow {...baseProps} />
@@ -65,8 +59,12 @@ describe("ChatInputActionsRow plus menu", () => {
 
     expect(screen.getByTestId("composer-plus")).toBeInTheDocument();
     expect(screen.getByTestId("hitl-policy-picker")).toBeInTheDocument();
-    expect(screen.getByLabelText("快捷指令")).toBeInTheDocument();
-    expect(screen.getByLabelText("Upload")).toBeInTheDocument();
+    // 快捷指令改由「/」唤出，上传并入「+」菜单，润色入口隐藏。
+    expect(screen.queryByLabelText("快捷指令")).toBeNull();
+    expect(screen.queryByLabelText("Upload")).toBeNull();
+    expect(document.querySelector("svg.lucide-wand-2")).toBeNull();
+    // 新建会话只在侧边栏「对话」，工具条不再有重复入口。
+    expect(document.querySelector("svg.lucide-message-square-plus")).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Folder" })).toBeNull();
     expect(
       screen.queryByTestId("conversation-mode-picker"),
@@ -76,7 +74,7 @@ describe("ChatInputActionsRow plus menu", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("starts a folder upload from the toolbar", () => {
+  it("starts a folder upload from the plus menu", async () => {
     const onFolderSelect = vi.fn();
     render(
       <MemoryRouter>
@@ -84,12 +82,12 @@ describe("ChatInputActionsRow plus menu", () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByLabelText("Upload"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Folder" }));
+    fireEvent.click(screen.getByTestId("composer-plus"));
+    fireEvent.click(await screen.findByText("Folder"));
     expect(onFolderSelect).toHaveBeenCalledTimes(1);
   });
 
-  it("starts a file upload from the same menu", () => {
+  it("starts a file upload from the same menu", async () => {
     const onFileSelect = vi.fn();
     render(
       <MemoryRouter>
@@ -97,9 +95,41 @@ describe("ChatInputActionsRow plus menu", () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByLabelText("Upload"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Files" }));
+    fireEvent.click(screen.getByTestId("composer-plus"));
+    fireEvent.click(await screen.findByText("Files"));
     expect(onFileSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the selected model short name on the trigger", () => {
+    // jsdom 没有布局，量到的行宽是 0 会落进紧凑态；这里固定一个桌面宽度。
+    const rect = {
+      width: 800,
+      height: 40,
+      top: 0,
+      left: 0,
+      bottom: 40,
+      right: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect;
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(rect);
+
+    render(
+      <MemoryRouter>
+        <ChatInputActionsRow
+          {...baseProps}
+          selectedModel="Provider/compact-model"
+        />
+      </MemoryRouter>,
+    );
+
+    const trigger = screen.getByLabelText("chat.selectModel");
+    expect(trigger).toHaveTextContent("Compact Model");
+    expect(trigger.querySelector("svg.lucide-chevron-down")).not.toBeNull();
+    rectSpy.mockRestore();
   });
 
   it("shows a non-interactive Ask/Plan reminder in the toolbar gap", () => {
@@ -110,7 +140,9 @@ describe("ChatInputActionsRow plus menu", () => {
     );
 
     const hint = screen.getByTestId("conversation-mode-hint");
-    expect(hint).toHaveTextContent("chat.conversationMode.planReminder");
+    // 只显示模式名，不再带「只写计划」这类解释。
+    expect(hint).toHaveTextContent("chat.conversationMode.plan");
+    expect(hint).not.toHaveTextContent("chat.conversationMode.planReminder");
     expect(hint.parentElement?.className).not.toMatch(/actionsRowCompact/);
     expect(
       screen.queryByTestId("conversation-mode-picker"),
@@ -125,7 +157,7 @@ describe("ChatInputActionsRow plus menu", () => {
     );
 
     const hint = screen.getByTestId("conversation-mode-hint");
-    expect(hint).toHaveTextContent("chat.conversationMode.askReminder");
+    expect(hint).toHaveTextContent("chat.conversationMode.ask");
     expect(hint.parentElement?.className).toMatch(/actionsRowCompact/);
     expect(
       screen.queryByTestId("conversation-mode-picker"),
@@ -140,7 +172,7 @@ describe("ChatInputActionsRow plus menu", () => {
     );
 
     expect(screen.queryByTestId("hitl-policy-picker")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("快捷指令")).toBeInTheDocument();
+    expect(screen.getByTestId("composer-plus")).toBeInTheDocument();
   });
 
   it("opens the model picker from the toolbar button", async () => {
@@ -250,16 +282,10 @@ async function renderRow(overrides: Record<string, unknown> = {}) {
         isStreaming={false}
         canSend={false}
         text=""
-        polishing={false}
         uploading={false}
         recording={false}
         transcribing={false}
-        slashPickerGroups={null}
-        slashMenuItems={[]}
-        onSlashShortcutSelect={vi.fn()}
         onFileSelect={vi.fn()}
-        onNewChat={vi.fn()}
-        onPolish={vi.fn()}
         onCancel={vi.fn()}
         onSubmit={vi.fn()}
         {...handlers}

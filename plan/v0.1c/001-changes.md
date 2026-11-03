@@ -38,10 +38,12 @@
 | R12 | 后端 + 前端 | Windows 上技能包无法启用，提示「存储根目录须为 / 或工作区根目录」 | `infra/agents/manager.py`、`infra/agents/workspace/dir.py`、`tests/unit/agents/*`、`locales/{zh,en}.json` | 判定改为「技能包目录在 root_dir 之下即可」（盘符根、家目录、`~/.octop` 均可）；skills_dir 改传虚拟路径；提示语改为引导语。详见 `002-skill-package-windows.md` | ✅ 2026-11-03 |
 | R13 | 前端 | 设置中心左栏「知识库」挂在「个人」组，与模型、插件同属资源管理 | `layouts/settingsNav.ts`、`layouts/settingsNav.test.ts`、`../architecture/dashboard-navigation.md` | 条目移入「管理」组，排在「模型」之后、「插件」之前；补分组归属断言 | ✅ 2026-11-03 |
 | R14 | 前端 | 技能包与连接器是两个独立入口，技能包在高频使用场景之外 | `layouts/settingsNav.ts`、`layouts/sidebarNav.tsx`、`pages/Agent/Connectors/{index.tsx,index.module.less}`、`pages/SkillPackages/index.tsx`、`locales/{zh,en}.json`、`sidebarNav.test.ts`、`settingsNav.test.ts` | 两处导航入口合并为「技能·连接器」；连接器页新增第 4 个 tab「技能包」，复用抽出的 `SkillPackagesPanel`；`/skill-packages` 路由保留直输可达 | ✅ 2026-11-03 |
+| R15 | 前端 | 聊天输入区工具条过重：快捷指令、上传、AI 润色三个按钮常驻 | `pages/Chat/components/{ChatInputActionsRow.tsx,ChatInputActionsRow.test.tsx,ChatInput.tsx}`、`chatInputCore.partial.less`、`chatThemeOverrides.partial.less` | 隐藏快捷指令与润色入口；文件/文件夹上传并入「+」菜单；模型按钮外显当前模型短名；工具条按钮收为 32px 无描边、发送键改圆形 | ✅ 2026-11-03 |
+| R16 | 前端 | 侧边栏「对话」点击无反应；工具条另有重复的「新建对话」按钮 | `layouts/Sidebar.tsx`、`pages/Chat/index.tsx`、`pages/Chat/components/{ChatInputActionsRow.tsx,ChatInputActionsRow.test.tsx,ChatInput.tsx}`、`chatInputCore.partial.less`、`chatThemeOverrides.partial.less` | 「对话」改为新建会话动作：0 专家落现有空态、单专家直接用、多专家用最近使用；已在空白会话只聚焦输入框；移除工具条新建按钮及其 prop 链与 `.newChatBtn` 样式 | ✅ 2026-11-03 |
 
 ## 3. 决策记录
 
-> D1 / D4 / D5 / D6 已提炼进 `../adr/004-hidden-entry-points.md`，D8 见 `../adr/005-skill-package-mounting.md`。本表只保留编号与一句话结论，展开以 ADR 为准。
+> D1 / D4 / D5 / D6 / D10 已提炼进 `../adr/004-hidden-entry-points.md`，D8 见 `../adr/005-skill-package-mounting.md`。本表只保留编号与一句话结论，展开以 ADR 为准。
 
 | # | 日期 | 决策 | 理由 |
 |---|---|---|---|
@@ -54,6 +56,8 @@
 | D7 | 2026-11-03 | 记忆流水线的「对话记忆」「待处理」取消跳转，入口只保留统计卡片 | 同屏两个同名入口指向不同页面（流水线跳对话记录、卡片跳原始素材），保留两个只会造成歧义；流水线回归纯展示 |
 | D8 | 2026-11-03 | 技能包挂载改按「包目录能否表达为 backend 虚拟路径」判断，不再看 root 的字面值 | 只要包目录在 root_dir 之下就能挂（盘符根、家目录、`~/.octop` 都行），跨盘明确拒绝；工作区受限的后端不再假性通过（原实现能过校验，但运行时抛 `PermissionError`） |
 | D9 | 2026-11-03 | 技能包并入连接器页做第 4 个 tab，入口改名「技能·连接器」；隐藏导航入口但保留 `/skill-packages` 路由 | 技能包与连接器都服务「专家能力装配」，分列两个入口让用户在设置之间来回跳；页面路由保留可直输，回退只需取消两处导航注释 |
+| D11 | 2026-11-03 | 侧边栏「对话」= 新建会话动作，不再只是模块入口；会话归属沿用「最近使用的专家」，已在空白会话时不重复建 | 会话必须挂在专家下（各自 workspace），所以「点一下就聊」只能落在某个专家；最近使用即"你正在看的那个"，无需新设置项。空白会话重复点击会攒出一堆空记录，故只聚焦输入框 |
+| D10 | 2026-11-03 | 聊天工具条只留高频入口：快捷指令靠 `/` 唤出、上传并入 `+` 菜单、润色入口隐藏但保留后端接口（已提炼进 `../adr/004-hidden-entry-points.md`） | 三个按钮都能用一次键位或一次点开替代，常驻只增加视觉重量；判据是「入口是否有等价替代」，没有替代的功能只注释不删实现 |
 
 ## 4. 非显然结论
 
@@ -73,6 +77,16 @@
 
 1. **模块是否在 `packages/modules.zip` 里**：启动路径导入到的模块会被收进 zip 且优先于磁盘，改了必须重新打包。本次的 `proactive_care_config` 与 `proactive/scheduler` 不在启动路径上（zip 列表零命中），覆盖磁盘即可。
 2. **`packages/octop/**/__pycache__/*.pyc` 是 unchecked-hash 预编译**（`flags=1`）：Python 不校验源文件，覆盖 `.py` 后旧字节码仍生效。改完必须删掉对应 `__pycache__/*.pyc`。详见 `002-skill-package-windows.md`。
+
+### R16 · `/chat` 不是"新建会话"
+
+只 `navigate("/chat")` 不等于开新会话：Chat 挂载后 `useChatNavigation` 的初次导航会用 `pickPreferredSession` 把用户送回**上次的会话**（它优先选 `isActive` 的那条）。要真落到空白会话，必须带 `state: { newChat: true }`（`useChatNavigation` 会把它消费成一次性的 `preferEmptyChat`，并清掉 state）。侧边栏点「对话」时 Chat 未挂载就靠这个意图过去；已挂载则由 `new-chat` 命令自行处理。
+
+### R15 · 聊天工具条隐藏入口的恢复点
+
+润色入口分散在四处，恢复要一起改：`ChatInputActionsRow` 里「新建对话」之后的按钮块与该组件的 `polishing` / `onPolish` 两个 prop；`ChatInput` 里的 `polishing` state、`handlePolish` 函数，以及 `agentChatApi` / `stripThinkingTags` 两个 import。这几段按本文档惯例以块注释留在源码里，取消注释即可。
+
+快捷指令不是"注释待恢复"，而是**已删除**：按钮、弹层、专属样式（`.shortcutPickerPanel`、`.shortcutPickerIcon*`、`utils/slashShortcutStyles.ts`）都不在了，因为输入框里的 `/` 内联菜单是等价入口（判据见 `../adr/004-hidden-entry-points.md`）。要重新做成工具条按钮，属于按新需求实现，不是取消注释。`slashPickerGroups` / `slashMenuItems` 来自 `useSlashMentionInput`，同时服务内联菜单，恢复时不要动 hook 的返回值。
 
 ### R14 · 把自带 `PageShell` 的页面塞进 tab
 

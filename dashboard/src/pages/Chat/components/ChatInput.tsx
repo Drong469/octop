@@ -18,7 +18,8 @@ import {
 import { useKeepInVisualViewport } from "../../../hooks/useKeepInVisualViewport";
 import { useSlashCommands } from "../../../hooks/useSlashCommands";
 import SlashCommandMenu from "./SlashCommandMenu";
-import { agentChatApi } from "../../../api/modules/agentChat";
+// 「AI 润色」入口隐藏（功能保留）：恢复时取消本行与下方 stripThinkingTags 的注释。
+// import { agentChatApi } from "../../../api/modules/agentChat";
 import type { ChatAttachment } from "../hooks/useChat";
 import type { ResolvedModel } from "../../../api/types";
 import type { KnowledgeBase } from "../../../api/modules/knowledgeBases";
@@ -32,7 +33,7 @@ import ChatQueuedMessages from "./ChatQueuedMessages";
 import { useVoiceInput } from "../../../hooks/useVoiceInput";
 import { useChatAttachments } from "../hooks/useChatAttachments";
 import { useSlashMentionInput } from "../hooks/useSlashMentionInput";
-import { stripThinkingTags } from "../utils/chatAttachments";
+// import { stripThinkingTags } from "../utils/chatAttachments";
 import { isSlashCommandText } from "../utils/slashText";
 import {
   ensureExpertMentions,
@@ -220,7 +221,8 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const [text, setText] = useState(
       () => initialText || readInputDraft(agentId, threadId),
     );
-    const [polishing, setPolishing] = useState(false);
+    // 「AI 润色」入口隐藏（功能保留）：恢复工具栏按钮时一并取消本行注释。
+    // const [polishing, setPolishing] = useState(false);
     // Track whether the user has manually edited the text after a prefill.
     // Once they start editing, we must not overwrite their input with a new
     // initialText value (e.g. from a parent re-render or a stale effect).
@@ -415,8 +417,6 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       mentionAgents,
       slashMenuFlat,
       slashMenuGroups,
-      slashPickerGroups,
-      slashMenuItems,
       mentionItems,
       filesLoading,
       filesError,
@@ -731,6 +731,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       adjustHeight();
     }, [text, adjustHeight]);
 
+    /* 「AI 润色」入口隐藏（功能保留）：恢复工具栏按钮时取消本段注释。
     const handlePolish = useCallback(async () => {
       const draft = text.trim();
       if (
@@ -776,6 +777,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       selectedModel,
       t,
     ]);
+    */
 
     const canSend = Boolean(
       (text.trim() || attachments.length > 0) && !disabled,
@@ -922,7 +924,6 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             disabled={disabled}
             canSend={canSend}
             text={text}
-            polishing={polishing}
             uploading={uploading}
             recording={recording}
             transcribing={transcribing}
@@ -964,13 +965,8 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             onInsertExpertMention={insertExpertMention}
             availableSubagents={availableSubagents}
             onInsertSubagentMention={insertSubagentMention}
-            slashPickerGroups={slashPickerGroups}
-            slashMenuItems={slashMenuItems}
-            onSlashShortcutSelect={handleSlashSelect}
             onFileSelect={handleFileSelect}
             onFolderSelect={handleFolderSelect}
-            onNewChat={onNewChat}
-            onPolish={() => void handlePolish()}
             onToggleVoice={() => toggleVoice()}
             onCancel={onCancel}
             onSubmit={submitMessage}

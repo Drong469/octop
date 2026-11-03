@@ -13,6 +13,7 @@ import { useUserRole } from "../hooks/useUserRole";
 import { useCurrentUser } from "../hooks/useCurrentUser";
 import { useUpdateStatus } from "../hooks/useUpdateStatus";
 import { prefetchRoute } from "../routes/prefetch";
+import { runCommand } from "../shortcuts/registry";
 import { useServerCapabilities } from "../hooks/useServerCapabilities";
 import { useChatSidebarOpen } from "../pages/Chat/hooks/useChatSidebarState";
 import { EXPAND_CHAT_RAIL_EVENT } from "../pages/Chat/components/ChatSidebarPanel";
@@ -461,10 +462,14 @@ export default function Sidebar({
   }, [isMinimal, selectMinimalPane]);
 
   const handleNavigate = (path: string) => {
-    // When navigating to /chat, preserve the current chatId in the URL so the
-    // Chat component is not remounted (key stays the same) and the user stays
-    // on their most recent conversation instead of seeing a blank welcome screen.
-    if (path === "/chat" && window.location.pathname.startsWith("/chat/")) {
+    // 「对话」是动作而不是模块入口：点了就新建会话。Chat 页注册了 `new-chat`
+    // 命令，模块内由它决定落点（空白会话只聚焦输入框）。
+    if (path === "/chat") {
+      if (!runCommand("new-chat")) {
+        // Chat 未挂载（停在别的模块）：带 `newChat` 意图过去，否则 Chat 挂载后
+        // 的初次导航会把用户送回上次的历史会话。
+        navigate("/chat", { state: { newChat: true } });
+      }
       if (isMobile) onToggle();
       return;
     }

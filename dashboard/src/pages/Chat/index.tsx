@@ -865,9 +865,14 @@ function ChatPageInner() {
   });
 
   const handleNewChat = useCallback(() => {
+    // 已经停在空白新会话上时不重复导航，只把光标送回输入框；排队消息也不动。
+    if (!activeThreadId && messages.length === 0 && !isStreaming) {
+      chatInputRef.current?.focusComposer();
+      return;
+    }
     clearQueued();
     startNewChat();
-  }, [clearQueued, startNewChat]);
+  }, [clearQueued, startNewChat, activeThreadId, messages.length, isStreaming]);
 
   useEffect(
     () => registerCommand({ id: "new-chat", run: handleNewChat }),
