@@ -208,7 +208,7 @@ def test_config_repo_get_default(agent_id: str, config_repo: ProactiveCareConfig
     """Should return defaults when no config exists."""
     cfg = config_repo.get(agent_id)
     assert cfg.agent_id == agent_id
-    assert cfg.enabled is True
+    assert cfg.enabled is False
     assert cfg.active_hours_start == "09:00"
     assert cfg.active_hours_end == "22:00"
     assert cfg.min_interval_hours == 5
@@ -262,25 +262,21 @@ def test_config_repo_list_enabled(db: SqlitePool, config_repo: ProactiveCareConf
     assert aid2 not in enabled_ids
 
 
-def test_config_repo_list_enabled_includes_default_on_agents(
+def test_config_repo_list_enabled_excludes_default_off_agents(
     db: SqlitePool, config_repo: ProactiveCareConfigRepo
 ):
-    """Agents with no config row default to enabled and must be scheduled."""
+    """Agents with no config row stay off and are not scheduled."""
     uid = UserRepo(db).create(username="carol", password_hash="h", role="admin")
     aid_default = new_ulid()
-    aid_off = new_ulid()
-    AgentRepo(db).create(agent_id=aid_default, user_id=uid, name="default-on")
-    AgentRepo(db).create(agent_id=aid_off, user_id=uid, name="opted-out")
-    config_repo.upsert(ProactiveCareConfig(agent_id=aid_off, enabled=False))
+    aid_on = new_ulid()
+    AgentRepo(db).create(agent_id=aid_default, user_id=uid, name="default-off")
+    AgentRepo(db).create(agent_id=aid_on, user_id=uid, name="opted-in")
+    config_repo.upsert(ProactiveCareConfig(agent_id=aid_on, enabled=True))
 
     enabled = config_repo.list_enabled()
     enabled_ids = {c.agent_id for c in enabled}
-    assert aid_default in enabled_ids
-    assert aid_off not in enabled_ids
-    default_cfg = next(c for c in enabled if c.agent_id == aid_default)
-    assert default_cfg.enabled is True
-    assert default_cfg.min_interval_hours == 5
-    assert default_cfg.max_interval_hours == 24
+    assert aid_default not in enabled_ids
+    assert aid_on in enabled_ids
 
 
 # ---------------------------------------------------------------------------
@@ -369,12 +365,12 @@ async def test_scheduler_start_all_no_enabled(
 
 
 @pytest.mark.asyncio
-async def test_scheduler_start_all_includes_default_on_agent(
+async def test_scheduler_start_all_skips_default_off_agent(
     agent_id: str,
     config_repo: ProactiveCareConfigRepo,
     db: SqlitePool,
 ):
-    """start_all should schedule agents that never saved a proactive-care row."""
+    """start_all should not schedule agents that never saved a proactive-care row."""
     from octop.infra.db.repos.sessions import SessionRepo
 
     care_service = AsyncMock()
@@ -384,9 +380,7 @@ async def test_scheduler_start_all_includes_default_on_agent(
         session_repo=SessionRepo(db),
     )
     await scheduler.start_all()
-    assert agent_id in scheduler._tasks
-    scheduler.cancel(agent_id)
-    await asyncio.sleep(0.01)
+    assert agent_id not in scheduler._tasks
 
 
 @pytest.mark.asyncio
@@ -395,7 +389,7 @@ async def test_shutdown_cancels_long_sleep_quickly(
     config_repo: ProactiveCareConfigRepo,
     db: SqlitePool,
 ) -> None:
-    """A default-on loop sleeps for hours; shutdown must not wait that out."""
+    """An enabled loop sleeps for hours; shutdown must not wait that out."""
     from octop.infra.db.repos.sessions import SessionRepo
 
     scheduler = ProactiveCareScheduler(
@@ -403,6 +397,7 @@ async def test_shutdown_cancels_long_sleep_quickly(
         config_repo=config_repo,
         session_repo=SessionRepo(db),
     )
+    config_repo.upsert(ProactiveCareConfig(agent_id=agent_id, enabled=True))
     scheduler.ensure_scheduled(agent_id)
     assert agent_id in scheduler._tasks
     await asyncio.wait_for(scheduler.shutdown(), timeout=2)
@@ -422,6 +417,7 @@ async def test_suspend_skips_new_schedules(
         config_repo=config_repo,
         session_repo=SessionRepo(db),
     )
+    config_repo.upsert(ProactiveCareConfig(agent_id=agent_id, enabled=True))
     scheduler.suspend()
     scheduler.ensure_scheduled(agent_id)
     await scheduler.start_all()

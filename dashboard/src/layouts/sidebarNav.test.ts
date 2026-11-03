@@ -49,7 +49,13 @@ describe("sidebarNav", () => {
       (section) => section.items.map((item) => item.key),
     );
     // 这些 key 留在 catalog 里（老布局仍合法），但导航中不渲染。
-    const hidden = ["admin-advanced", "admin-storage", "bridge"];
+    const hidden = [
+      "admin-advanced",
+      "admin-storage",
+      "admin-users",
+      "bridge",
+      "remote-desktop",
+    ];
     const missing = [...SIDEBAR_NAV_KEYS].filter((key) => !keys.includes(key));
     expect(missing.sort()).toEqual(hidden);
     expect(keys.every((key) => SIDEBAR_NAV_KEYS.includes(key as never))).toBe(

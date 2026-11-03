@@ -30,7 +30,6 @@ export interface ProviderFormValues {
   kind: string;
   base_url?: string;
   api_key?: string;
-  note?: string;
   stream_usage?: boolean;
 }
 
@@ -257,7 +256,6 @@ export function ProviderFormPanel({
           base_url: (values.base_url as string | undefined)?.trim() || null,
           api_key: (values.api_key as string | undefined)?.trim() || null,
           models: modelEntries.length > 0 ? modelEntries : [],
-          note: (values.note as string | undefined)?.trim() || null,
           ...((values.kind as string) === "openai"
             ? { stream_usage: values.stream_usage === true }
             : {}),
@@ -351,10 +349,6 @@ export function ProviderFormPanel({
 
         <Form.Item name="api_key" label="API Key">
           <Input.Password placeholder="sk-..." visibilityToggle />
-        </Form.Item>
-
-        <Form.Item name="note" label={t("models.noteLabel")}>
-          <Input.TextArea rows={2} placeholder={t("models.notePlaceholder")} />
         </Form.Item>
 
         {kind === "openai" ? <StreamUsageAdvanced /> : null}

@@ -12,6 +12,7 @@ import { request } from "../../../../../api/request";
 import { ollamaModelApi } from "../../../../../api/modules/ollamaModel";
 import { onnxModelApi } from "../../../../../api/modules/onnxModel";
 import { isOllamaProviderRow, isOnnxProviderRow } from "../../presetUtils";
+import { maskApiKey } from "../../apiKeyMask";
 import type { ProviderRow } from "../../useProviders";
 import { ProviderConfigModal } from "../modals/ProviderConfigModal";
 import {
@@ -144,13 +145,7 @@ export function ProviderCard({
     }
   };
 
-  // Mask api_key for display: show first 4 + last 4, mask middle.
-  const maskedKey = (() => {
-    if (!provider.api_key) return null;
-    const k = provider.api_key;
-    if (k.length <= 10) return "•".repeat(k.length);
-    return `${k.slice(0, 4)}${"•".repeat(6)}${k.slice(-4)}`;
-  })();
+  const maskedKey = maskApiKey(provider.api_key);
 
   // Try lookup by name, lowercase name, then fall back to custom logo.
   // Provider names like "DeepSeek" → "deepseek", "Tencent Cloud Coding Plan" → try both.
@@ -292,16 +287,6 @@ export function ProviderCard({
                 <span className={styles.infoEmpty}>{t("models.noModels")}</span>
               )}
             </div>
-            {provider.note && (
-              <div className={styles.infoRow}>
-                <span className={styles.infoLabel}>
-                  {t("models.noteLabelShort")}:
-                </span>
-                <span className={styles.infoValue} title={provider.note}>
-                  {provider.note}
-                </span>
-              </div>
-            )}
           </div>
         </div>
 

@@ -74,9 +74,23 @@ vi.mock("../../../context/AgentContext", () => ({
 }));
 
 import { useChatComposerResources } from "./useChatComposerResources";
+import { providerApi } from "../../../api/modules/provider";
+import { preferencesApi } from "../../../api/modules/preferences";
+
+const modelFixture = (provider: string, model: string) => ({
+  provider_id: 1,
+  provider_name: provider,
+  model,
+  provider_kind: "openai",
+});
 
 beforeEach(() => {
   localStorage.clear();
+  vi.mocked(providerApi.listResolvedModels).mockResolvedValue([]);
+  vi.mocked(preferencesApi.get).mockResolvedValue({
+    preferred_model: null,
+    model_reasoning: {},
+  } as never);
 });
 
 describe("useChatComposerResources — per-expert KB selection", () => {
@@ -171,6 +185,43 @@ describe("useChatComposerResources — per-expert KB selection", () => {
     rerender({ agentId: "expertB" });
     await waitFor(() =>
       expect(result.current.selectedConnectors).toEqual(["c2"]),
+    );
+  });
+});
+
+describe("useChatComposerResources — default model", () => {
+  it("selects the preferred model when the session has no selection", async () => {
+    vi.mocked(providerApi.listResolvedModels).mockResolvedValue([
+      modelFixture("DeepSeek", "deepseek-flash"),
+      modelFixture("DeepSeek", "deepseek-v4-pro"),
+    ] as never);
+    vi.mocked(preferencesApi.get).mockResolvedValue({
+      preferred_model: "DeepSeek/deepseek-v4-pro",
+      model_reasoning: {},
+    } as never);
+
+    const { result } = renderHook(() =>
+      useChatComposerResources("expertA", null),
+    );
+    await waitFor(() =>
+      expect(result.current.selectedModel).toBe("DeepSeek/deepseek-v4-pro"),
+    );
+  });
+
+  it("falls back to the first usable model when the preferred one is gone", async () => {
+    vi.mocked(providerApi.listResolvedModels).mockResolvedValue([
+      modelFixture("DeepSeek", "deepseek-flash"),
+    ] as never);
+    vi.mocked(preferencesApi.get).mockResolvedValue({
+      preferred_model: "DeepSeek/deepseek-removed",
+      model_reasoning: {},
+    } as never);
+
+    const { result } = renderHook(() =>
+      useChatComposerResources("expertA", null),
+    );
+    await waitFor(() =>
+      expect(result.current.selectedModel).toBe("DeepSeek/deepseek-flash"),
     );
   });
 });

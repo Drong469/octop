@@ -177,7 +177,8 @@ class ProactiveCareScheduler:
     async def start_all(self) -> None:
         """At system startup, register random scheduling tasks for all agents with enabled=true.
 
-        Includes agents that never saved a config row: proactive care defaults to on.
+        Only agents with an explicit ``enabled=1`` row are scheduled: the
+        dashboard entry is hidden, so nothing turns the feature on by default.
         """
         configs = self._config_repo.list_enabled()
         logger.info("ProactiveCareScheduler: started, found %d enabled agents", len(configs))
@@ -198,7 +199,7 @@ class ProactiveCareScheduler:
         if cfg.enabled:
             self._schedule(agent_id)
             logger.info(
-                "ProactiveCareScheduler: agent=%s scheduled (default enabled unless opted out)",
+                "ProactiveCareScheduler: agent=%s scheduled (explicit enabled=1)",
                 agent_id,
             )
 

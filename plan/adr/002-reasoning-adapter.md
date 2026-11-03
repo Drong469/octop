@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-10-26
-**资料：** `plan/v0.1b/006-reasoning-effort.md`
+**资料：** `plan/archive/v0.1b/006-reasoning-effort.md`
 
 ## 背景
 
@@ -47,7 +47,7 @@ expected one of `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `ultra`, `m
 
 ## 已知偏差
 
-- `plan/v0.1b/006-reasoning-effort.md` 的 §10.1 写的三个符号 —— `infra/agents/reasoning_settings.py`、`_apply_reasoning_effort`、`get_provider_kind` —— **从未存在于最终实现**。那是"发现既有 adapter 能力之前"的中间稿。实际实现只有 `manager.py:3499 _apply_reasoning_overrides`，已核对。
+- `plan/archive/v0.1b/006-reasoning-effort.md` 的 §10.1 写的三个符号 —— `infra/agents/reasoning_settings.py`、`_apply_reasoning_effort`、`get_provider_kind` —— **从未存在于最终实现**。那是"发现既有 adapter 能力之前"的中间稿。实际实现只有 `manager.py:3499 _apply_reasoning_overrides`，已核对。
 - 422 报错时界面文案是"该接口可能不接受用量字段，可关闭实时 Token 后重试"，把错误归因到用量字段上。属既有问题，未修，排查时别被它带偏。
 
 ## 后果

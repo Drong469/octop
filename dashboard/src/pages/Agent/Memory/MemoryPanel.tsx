@@ -3,16 +3,23 @@
  * Experts MemoryCatalogDrawer, and Personalization.
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Empty, Segmented, Tabs } from "antd";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { Button, Empty, Segmented, Tabs } from "antd";
 import type { LucideIcon } from "lucide-react";
 import {
-  Bell,
-  Heart,
+  // Bell, 主动关心入口隐藏（功能保留）：恢复时取消本行注释。
+  // Heart, 情绪日记入口隐藏（功能保留）：恢复时取消本行注释。
+  // Network, 记忆树入口隐藏（功能保留）：恢复 tab 时取消本行注释。
+  ChevronLeft,
   Inbox,
   LayoutDashboard,
   MessageSquare,
-  Network,
   ScrollText,
   Settings,
   User,
@@ -25,11 +32,11 @@ import Overview from "./Overview";
 import ProfileOverview from "./ProfileOverview";
 import AtomsList from "./AtomsList";
 import RawEventsList from "./RawEventsList";
-import EpisodesList from "./EpisodesList";
+// import EpisodesList from "./EpisodesList"; 情绪日记入口隐藏（功能保留）：恢复时取消本行注释。
 import JournalList from "./JournalList";
 import CandidatesReview from "./CandidatesReview";
 import MemoryTree from "./MemoryTree";
-import ProactiveConfig from "./ProactiveConfig";
+// import ProactiveConfig from "./ProactiveConfig"; 主动关心入口隐藏（功能保留）：恢复时取消本行注释。
 import MemorySettings from "./MemorySettings";
 
 import memoryDashboardApi from "../../../api/modules/memoryDashboard";
@@ -69,18 +76,22 @@ const TABS: TabDef[] = [
     fallback: "用户画像",
     icon: User,
   },
-  {
-    key: "library",
-    labelKey: "memory.tabs.library",
-    fallback: "记忆树",
-    icon: Network,
-  },
-  {
-    key: "episodes",
-    labelKey: "memory.tabs.episodes",
-    fallback: "情绪日记",
-    icon: Heart,
-  },
+  // 记忆树入口隐藏（功能保留）：只保留用户画像里的「去记忆库」入口。
+  // 恢复时取消本项与 MemoryTab 类型中的 "library"。
+  // {
+  //   key: "library",
+  //   labelKey: "memory.tabs.library",
+  //   fallback: "记忆树",
+  //   icon: Network,
+  // },
+  // 情绪日记入口隐藏（功能保留）：只服务主动关心，两者一并隐藏。
+  // 恢复时取消本项与下方 case "episodes" 的注释。
+  // {
+  //   key: "episodes",
+  //   labelKey: "memory.tabs.episodes",
+  //   fallback: "情绪日记",
+  //   icon: Heart,
+  // },
   {
     key: "candidates",
     labelKey: "memory.tabs.candidates",
@@ -100,12 +111,14 @@ const TABS: TabDef[] = [
     fallback: "对话记录",
     icon: MessageSquare,
   },
-  {
-    key: "proactive",
-    labelKey: "memory.tabs.proactive",
-    fallback: "主动关心",
-    icon: Bell,
-  },
+  // 主动关心入口隐藏（功能保留，后端默认关闭）：与情绪日记联动，一并隐藏。
+  // 恢复时取消本项与下方 case "proactive" 的注释。
+  // {
+  //   key: "proactive",
+  //   labelKey: "memory.tabs.proactive",
+  //   fallback: "主动关心",
+  //   icon: Bell,
+  // },
   {
     key: "settings",
     labelKey: "memory.tabs.settings",
@@ -129,6 +142,18 @@ export default function MemoryPanel({
   const [activeTab, setActiveTab] = useState<MemoryTab>("overview");
   const [libraryView, setLibraryView] = useState<LibraryView>("tree");
   const [pendingCount, setPendingCount] = useState(0);
+  /** 记忆树不是 tab，记住是从哪进来的，返回时回到原处。 */
+  const [libraryReturnTab, setLibraryReturnTab] =
+    useState<MemoryTab>("overview");
+
+  const openLibrary = useCallback(
+    (view: LibraryView, from: MemoryTab) => {
+      setLibraryReturnTab(from);
+      setLibraryView(view);
+      setActiveTab("library");
+    },
+    [],
+  );
   const [expandEntityId, setExpandEntityId] = useState<string | undefined>(
     undefined,
   );
@@ -153,10 +178,10 @@ export default function MemoryPanel({
     };
   }, [agentId, activeTab]);
 
-  const tabItems = useMemo(() => {
-    if (!agentId) return [];
+  const libraryContent = useMemo(() => {
+    if (!agentId) return null;
 
-    const library = (
+    return (
       <div>
         <div className={styles.librarySwitchRow}>
           <Segmented
@@ -208,6 +233,11 @@ export default function MemoryPanel({
       </div>
     );
 
+  }, [agentId, expandEntityId, expandKey, libraryView, t]);
+
+  const tabItems = useMemo(() => {
+    if (!agentId) return [];
+
     return TABS.map((tab) => {
       const showBadge = tab.showPendingBadge && pendingCount > 0;
       const label = (
@@ -228,6 +258,7 @@ export default function MemoryPanel({
               onViewConversations={() => setActiveTab("conversations")}
               onReviewCandidates={() => setActiveTab("candidates")}
               onOpenSettings={() => setActiveTab("settings")}
+              onOpenLibrary={(view) => openLibrary(view, "overview")}
             />
           );
           break;
@@ -239,18 +270,17 @@ export default function MemoryPanel({
               onViewAll={(entityId) => {
                 setExpandEntityId(entityId);
                 setExpandKey((k) => k + 1);
-                setLibraryView("tree");
-                setActiveTab("library");
+                openLibrary("tree", "profile");
               }}
             />
           );
           break;
-        case "library":
-          children = library;
-          break;
-        case "episodes":
-          children = <EpisodesList agentId={agentId} />;
-          break;
+        // case "library":
+        //   children = libraryContent;
+        //   break;
+        // case "episodes":
+        //   children = <EpisodesList agentId={agentId} />;
+        //   break;
         case "candidates":
           children = <CandidatesReview agentId={agentId} />;
           break;
@@ -260,14 +290,14 @@ export default function MemoryPanel({
         case "conversations":
           children = <ConversationRecords agentId={agentId} />;
           break;
-        case "proactive":
-          children = (
-            <ProactiveConfig
-              agentId={agentId}
-              onSwitchToEpisodes={() => setActiveTab("episodes")}
-            />
-          );
-          break;
+        // case "proactive":
+        //   children = (
+        //     <ProactiveConfig
+        //       agentId={agentId}
+        //       onSwitchToEpisodes={() => setActiveTab("episodes")}
+        //     />
+        //   );
+        //   break;
         case "settings":
           children = <MemorySettings agentId={agentId} />;
           break;
@@ -275,7 +305,7 @@ export default function MemoryPanel({
 
       return { key: tab.key, label, children };
     });
-  }, [agentId, expandEntityId, expandKey, libraryView, pendingCount, t]);
+  }, [agentId, pendingCount, t]);
 
   if (!agentId) {
     return (
@@ -283,6 +313,27 @@ export default function MemoryPanel({
         description={t("memory.noAgentSelected")}
         style={{ marginTop: 64 }}
       />
+    );
+  }
+
+  // 记忆树不再是 tab：只从用户画像的「去记忆库」进入，顶部给一个返回入口。
+  if (activeTab === "library") {
+    return (
+      <div className={styles.memoryTabs}>
+        <div style={{ padding: "2px 0 10px" }}>
+          <Button
+            type="text"
+            size="small"
+            icon={<ChevronLeft size={14} />}
+            onClick={() => setActiveTab(libraryReturnTab)}
+          >
+            {libraryReturnTab === "profile"
+              ? t("memory.backToProfile", "返回用户画像")
+              : t("memory.backToOverview", "返回概览")}
+          </Button>
+        </div>
+        {libraryContent}
+      </div>
     );
   }
 

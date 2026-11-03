@@ -19,7 +19,16 @@ import {
   Progress,
 } from "antd";
 
-import { Download, Key, Loader2, Trash2, X, Zap } from "lucide-react";
+import {
+  Download,
+  Eye,
+  EyeOff,
+  Key,
+  Loader2,
+  Trash2,
+  X,
+  Zap,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { request } from "../../../../../api/request";
 import type { ProviderRow, ProviderModel } from "../../useProviders";
@@ -34,6 +43,7 @@ import {
   watchOnnxDownload,
 } from "../../../../../api/modules/onnxDownloadWatcher";
 import { looksLikeOllamaProvider, isOnnxProviderRow } from "../../presetUtils";
+import { containsMask, maskApiKeyFullLength } from "../../apiKeyMask";
 import { expandOllamaDownloadedIds } from "../../ollamaNames";
 import { ModelListEditor } from "./ModelListEditor";
 import { StreamUsageAdvanced } from "../StreamUsageAdvanced";
@@ -60,7 +70,6 @@ interface OllamaDownloadTaskResponse {
 interface ProviderConfigForm {
   base_url?: string;
   api_key?: string;
-  note?: string;
   kind: string;
   stream_usage?: boolean;
 }
@@ -101,6 +110,11 @@ export function ProviderConfigModal({
   const [draftModels, setDraftModels] = useState<ProviderModel[]>([]);
 
   const hasApiKey = !!provider.api_key && provider.api_key.length > 0;
+  const maskedApiKey = useMemo(
+    () => maskApiKeyFullLength(provider.api_key),
+    [provider.api_key],
+  );
+  const [apiKeyRevealed, setApiKeyRevealed] = useState(false);
   const isOllama = looksLikeOllamaProvider(provider);
   const isOnnx = isOnnxProviderRow(provider);
   const [downloadedIds, setDownloadedIds] = useState<string[]>([]);
@@ -652,10 +666,10 @@ export function ProviderConfigModal({
     form.setFieldsValue({
       kind: provider.kind,
       base_url: provider.base_url ?? "",
-      api_key: undefined,
-      note: provider.note ?? "",
+      api_key: maskedApiKey ?? undefined,
       stream_usage: provider.stream_usage !== false,
     });
+    setApiKeyRevealed(false);
     setDraftModels(
       (provider.models ?? []).map((m) => ({
         ...m,
@@ -664,6 +678,36 @@ export function ProviderConfigModal({
     );
     setFormDirty(false);
   }, [open, provider.id, form]);
+
+  /** 掩码原样 → 沿用已存 key；带掩码字符但被改过 → 视为无效输入。 */
+  const readApiKeyInput = useCallback(
+    (value: string | undefined) => {
+      const trimmed = (value ?? "").trim();
+      if (!trimmed) return { key: null, invalid: false };
+      if (containsMask(trimmed)) {
+        return { key: null, invalid: trimmed !== maskedApiKey };
+      }
+      return { key: trimmed, invalid: false };
+    },
+    [maskedApiKey],
+  );
+
+  const handleToggleApiKey = useCallback(() => {
+    if (!maskedApiKey) return;
+    const current = (
+      (form.getFieldValue("api_key") as string | undefined) ?? ""
+    ).trim();
+    const fullKey = provider.api_key ?? "";
+    const untouched =
+      !current || current === maskedApiKey || (apiKeyRevealed && current === fullKey);
+    // 用户已经开始输入新 key 时不打断，只切换图标没有意义，直接忽略。
+    if (!untouched) return;
+    const next = !apiKeyRevealed;
+    setApiKeyRevealed(next);
+    form.setFieldsValue({
+      api_key: next ? provider.api_key ?? "" : maskedApiKey,
+    });
+  }, [apiKeyRevealed, form, maskedApiKey, provider.api_key]);
 
   // Model edits persist on their own now, so they never dirty the drawer form.
   const handleModelsChange = (models: ProviderModel[]) => {
@@ -697,10 +741,13 @@ export function ProviderConfigModal({
       if (values.kind !== provider.kind) payload.kind = values.kind;
       if ((values.base_url ?? "") !== (provider.base_url ?? ""))
         payload.base_url = values.base_url?.trim() || null;
-      if (values.api_key !== undefined && values.api_key !== "")
-        payload.api_key = values.api_key.trim();
-      if ((values.note ?? "") !== (provider.note ?? ""))
-        payload.note = values.note?.trim() || null;
+      const apiKeyInput = readApiKeyInput(values.api_key);
+      if (apiKeyInput.invalid) {
+        message.warning(t("models.apiKeyMaskIncomplete"));
+        setSaving(false);
+        return;
+      }
+      if (apiKeyInput.key) payload.api_key = apiKeyInput.key;
       if (
         !isOnnx &&
         provider.kind === "openai" &&
@@ -808,7 +855,9 @@ export function ProviderConfigModal({
         return;
       }
 
-      const draftApiKey = (values.api_key as string | undefined)?.trim();
+      const draftApiKey = readApiKeyInput(
+        values.api_key as string | undefined,
+      ).key;
       const draftBaseUrl = (values.base_url as string | undefined)?.trim();
       const useDraft =
         !!draftApiKey ||
@@ -980,17 +1029,45 @@ export function ProviderConfigModal({
             </Form.Item>
 
             <Form.Item name="api_key" label="API Key" extra={apiKeyExtra}>
-              <Input.Password
-                placeholder={apiKeyPlaceholder}
-                visibilityToggle
-              />
+              {maskedApiKey ? (
+                <Input
+                  placeholder={apiKeyPlaceholder}
+                  suffix={
+                    <button
+                      type="button"
+                      onClick={handleToggleApiKey}
+                      aria-label={
+                        apiKeyRevealed
+                          ? t("models.apiKeyHide")
+                          : t("models.apiKeyReveal")
+                      }
+                      style={{
+                        background: "none",
+                        border: "none",
+                        padding: 0,
+                        cursor: "pointer",
+                        color: "inherit",
+                        display: "flex",
+                        alignItems: "center",
+                      }}
+                    >
+                      {apiKeyRevealed ? (
+                        <EyeOff size={15} />
+                      ) : (
+                        <Eye size={15} />
+                      )}
+                    </button>
+                  }
+                />
+              ) : (
+                <Input.Password
+                  placeholder={apiKeyPlaceholder}
+                  visibilityToggle
+                />
+              )}
             </Form.Item>
           </>
         )}
-
-        <Form.Item name="note" label={t("models.noteLabel")}>
-          <Input.TextArea rows={2} placeholder={t("models.notePlaceholder")} />
-        </Form.Item>
 
         {!isOnnx && provider.kind === "openai" ? <StreamUsageAdvanced /> : null}
       </Form>

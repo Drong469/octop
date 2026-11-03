@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import {
-  Monitor,
+  // Monitor, 远程桌面入口隐藏（功能保留）：恢复时取消本行注释。
   MessageSquareText,
   Timer,
   // 008: SlidersHorizontal is only used by the commented-out 应用设置 entry.
@@ -9,7 +9,7 @@ import {
   Link2,
   Database,
   Cpu,
-  Users as UsersIcon,
+  // Users as UsersIcon, 用户入口隐藏（功能保留）：恢复时取消本行注释。
   Activity,
   Share2,
   // Cloudy,  // 云端协同（BETA）已彻底隐藏
@@ -23,7 +23,8 @@ import {
   PanelsTopLeft,
 } from "lucide-react";
 import type { OctopUser } from "../api/modules/auth";
-import { navAllowed, userCan } from "../utils/permissions";
+// userCan 仅被已注释的远程桌面入口使用，恢复入口时改回 `{ navAllowed, userCan }`。
+import { navAllowed } from "../utils/permissions";
 
 export const EXPANDED_WIDTH = 220;
 export const COLLAPSED_WIDTH = 56;
@@ -135,9 +136,11 @@ export function isGroupedNavKey(key: string): boolean {
   return GROUPED_NAV_KEY_SET.has(key);
 }
 
+// 参数名加下划线：mobileEnabled 只服务已注释的远程桌面入口，
+// 恢复入口时改回 `opts` 并同步取消上方注释。
 export function buildNavSections(
   user: OctopUser | null,
-  opts?: { mobileEnabled?: boolean },
+  _opts?: { mobileEnabled?: boolean },
 ): NavSection[] {
   const topItems: NavItem[] = [
     {
@@ -244,18 +247,19 @@ export function buildNavSections(
       labelKey: "nav.workbench",
     });
   }
-  // Server desktop + phone share one nav entry; phone tab also needs host capability.
-  if (
-    userCan(user, "desktop") ||
-    (opts?.mobileEnabled && userCan(user, "mobile"))
-  ) {
-    controlItems.push({
-      key: "remote-desktop",
-      path: "/remote-desktop",
-      icon: <Monitor size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.remoteDesktop",
-    });
-  }
+  // 远程桌面入口隐藏（功能保留）：路由 `/remote-desktop` 与页面均未删除，
+  // 需要恢复时取消本段注释，并把顶部 Monitor 与 userCan 的 import 一并恢复。
+  // if (
+  //   userCan(user, "desktop") ||
+  //   (opts?.mobileEnabled && userCan(user, "mobile"))
+  // ) {
+  //   controlItems.push({
+  //     key: "remote-desktop",
+  //     path: "/remote-desktop",
+  //     icon: <Monitor size={iconSize} strokeWidth={iconStroke} />,
+  //     labelKey: "nav.remoteDesktop",
+  //   });
+  // }
   // ACP: no module key this round — admin role only.
   if (navAllowed(user, "acp")) {
     controlItems.push({
@@ -274,14 +278,17 @@ export function buildNavSections(
   }
 
   const adminItems: NavItem[] = [];
-  if (navAllowed(user, "admin-users")) {
-    adminItems.push({
-      key: "admin-users",
-      path: "/admin/users",
-      icon: <UsersIcon size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.adminUsers",
-    });
-  }
+  // 用户入口隐藏（功能保留）：按电脑系统账户隔离用户，单账号不需要用户管理。
+  // 路由 `/admin/users`（含角色、OIDC/LDAP 等登录方式配置）未删除，
+  // 需要恢复时取消本段注释与顶部 UsersIcon 的 import 注释。
+  // if (navAllowed(user, "admin-users")) {
+  //   adminItems.push({
+  //     key: "admin-users",
+  //     path: "/admin/users",
+  //     icon: <UsersIcon size={iconSize} strokeWidth={iconStroke} />,
+  //     labelKey: "nav.adminUsers",
+  //   });
+  // }
   if (navAllowed(user, "models")) {
     adminItems.push({
       key: "models",

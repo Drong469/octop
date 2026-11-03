@@ -43,6 +43,9 @@ describe("buildSettingsNav", () => {
     // 存储入口隐藏，URL 保留。
     expect(paths).not.toContain("/admin/backend");
     expect(isSettingsPath("/admin/backend")).toBe(true);
+    // 用户入口隐藏，URL 保留。
+    expect(paths).not.toContain("/admin/users");
+    expect(isSettingsPath("/admin/users")).toBe(true);
     // Working surfaces never live in the settings center.
     expect(paths).not.toContain("/workbench");
     expect(paths).not.toContain("/remote-desktop");

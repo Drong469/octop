@@ -25,7 +25,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Route,
   Info,
   Search,
 } from "lucide-react";
@@ -442,7 +441,7 @@ export default function ChatInputActionsRow({
           model: selectedModel.split("/").slice(1).join("/") || selectedModel,
         },
       )
-    : t("chat.modelAuto", "Auto");
+    : "";
 
   const modelQueryNormalized = modelQuery.trim().toLowerCase();
   const filteredModels = (availableModels ?? []).filter((model) => {
@@ -453,13 +452,6 @@ export default function ChatInputActionsRow({
       model.provider_name.toLowerCase().includes(modelQueryNormalized)
     );
   });
-  const autoLabel = t("chat.modelAuto", "Auto");
-  const autoHint = t("chat.modelAutoHint", "Use agent default");
-  const showAutoModel = !modelQueryNormalized
-    ? true
-    : autoLabel.toLowerCase().includes(modelQueryNormalized) ||
-      autoHint.toLowerCase().includes(modelQueryNormalized);
-
   const reasoningSummary = (model: ResolvedModel, active: boolean) => {
     const capability = model.reasoning_config;
     if (!capability) return null;
@@ -576,24 +568,6 @@ export default function ChatInputActionsRow({
             />
           </div>
           <div className={styles.modelMenu}>
-            {showAutoModel ? (
-              <button
-                type="button"
-                className={`${styles.modelMenuItem} ${
-                  !selectedModel ? styles.modelMenuItemActive : ""
-                }`}
-                onClick={() => {
-                  onModelChange?.(null);
-                  closeModelSurfaces();
-                }}
-              >
-                <span className={styles.modelMenuTitle}>
-                  <Route size={16} aria-hidden />
-                  <span className={styles.modelMenuLabel}>{autoLabel}</span>
-                </span>
-                <span className={styles.modelMenuHint}>{autoHint}</span>
-              </button>
-            ) : null}
             {filteredModels.map((model) => {
               const value = modelOptionValue(model);
               const active = selectedModel === value;
@@ -610,7 +584,7 @@ export default function ChatInputActionsRow({
                     type="button"
                     className={styles.modelMenuSelect}
                     onClick={() => {
-                      onModelChange?.(active ? null : value);
+                      onModelChange?.(value);
                       closeModelSurfaces();
                     }}
                   >
@@ -649,7 +623,7 @@ export default function ChatInputActionsRow({
                 </div>
               );
             })}
-            {!showAutoModel && filteredModels.length === 0 ? (
+            {filteredModels.length === 0 ? (
               <div className={styles.skillPickerEmpty}>
                 {t("chat.modelPickerEmpty", "No matching models")}
               </div>

@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-10-27
-**资料：** `plan/v0.1b/007-zip-runtime.md`（方案与实测）、`plan/v0.1b/007-s0-manifests.md`（三张清单）
+**资料：** `plan/archive/v0.1b/007-zip-runtime.md`（方案与实测）、`plan/archive/v0.1b/007-s0-manifests.md`（三张清单）
 
 ## 背景
 

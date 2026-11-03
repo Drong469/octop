@@ -134,12 +134,14 @@ const SETTINGS_NAV_GROUPS: GroupDef[] = [
     id: "admin",
     labelKey: "settingsCenter.groupAdmin",
     items: [
-      {
-        key: "admin-users",
-        path: "/admin/users",
-        labelKey: "nav.adminUsers",
-        perm: PERM.usersPage,
-      },
+      // 用户入口隐藏（功能保留）：按电脑系统账户隔离用户，单账号不需要用户管理。
+      // `/admin/users` 路由与页面未删除，需要恢复时取消本段注释即可。
+      // {
+      //   key: "admin-users",
+      //   path: "/admin/users",
+      //   labelKey: "nav.adminUsers",
+      //   perm: PERM.usersPage,
+      // },
       {
         key: "shortcuts",
         path: "/settings/shortcuts",

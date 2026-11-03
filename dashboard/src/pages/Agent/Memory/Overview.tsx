@@ -45,6 +45,8 @@ interface Props {
   onViewConversations?: () => void;
   onReviewCandidates?: () => void;
   onOpenSettings?: () => void;
+  /** Open the memory library on a given view: topics / flat list / raw events. */
+  onOpenLibrary?: (view: "tree" | "atoms" | "raw") => void;
 }
 
 interface PageState {
@@ -77,6 +79,7 @@ export default function Overview({
   onViewConversations,
   onReviewCandidates,
   onOpenSettings,
+  onOpenLibrary,
 }: Props) {
   const { t } = useTranslation();
   const { palette, isDark } = useTheme();
@@ -179,6 +182,7 @@ export default function Overview({
           value={state.counts?.atoms}
           delta={state.counts?.atoms_delta_7d}
           loading={state.firstLoading}
+          onClick={onOpenLibrary ? () => onOpenLibrary("atoms") : undefined}
         />
         <SummaryCard
           icon={<Tags size={18} />}
@@ -187,6 +191,7 @@ export default function Overview({
           value={state.counts?.entities}
           delta={state.counts?.entities_delta_7d}
           loading={state.firstLoading}
+          onClick={onOpenLibrary ? () => onOpenLibrary("tree") : undefined}
         />
         <SummaryCard
           icon={<Database size={18} />}
@@ -194,6 +199,7 @@ export default function Overview({
           label={t("memory.overview.rawEvents", "对话记忆")}
           value={state.counts?.raw_events}
           loading={state.firstLoading}
+          onClick={onOpenLibrary ? () => onOpenLibrary("raw") : undefined}
         />
         <SummaryCard
           icon={<Workflow size={18} />}
@@ -202,6 +208,7 @@ export default function Overview({
           value={state.counts?.candidates_pending}
           loading={state.firstLoading}
           warn={(state.counts?.candidates_pending ?? 0) > 0}
+          onClick={onReviewCandidates}
         />
       </div>
 
@@ -377,6 +384,7 @@ function SummaryCard({
   delta,
   loading,
   warn,
+  onClick,
 }: {
   icon: React.ReactNode;
   tone: "rose" | "violet" | "blue" | "amber";
@@ -385,9 +393,10 @@ function SummaryCard({
   delta?: number;
   loading: boolean;
   warn?: boolean;
+  onClick?: () => void;
 }) {
-  return (
-    <div className={`${styles.summaryCard} ${styles[`summary_${tone}`]}`}>
+  const body = (
+    <>
       <span className={styles.summaryIcon}>{icon}</span>
       <div className={styles.summaryContent}>
         <span>{label}</span>
@@ -402,7 +411,27 @@ function SummaryCard({
       {delta !== undefined && delta > 0 ? (
         <span className={styles.summaryDelta}>+{delta} / 7d</span>
       ) : null}
-    </div>
+    </>
+  );
+
+  if (!onClick) {
+    return (
+      <div className={`${styles.summaryCard} ${styles[`summary_${tone}`]}`}>
+        {body}
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      className={`${styles.summaryCard} ${styles[`summary_${tone}`]} ${
+        styles.summaryCardClickable
+      }`}
+      onClick={onClick}
+    >
+      {body}
+    </button>
   );
 }
 

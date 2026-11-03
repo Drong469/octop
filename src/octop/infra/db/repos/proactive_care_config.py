@@ -14,10 +14,14 @@ from octop.infra.db.pool import DatabasePool
 
 @dataclass
 class ProactiveCareConfig:
-    """Proactive care push configuration."""
+    """Proactive care push configuration.
+
+    Disabled by default: the dashboard no longer exposes the entry, so an agent
+    without an explicit ``enabled=1`` row must not push on its own.
+    """
 
     agent_id: str
-    enabled: bool = True
+    enabled: bool = False
     active_hours_start: str = "09:00"  # HH:MM
     active_hours_end: str = "22:00"  # HH:MM
     min_interval_hours: int = 5
@@ -92,10 +96,10 @@ class ProactiveCareConfigRepo:
             )
 
     def list_enabled(self) -> list[ProactiveCareConfig]:
-        """List proactive-care configs for every enabled agent that should be scheduled.
+        """List proactive-care configs for every agent that should be scheduled.
 
-        Agents without a ``proactive_care_config`` row use the same defaults as
-        ``get()`` (enabled=True). An explicit ``enabled=0`` row opts out.
+        Only an explicit ``enabled=1`` row is scheduled: agents without a
+        ``proactive_care_config`` row stay off (matches the dataclass default).
         Disabled agents (``agents.enabled = 0``) are excluded.
 
         Returns:
@@ -106,22 +110,19 @@ class ProactiveCareConfigRepo:
                 "SELECT a.agent_id, c.enabled, c.active_hours_start, "
                 "c.active_hours_end, c.min_interval_hours, c.max_interval_hours "
                 "FROM agents a "
-                "LEFT JOIN proactive_care_config c ON c.agent_id = a.agent_id "
-                "WHERE a.enabled = 1 AND (c.agent_id IS NULL OR c.enabled = 1)",
+                "JOIN proactive_care_config c ON c.agent_id = a.agent_id "
+                "WHERE a.enabled = 1 AND c.enabled = 1",
             ).fetchall()
         configs: list[ProactiveCareConfig] = []
         for row in rows:
-            if row[1] is None:
-                configs.append(ProactiveCareConfig(agent_id=row[0]))
-            else:
-                configs.append(
-                    ProactiveCareConfig(
-                        agent_id=row[0],
-                        enabled=bool(row[1]),
-                        active_hours_start=row[2],
-                        active_hours_end=row[3],
-                        min_interval_hours=row[4],
-                        max_interval_hours=row[5],
-                    )
+            configs.append(
+                ProactiveCareConfig(
+                    agent_id=row[0],
+                    enabled=bool(row[1]),
+                    active_hours_start=row[2],
+                    active_hours_end=row[3],
+                    min_interval_hours=row[4],
+                    max_interval_hours=row[5],
                 )
+            )
         return configs

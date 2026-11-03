@@ -1049,6 +1049,20 @@
   background: var(--fn-bg-elevated);
 }
 
+.summaryCardClickable {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &:hover {
+    border-color: var(--fn-text-secondary);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 8%);
+  }
+}
+
 .summaryIcon {
   display: inline-flex;
   align-items: center;

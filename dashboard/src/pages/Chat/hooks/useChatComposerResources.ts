@@ -133,19 +133,31 @@ export function useChatComposerResources(
     if (isNewSession) composerTouchedRef.current = false;
   }, [isNewSession]);
 
-  // Auto = omit turn model; backend applies the expert default.
+  // 会话覆盖 > 会话记录 > 偏好模型（星标）> 可用列表第一个。
+  // 「自动」已移除：选择器始终指向一个可用模型，多模态兼容切换仍由后端完成。
   useEffect(() => {
     const local = activeThreadId
       ? conversationOverrides[activeThreadId]
       : undefined;
+    const preferredUsable =
+      preferredModel &&
+      availableModels.some(
+        (item) => `${item.provider_name}/${item.model}` === preferredModel,
+      )
+        ? preferredModel
+        : null;
+    const firstUsable = availableModels[0]
+      ? `${availableModels[0].provider_name}/${availableModels[0].model}`
+      : null;
     setSelectedModel(
-      local ? local.model : stickyModel || preferredModel || null,
+      local?.model || stickyModel || preferredUsable || firstUsable,
     );
   }, [
     resolvedAgentId,
     activeThreadId,
     stickyModel,
     preferredModel,
+    availableModels,
     conversationOverrides,
   ]);
 
@@ -386,18 +398,24 @@ export function useChatComposerResources(
     };
   }, [resolvedAgentId]);
 
+  // 窗口重新获得焦点时一并刷新：在设置页改完默认模型切回聊天，选中项立刻跟上。
   useEffect(() => {
     let cancelled = false;
-    void preferencesApi
-      .get()
-      .then((preferences) => {
-        if (cancelled) return;
-        setPreferredModel(preferences.preferred_model || null);
-        setModelReasoning(preferences.model_reasoning || {});
-      })
-      .catch(() => undefined);
+    const loadPreferences = () => {
+      void preferencesApi
+        .get()
+        .then((preferences) => {
+          if (cancelled) return;
+          setPreferredModel(preferences.preferred_model || null);
+          setModelReasoning(preferences.model_reasoning || {});
+        })
+        .catch(() => undefined);
+    };
+    loadPreferences();
+    window.addEventListener("focus", loadPreferences);
     return () => {
       cancelled = true;
+      window.removeEventListener("focus", loadPreferences);
     };
   }, []);
 
