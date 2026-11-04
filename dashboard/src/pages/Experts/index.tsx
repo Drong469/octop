@@ -843,9 +843,10 @@ export default function ExpertsPage() {
             label: (
               <TabLabel icon={Users}>
                 {t("experts.myTeams")}
-                <span className={styles.tabBetaBadge}>
+                {/* BETA 标记去掉（2026-11-04）：需要恢复时取消本段注释。 */}
+                {/* <span className={styles.tabBetaBadge}>
                   {t("experts.teams.betaBadge")}
-                </span>
+                </span> */}
               </TabLabel>
             ),
             children: teamsContent,

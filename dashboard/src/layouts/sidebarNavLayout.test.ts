@@ -60,7 +60,7 @@ describe("sidebarNavLayout", () => {
         { key: "chat" },
         { key: "personalization", group: "settings" },
         { key: "token-usage", hidden: true },
-        { key: "workbench", group: "control" },
+        { key: "acp", group: "control" },
       ],
     });
     expect(applied.map((section) => section.id ?? "front")).toEqual([

@@ -47,6 +47,8 @@
 | R19 | 前端 | 智能体设置的三张身份卡片（称呼 / 名字 / 人设）要点「编辑」弹窗才能改，多一步且与「自定义指令」的直改式不一致 | `pages/Agent/Personalization/components/ProfilePanel.{tsx,test.tsx}`、`locales/{zh,en}.json` | 三张卡片改为框内直接输入，右上角按钮变「保存」（未修改时禁用）；移除 Modal 与 `editing` / `draft` 旧 state；人设用 2–6 行自适应 textarea；清理 `profile.edit/cancel/empty` 三个失效文案 | ✅ 2026-11-04 |
 | R20 | 前端 | 技能包空态把「创建」当主操作，但市场导入才是更常用路径；「创建技能包」叫法普通用户不知道指自建 | `pages/SkillPackages/index.tsx`、`locales/{zh,en}.json` | 两个按钮互换位置与主次色：市场导入改主操作并换 `+` 图标；「创建技能包」改名「自定义技能包」并换 `Pencil` 图标；列表头部同一文案的按钮图标同步 | ✅ 2026-11-04 |
 | R21 | 打包 | 安装包固定装到 `C:\Program Files` 且强制管理员；产品按 Windows 账号隔离数据，老板要求像常规软件那样可选安装范围 | `desktop/src/build/windows/nsis/{project.nsi,wails_tools.nsh}` | 单包多范围：默认「仅为我安装（推荐）」→ `%LOCALAPPDATA%\Programs\MetaControl`；「本机所有用户」→ Program Files，未提权时 `runas` 自我重启。升级沿用原范围与目录、不显示选择页；`/S` 默认机器级并支持 `/currentuser`、`/allusers`；卸载器按范围自我提权。详见 `003-installer-scope.md` | ✅ 2026-11-04 |
+| R22 | 前端 | 侧边栏「工作台」入口暂不使用 | `layouts/sidebarNav.tsx`、`layouts/sidebarNav.test.ts`、`layouts/sidebarNavLayout.test.ts` | 注释 control 分组的工作台条目与 `PanelsTopLeft` import；`/workbench` 路由、页面与常驻挂载保留。守卫测试把 `workbench` 列入故意隐藏项；布局测试改用 `acp` 验证分组渲染 | ✅ 2026-11-04 |
+| R23 | 前端 | 专家页「我的团队」tab 上的 BETA 角标不对外展示 | `pages/Experts/index.tsx` | 注释角标 span；`.tabBetaBadge` 样式与 `experts.teams.betaBadge` 文案保留，恢复只需取消注释 | ✅ 2026-11-04 |
 
 ## 3. 决策记录
 

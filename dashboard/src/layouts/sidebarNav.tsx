@@ -20,7 +20,7 @@ import {
   // HardDrive,  存储入口隐藏（功能保留）：恢复时取消本行注释。
   GraduationCap,
   Shield,
-  PanelsTopLeft,
+  // PanelsTopLeft, 工作台入口隐藏（功能保留）：恢复时取消本行注释。
 } from "lucide-react";
 import type { OctopUser } from "../api/modules/auth";
 // userCan 仅被已注释的远程桌面入口使用，恢复入口时改回 `{ navAllowed, userCan }`。
@@ -241,14 +241,16 @@ export function buildNavSections(
   }
 
   const controlItems: NavItem[] = [];
-  if (navAllowed(user, "workbench")) {
-    controlItems.push({
-      key: "workbench",
-      path: "/workbench",
-      icon: <PanelsTopLeft size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.workbench",
-    });
-  }
+  // 工作台入口隐藏（功能保留）：路由 `/workbench` 与页面均未删除，
+  // 需要恢复时取消本段注释，并把顶部 PanelsTopLeft 的 import 一并恢复。
+  // if (navAllowed(user, "workbench")) {
+  //   controlItems.push({
+  //     key: "workbench",
+  //     path: "/workbench",
+  //     icon: <PanelsTopLeft size={iconSize} strokeWidth={iconStroke} />,
+  //     labelKey: "nav.workbench",
+  //   });
+  // }
   // 远程桌面入口隐藏（功能保留）：路由 `/remote-desktop` 与页面均未删除，
   // 需要恢复时取消本段注释，并把顶部 Monitor 与 userCan 的 import 一并恢复。
   // if (
