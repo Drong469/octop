@@ -27,6 +27,7 @@ Var ElevatedFlag
 Var RadioUser
 Var RadioMachine
 Var UninstallArgs
+Var DirUnsafe
 
 SetCompressor /SOLID lzma
 
@@ -101,6 +102,7 @@ LangString ElevateNotGranted ${LANG_SIMPCHINESE} "没有获得管理员权限，
 LangString UninstallElevateCanceled ${LANG_SIMPCHINESE} "已取消：卸载 Program Files 中的安装需要管理员权限。"
 LangString DualInstall       ${LANG_SIMPCHINESE} "检测到两份安装（当前用户与本机）。请先卸载其中一个，再重新运行安装程序。"
 LangString DirNotWritable    ${LANG_SIMPCHINESE} "该目录不可写。请换一个目录，或返回上一步选择「为本机所有用户安装」。"
+LangString DirUnsafe         ${LANG_SIMPCHINESE} "不能把磁盘根目录或系统目录作为安装位置（卸载时会递归删除该目录）。请选择它下面的子目录，例如 D:\Apps\MetaControl。"
 
 LangString ScopeTitle        ${LANG_ENGLISH} "Installation scope"
 LangString ScopeSubtitle     ${LANG_ENGLISH} "Choose who this installation is for."
@@ -112,6 +114,7 @@ LangString ElevateNotGranted ${LANG_ENGLISH} "Administrator rights were not gran
 LangString UninstallElevateCanceled ${LANG_ENGLISH} "Cancelled: uninstalling from Program Files requires administrator rights."
 LangString DualInstall       ${LANG_ENGLISH} "Two installations found (current user and all users). Uninstall one of them, then run the installer again."
 LangString DirNotWritable    ${LANG_ENGLISH} "This folder is not writable. Pick another folder, or go back and choose Install for all users."
+LangString DirUnsafe         ${LANG_ENGLISH} "A drive root or system folder cannot be used as the install location (uninstall would delete it recursively). Pick a subfolder such as D:\Apps\MetaControl."
 
 Name "${INFO_PRODUCTNAME}"
 !ifndef INSTALLER_OUTFILE
@@ -361,8 +364,33 @@ Function ScopePageLeave
     ${EndIf}
 FunctionEnd
 
+; 盘符根或系统目录不能当安装目录：卸载是 `RMDir /r $INSTDIR`，目录填成 `D:\`
+; 就等于递归删整个盘。$DirUnsafe = "1" 表示命中。
+!macro CheckDirSafety
+    StrCpy $DirUnsafe "0"
+    ${GetRoot} "$INSTDIR" $0
+    ${If} $0 == "$INSTDIR"
+        StrCpy $DirUnsafe "1"
+    ${ElseIf} $INSTDIR == "$WINDIR"
+    ${OrIf} $INSTDIR == "$SYSDIR"
+    ${OrIf} $INSTDIR == "$PROGRAMFILES64"
+    ${OrIf} $INSTDIR == "$PROGRAMFILES32"
+    ${OrIf} $INSTDIR == "$PROFILE"
+    ${OrIf} $INSTDIR == "$DESKTOP"
+    ${OrIf} $INSTDIR == "$DOCUMENTS"
+    ${OrIf} $INSTDIR == "$TEMP"
+        StrCpy $DirUnsafe "1"
+    ${EndIf}
+!macroend
+
 ; 用户可能选了「仅为我」却把目录改到 Program Files：提前试建，避免装到一半失败。
 Function DirLeaveCheck
+    !insertmacro CheckDirSafety
+    ${If} $DirUnsafe == "1"
+        MessageBox MB_ICONEXCLAMATION "$(DirUnsafe)"
+        Abort
+    ${EndIf}
+
     ClearErrors
     CreateDirectory "$INSTDIR"
     ${If} ${Errors}
@@ -373,6 +401,18 @@ FunctionEnd
 
 Section
     !insertmacro wails.setShellContext
+
+    ; 兜底：静默安装、或旧版本留下的危险登记，都不允许往盘符根/系统目录写。
+    !insertmacro CheckDirSafety
+    ${If} $DirUnsafe == "1"
+        IfSilent dirUnsafeSilent
+            MessageBox MB_ICONSTOP "$(DirUnsafe)"
+            SetErrorLevel 67
+            Quit
+        dirUnsafeSilent:
+            SetErrorLevel 67
+            Quit
+    ${EndIf}
 
     ; Kill a running instance first: it locks files and breaks overwrite install.
     DetailPrint "Closing running instance..."
@@ -490,7 +530,13 @@ Section "uninstall"
         RMDir /r "$AppData\${PRODUCT_EXECUTABLE}"
     ${EndIf}
 
-    RMDir /r $INSTDIR
+    ; 老版本可能把 $INSTDIR 登记成盘符根：宁可留下文件，也不能递归删整盘。
+    !insertmacro CheckDirSafety
+    ${If} $DirUnsafe == "1"
+        DetailPrint "Refusing to delete $INSTDIR: it is a drive root or system directory."
+    ${Else}
+        RMDir /r $INSTDIR
+    ${EndIf}
 
     Delete "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk"
     Delete "$DESKTOP\${INFO_PRODUCTNAME}.lnk"
