@@ -1,9 +1,11 @@
 # 002 · Windows 上技能包无法挂载
 
-状态：已修复（2026-11-03）
-关联：R12 · D8；上游 PR #120（引入校验）、#1164（宿主根判定）
+**状态：** 已修复（2026-11-03）
+**关联：** R12 · ADR 005；上游仓库（`octop_harness` 包）PR #120 引入校验、#1164 定义宿主根判定
 
-背景：Windows 单机部署下，从技能市场下载技能包后，在「技能包」页启用报 `SKILL_PACKAGE_BACKEND_UNSUPPORTED`：提示存储根目录须为 `/` 或专家工作区根目录，而专家的实际配置是 `root_dir = "C:/"`。
+## 背景
+
+Windows 单机部署下，从技能市场下载技能包后，在「技能包」页启用报 `SKILL_PACKAGE_BACKEND_UNSUPPORTED`：提示存储根目录须为 `/` 或专家工作区根目录，而专家的实际配置是 `root_dir = "C:/"`。
 
 ## 一句话
 
@@ -36,7 +38,7 @@ return Path(root_dir).resolve() == Path(workspace_dir).resolve()
 
 实测（`root_dir="C:/"` 与 `root_dir=<workspace>` 两种配置）：
 
-```
+```text
 skill_paths ERROR PermissionError: path 'C:\\Users\\...\\skill_packages\\demo\\skills' is outside workspace C:\Users\...\agents\57NAD9
 ```
 
@@ -58,7 +60,7 @@ skill_paths ERROR PermissionError: path 'C:\\Users\\...\\skill_packages\\demo\\s
 
 把宿主绝对路径改写成 backend 可见形式——相对 `root_dir` 的 `/` 路径：
 
-```
+```text
 C:\Users\<user>\.octop\skill_packages\demo\skills  →  /Users/<user>/.octop/skill_packages/demo/skills
 ```
 

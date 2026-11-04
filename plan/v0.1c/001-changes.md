@@ -14,11 +14,13 @@
 | 项 | 规则 |
 |---|---|
 | 需求编号 | `R1, R2…` 按到达顺序，一条一行，不合并语义 |
-| 决策编号 | `D1, D2…` 跨需求连续；被推翻的标注「修订 + 日期 + 原因」，不删原文 |
+| 决策编号 | 2026-11-04 起不再新发 `D` 号，决策直接用 `adr/` 编号引用（见 `../adr/README.md`）；历史 `D` 号留在 §3 末列，不删不改 |
 | 升格标准 | 满足任一即单列专题：跨端（前端 + 后端 / 壳 / 打包 ≥ 2 项）、需要数据模型或接口契约、预计 > 5 个文件或 > 1 个工作日 |
 | 范围列 | 前端 / 后端 / 壳 / 打包 / 跨端 |
 | 非显然结论 | 只写「下次会踩同一个坑」的内容：根因、查证过的结论、副作用；纯删减与改文案不写，验证通过数不进文档 |
 | 拆分时机 | §2 超过 80 行或单模块超过 30 条才拆，按用户可见功能面拆，不按前端 / 后端 |
+
+状态列：`✅` 已完成；`⛔` 实施后回退（原因见对应决策）；`▶` 进行中。
 
 ## 2. 改动清单
 
@@ -30,7 +32,7 @@
 | R4 | 前端 | 模型配置的「备注」字段无实际用途，界面臃肿 | `components/modals/ProviderConfigModal.tsx`、`components/forms/ProviderFormPanel.tsx`、`components/cards/ProviderCard.tsx`、`locales/{zh,en}.json` | 移除编辑 / 新建的备注输入与卡片展示；后端 `note` 字段与历史数据保留 | ✅ 2026-11-02 |
 | R5 | 前端 | 单账号部署下「用户」管理入口无使用场景 | `layouts/sidebarNav.tsx`、`layouts/settingsNav.ts`、`sidebarNav.test.ts`、`settingsNav.test.ts` | 注释主侧边栏与设置中心两处入口；`/admin/users` 路由与页面保留 | ✅ 2026-11-02 |
 | R6 | 前端 + 后端 | 记忆的「情绪日记」「主动关心」两个入口冗余，且主动关心默认开启 | `pages/Agent/Memory/MemoryPanel.tsx`、`infra/db/repos/proactive_care_config.py`、`infra/proactive/scheduler.py`、`db/migrations/021_disable_proactive_care.*`、`tests/unit/proactive/test_scheduler.py` | 隐藏两个 tab；默认值改为关闭、仅显式 `enabled=1` 才调度；迁移把存量置 0 | ✅ 2026-11-02 |
-| R7 | 前端 | 记忆页「用户画像」tab 冗余，入口移到账户菜单 | `pages/Agent/Memory/MemoryPanel.tsx`、`pages/Agent/Memory/index.tsx`、`pages/Agent/Memory/ProfileOverview.tsx`、`pages/Agent/Profile/index.tsx`、`routes/index.tsx`、`components/AvatarDropdown.tsx`、`locales/{zh,en}.json` | 新建 `/profile` 独立页 + 记忆页 `?tab=` / `?entity=` 深链 | ⛔ 2026-11-02 已实施后回退 |
+| R7 | 前端 | 记忆页「用户画像」tab 冗余，入口移到账户菜单 | `pages/Agent/Memory/MemoryPanel.tsx`、`pages/Agent/Memory/index.tsx`、`pages/Agent/Memory/ProfileOverview.tsx`、`pages/Agent/Profile/index.tsx`、`routes/index.tsx`、`components/AvatarDropdown.tsx`、`locales/{zh,en}.json` | 新建 `/profile` 独立页 + 记忆页 `?tab=` / `?entity=` 深链 | ⛔ 2026-11-02 已实施后回退（见 ADR 004） |
 | R8 | 前端 | 记忆树 tab 与用户画像入口重复，页面顶部 tab 过多 | `pages/Agent/Memory/MemoryPanel.tsx`、`locales/{zh,en}.json` | 隐藏 tab；记忆树改为独立视图，只从画像「去记忆库」进入，顶部给「返回用户画像」 | ✅ 2026-11-02 |
 | R9 | 前端 | 概览页四个统计卡片不可点，看不出数据去哪查 | `pages/Agent/Memory/Overview.tsx`、`pages/Agent/Memory/Overview.module.less`、`pages/Agent/Memory/MemoryPanel.tsx`、`locales/{zh,en}.json` | 卡片可点：长期记忆→列表视图、关键主题→主题视图、对话记忆→原始素材、待处理→记忆沉淀；记忆树记录来源页，返回按钮随之变化 | ✅ 2026-11-02 |
 | R10 | 前端 | 记忆流水线与统计卡片是两个同名入口，目标页还不同；记忆沉淀 tab 与「待处理」卡片重复 | `pages/Agent/Memory/Overview.tsx`、`pages/Agent/Memory/Overview.module.less`、`pages/Agent/Memory/MemoryPanel.tsx` | 流水线取消跳转回归纯展示；卡片悬停改为位移 + 品牌阴影；记忆沉淀 tab 隐藏，改由待处理卡片进入 | ✅ 2026-11-03 |
@@ -39,32 +41,34 @@
 | R13 | 前端 | 设置中心左栏「知识库」挂在「个人」组，与模型、插件同属资源管理 | `layouts/settingsNav.ts`、`layouts/settingsNav.test.ts`、`../architecture/dashboard-navigation.md` | 条目移入「管理」组，排在「模型」之后、「插件」之前；补分组归属断言 | ✅ 2026-11-03 |
 | R14 | 前端 | 技能包与连接器是两个独立入口，技能包在高频使用场景之外 | `layouts/settingsNav.ts`、`layouts/sidebarNav.tsx`、`pages/Agent/Connectors/{index.tsx,index.module.less}`、`pages/SkillPackages/index.tsx`、`locales/{zh,en}.json`、`sidebarNav.test.ts`、`settingsNav.test.ts` | 两处导航入口合并为「技能·连接器」；连接器页新增第 4 个 tab「技能包」，复用抽出的 `SkillPackagesPanel`；`/skill-packages` 路由保留直输可达 | ✅ 2026-11-03 |
 | R15 | 前端 | 聊天输入区工具条过重：快捷指令、上传、AI 润色三个按钮常驻 | `pages/Chat/components/{ChatInputActionsRow.tsx,ChatInputActionsRow.test.tsx,ChatInput.tsx}`、`chatInputCore.partial.less`、`chatThemeOverrides.partial.less` | 隐藏快捷指令与润色入口；文件/文件夹上传并入「+」菜单；模型按钮外显当前模型短名；工具条按钮收为 32px 无描边、发送键改圆形 | ✅ 2026-11-03 |
-| R18 | 前端 | 改一个模型要先点供应商的修改、再进「管理模型」、再点该模型的修改，三层跳转 | `pages/Settings/Models/{index.tsx,components/sections/ActiveModelPool.tsx,components/modals/ProviderConfigModal.tsx,components/modals/ModelListEditor.tsx,components/modals/ModelListEditor.test.tsx}`、`locales/{zh,en}.json` | 可用模型池每行最右加「编辑模型」（Pencil，位于测试连接左侧）；点击后打开同一块配置面板并直接展开该模型的编辑表单，滚动复用原有 `scrollIntoView`；`ProviderConfigModal` 增 `focusModelId`、`ModelListEditor` 增 `initialEditingModelId`（一次性生效，模型不存在则静默跳过）。从模型池进入时跳过页面级滚动，只留表单一次平滑滚动（原来两段动画叠在一起会「闪一下」）；同一模型重复点击靠 `focusNonce` 重新展开 | ✅ 2026-11-03 |
-| R17 | 前端 | 安全防护页有 6 个 tab，普通用户看不懂命令防护、文件访问、敏感信息、技能扫描、审计日志 | `pages/Settings/Security/index.tsx`、`locales/{zh,en}.json` | 分页整体隐藏（`tabBar={null}`），只留「工具审批」；其余 tab 功能保留，`?tab=audit` 等直连仍可渲染；副标题改为「配置哪些工具在对话中需要你批准」；页脚保存按钮改右下角、去掉「会一并保存所有安全页签…」说明小字；页头只保留说明文字（「工具审批」标题与图标随分页一起隐藏） | ✅ 2026-11-03 |
-| R16 | 前端 | 侧边栏「对话」点击无反应；工具条另有重复的「新建对话」按钮 | `layouts/Sidebar.tsx`、`pages/Chat/index.tsx`、`pages/Chat/components/{ChatInputActionsRow.tsx,ChatInputActionsRow.test.tsx,ChatInput.tsx}`、`chatInputCore.partial.less`、`chatThemeOverrides.partial.less` | 「对话」改为新建会话动作：0 专家落现有空态、单专家直接用、多专家用最近使用；已在空白会话只聚焦输入框；移除工具条新建按钮及其 prop 链与 `.newChatBtn` 样式 | ✅ 2026-11-03 |
+| R16 | 前端 | 侧边栏「对话」点击无反应；工具条另有重复的「新建对话」按钮 | `layouts/Sidebar.tsx`、`pages/Chat/index.tsx`、`pages/Chat/components/{ChatInputActionsRow.tsx,ChatInputActionsRow.test.tsx,ChatInput.tsx}`、`chatInputCore.partial.less`、`chatThemeOverrides.partial.less` | 「对话」改为新建会话动作；移除工具条新建按钮及其 prop 链与 `.newChatBtn` 样式。归属规则见 `../adr/006-chat-nav-is-new-session.md` | ✅ 2026-11-03 |
+| R17 | 前端 | 安全防护页有 6 个 tab，普通用户看不懂命令防护、文件访问、敏感信息、技能扫描、审计日志 | `pages/Settings/Security/index.tsx`、`locales/{zh,en}.json` | 整条 tab 栏去掉，只留「工具审批」；其余 tab 保留、`?tab=` 直连可达；副标题与页脚按单功能页收敛（见 §4） | ✅ 2026-11-03 |
+| R18 | 前端 | 改一个模型要先点供应商的修改、再进「管理模型」、再点该模型的修改，三层跳转 | `pages/Settings/Models/{index.tsx,components/sections/ActiveModelPool.tsx,components/modals/ProviderConfigModal.tsx,components/modals/ModelListEditor.tsx,components/modals/ModelListEditor.test.tsx}`、`locales/{zh,en}.json` | 可用模型池每行加「编辑模型」，打开同一面板并直接展开该模型表单（见 §4） | ✅ 2026-11-03 |
+| R19 | 前端 | 智能体设置的三张身份卡片（称呼 / 名字 / 人设）要点「编辑」弹窗才能改，多一步且与「自定义指令」的直改式不一致 | `pages/Agent/Personalization/components/ProfilePanel.{tsx,test.tsx}`、`locales/{zh,en}.json` | 三张卡片改为框内直接输入，右上角按钮变「保存」（未修改时禁用）；移除 Modal 与 `editing` / `draft` 旧 state；人设用 2–6 行自适应 textarea；清理 `profile.edit/cancel/empty` 三个失效文案 | ✅ 2026-11-04 |
+| R20 | 前端 | 技能包空态把「创建」当主操作，但市场导入才是更常用路径；「创建技能包」叫法普通用户不知道指自建 | `pages/SkillPackages/index.tsx`、`locales/{zh,en}.json` | 两个按钮互换位置与主次色：市场导入改主操作并换 `+` 图标；「创建技能包」改名「自定义技能包」并换 `Pencil` 图标；列表头部同一文案的按钮图标同步 | ✅ 2026-11-04 |
 
 ## 3. 决策记录
 
-> D1 / D4 / D5 / D6 / D10 已提炼进 `../adr/004-hidden-entry-points.md`，D8 见 `../adr/005-skill-package-mounting.md`。本表只保留编号与一句话结论，展开以 ADR 为准。
+> 决策的身份是 ADR 编号（索引见 `../adr/README.md`），`D1…D12` 是 2026-11-04 之前的历史编号，只保留在末列供查旧账，不再新增。D2 / D3 / D7 / D9 属单点取舍，改动即回退，未单列 ADR。本表只保留一句话结论，展开以 ADR 为准。
 
-| # | 日期 | 决策 | 理由 |
-|---|---|---|---|
-| D1 | 2026-11-02 | 隐藏入口不等于删除功能：`/remote-desktop` 路由、页面、后端与权限一律保留，只注释导航项 | 与存储、云端协同等入口的既有处置一致；恢复只需取消注释；不触碰后端与权限 |
-| D2 | 2026-11-02 | 删除「自动」项；历史会话若手选过模型则继续沿用，仅新会话取默认模型 | 「自动」只是一层界面壳，后端在无显式模型时本就按 thread → 专家默认 → 偏好模型 → 兜底解析，且解析后仍执行多模态切换；保留会话记忆符合每个会话有独立模型的直觉 |
-| D3 | 2026-11-02 | API Key 回填掩码而非留空；卡片用固定 6 点、表单按真实长度铺点；值含圆点即视为「未改动」，手滑改了几位则阻止保存 | 留空看不出已配置，易被当成 key 丢失；表单固定 6 点显得比真 key 短，等长更贴近真实形态；掩码若当作新 key 提交会写坏配置，提交前必须判定 |
-| D4 | 2026-11-02 | 主动关心默认关闭，并用迁移把存量 `enabled` 一次性置 0 | 入口隐藏后用户再也关不掉；若保留开启状态，功能会在后台继续往会话里推消息，界面上却没有任何地方可以停。功能尚未交付客户，覆盖成本为零 |
-| D5 | 2026-11-02 | ~~画像移出记忆页后，「整理画像」「查看全部」不删除，改为深链~~ **已撤销**：画像入口留在记忆页 tab 内 | 原考虑是保留「看结论 → 核对源头」的回路；实施后独立页 + 账户菜单入口的跳转体验割裂（多一步、离开上下文），整批回退 |
-| D6 | 2026-11-02 | 记忆树隐藏 tab，但内容保留为带返回按钮的独立视图 | antd Tabs 的 `items` 同时决定头与内容，直接删 tab 会让画像里的「去记忆库」跳进空白页；拆出内容渲染是成本最低且可回退的做法 |
-| D7 | 2026-11-03 | 记忆流水线的「对话记忆」「待处理」取消跳转，入口只保留统计卡片 | 同屏两个同名入口指向不同页面（流水线跳对话记录、卡片跳原始素材），保留两个只会造成歧义；流水线回归纯展示 |
-| D8 | 2026-11-03 | 技能包挂载改按「包目录能否表达为 backend 虚拟路径」判断，不再看 root 的字面值 | 只要包目录在 root_dir 之下就能挂（盘符根、家目录、`~/.octop` 都行），跨盘明确拒绝；工作区受限的后端不再假性通过（原实现能过校验，但运行时抛 `PermissionError`） |
-| D9 | 2026-11-03 | 技能包并入连接器页做第 4 个 tab，入口改名「技能·连接器」；隐藏导航入口但保留 `/skill-packages` 路由 | 技能包与连接器都服务「专家能力装配」，分列两个入口让用户在设置之间来回跳；页面路由保留可直输，回退只需取消两处导航注释 |
-| D12 | 2026-11-03 | 安全防护只暴露「工具审批」一个 tab，连分页条一起去掉；其余 tab 用 `?tab=` 仍可直连 | 客户是普通用户，「命令防护 / 文件访问 / 敏感信息 / 技能扫描 / 审计日志」这些词他们判断不了，留一个能被理解的功能即可；只藏导航不删实现，回退只需把 `tabBar` 传回并恢复 `TabBar` 导入 |
-| D11 | 2026-11-03 | 侧边栏「对话」= 新建会话动作，不再只是模块入口；会话归属沿用「最近使用的专家」，已在空白会话时不重复建 | 会话必须挂在专家下（各自 workspace），所以「点一下就聊」只能落在某个专家；最近使用即"你正在看的那个"，无需新设置项。空白会话重复点击会攒出一堆空记录，故只聚焦输入框 |
-| D10 | 2026-11-03 | 聊天工具条只留高频入口：快捷指令靠 `/` 唤出、上传并入 `+` 菜单、润色入口隐藏但保留后端接口（已提炼进 `../adr/004-hidden-entry-points.md`） | 三个按钮都能用一次键位或一次点开替代，常驻只增加视觉重量；判据是「入口是否有等价替代」，没有替代的功能只注释不删实现 |
+| # | 日期 | 决策 | 理由 | ADR |
+|---|---|---|---|---|
+| D1 | 2026-11-02 | 隐藏入口不等于删除功能：`/remote-desktop` 路由、页面、后端与权限一律保留，只注释导航项 | 与存储、云端协同等入口的既有处置一致；恢复只需取消注释；不触碰后端与权限 | [004](../adr/004-hidden-entry-points.md) |
+| D2 | 2026-11-02 | 删除「自动」项；历史会话若手选过模型则继续沿用，仅新会话取默认模型 | 「自动」只是一层界面壳，后端在无显式模型时本就按 thread → 专家默认 → 偏好模型 → 兜底解析，且解析后仍执行多模态切换；保留会话记忆符合每个会话有独立模型的直觉 | — |
+| D3 | 2026-11-02 | API Key 回填掩码而非留空；卡片用固定 6 点、表单按真实长度铺点；值含圆点即视为「未改动」，手滑改了几位则阻止保存 | 留空看不出已配置，易被当成 key 丢失；表单固定 6 点显得比真 key 短，等长更贴近真实形态；掩码若当作新 key 提交会写坏配置，提交前必须判定 | — |
+| D4 | 2026-11-02 | 主动关心默认关闭，并用迁移把存量 `enabled` 一次性置 0 | 入口隐藏后用户再也关不掉；若保留开启状态，功能会在后台继续往会话里推消息，界面上却没有任何地方可以停。功能尚未交付客户，覆盖成本为零 | [004](../adr/004-hidden-entry-points.md) |
+| D5 | 2026-11-02 | ~~画像移出记忆页后，「整理画像」「查看全部」不删除，改为深链~~ **已撤销**：画像入口留在记忆页 tab 内 | 原考虑是保留「看结论 → 核对源头」的回路；实施后独立页 + 账户菜单入口的跳转体验割裂（多一步、离开上下文），整批回退 | [004](../adr/004-hidden-entry-points.md) |
+| D6 | 2026-11-02 | 记忆树隐藏 tab，但内容保留为带返回按钮的独立视图 | antd Tabs 的 `items` 同时决定头与内容，直接删 tab 会让画像里的「去记忆库」跳进空白页；拆出内容渲染是成本最低且可回退的做法 | [004](../adr/004-hidden-entry-points.md) |
+| D7 | 2026-11-03 | 记忆流水线的「对话记忆」「待处理」取消跳转，入口只保留统计卡片 | 同屏两个同名入口指向不同页面（流水线跳对话记录、卡片跳原始素材），保留两个只会造成歧义；流水线回归纯展示 | — |
+| D8 | 2026-11-03 | 技能包挂载改按「包目录能否表达为 backend 虚拟路径」判断，不再看 root 的字面值 | 只要包目录在 root_dir 之下就能挂（盘符根、家目录、`~/.octop` 都行），跨盘明确拒绝；工作区受限的后端不再假性通过（原实现能过校验，但运行时抛 `PermissionError`） | [005](../adr/005-skill-package-mounting.md) |
+| D9 | 2026-11-03 | 技能包并入连接器页做第 4 个 tab，入口改名「技能·连接器」；隐藏导航入口但保留 `/skill-packages` 路由 | 技能包与连接器都服务「专家能力装配」，分列两个入口让用户在设置之间来回跳；页面路由保留可直输，回退只需取消两处导航注释 | — |
+| D10 | 2026-11-03 | 聊天工具条只留高频入口：快捷指令靠 `/` 唤出、上传并入 `+` 菜单、润色入口隐藏但保留后端接口 | 三个按钮都能用一次键位或一次点开替代，常驻只增加视觉重量；判据是「入口是否有等价替代」，没有替代的功能只注释不删实现 | [004](../adr/004-hidden-entry-points.md) |
+| D11 | 2026-11-03 | 侧边栏「对话」= 新建会话动作；归属沿用「最近使用的专家」，已在空白会话时不重复建 | 会话必须挂在专家下（各自 workspace），所以「点一下就聊」只能落在某个专家；最近使用即"你正在看的那个"，无需新设置项 | [006](../adr/006-chat-nav-is-new-session.md) |
+| D12 | 2026-11-03 | 安全防护只暴露「工具审批」一个 tab，连整条 tab 栏一起去掉；其余 tab 用 `?tab=` 仍可直连 | 客户是普通用户，「命令防护 / 文件访问 / 敏感信息 / 技能扫描 / 审计日志」这些词他们判断不了；只藏导航不删实现，回退只需把 `tabBar` 传回并恢复 `TabBar` 导入 | [004](../adr/004-hidden-entry-points.md) |
 
 ## 4. 非显然结论
 
-> 决策本身在 `../adr/004-hidden-entry-points.md` 与 `../adr/005-skill-package-mounting.md`；本节只留实现约束与查证过的事实。
+> 决策本身在 `../adr/004-hidden-entry-points.md`、`../adr/005-skill-package-mounting.md` 与 `../adr/006-chat-nav-is-new-session.md`；本节只留实现约束与查证过的事实。
 
 ### R5 · 隐藏用户入口的副作用
 
@@ -81,9 +85,13 @@
 1. **模块是否在 `packages/modules.zip` 里**：启动路径导入到的模块会被收进 zip 且优先于磁盘，改了必须重新打包。本次的 `proactive_care_config` 与 `proactive/scheduler` 不在启动路径上（zip 列表零命中），覆盖磁盘即可。
 2. **`packages/octop/**/__pycache__/*.pyc` 是 unchecked-hash 预编译**（`flags=1`）：Python 不校验源文件，覆盖 `.py` 后旧字节码仍生效。改完必须删掉对应 `__pycache__/*.pyc`。详见 `002-skill-package-windows.md`。
 
-### R16 · `/chat` 不是"新建会话"
+### R11 · 隐藏后完全不可达
 
-只 `navigate("/chat")` 不等于开新会话：Chat 挂载后 `useChatNavigation` 的初次导航会用 `pickPreferredSession` 把用户送回**上次的会话**（它优先选 `isActive` 的那条）。要真落到空白会话，必须带 `state: { newChat: true }`（`useChatNavigation` 会把它消费成一次性的 `preferEmptyChat`，并清掉 state）。侧边栏点「对话」时 Chat 未挂载就靠这个意图过去；已挂载则由 `new-chat` 命令自行处理。
+`JournalList`（整理记录）与 `ConversationRecords`（对话记录）在代码里只被记忆页的 tab 引用，隐藏后没有任何入口可达，数据仍留在库里。恢复时取消 `TABS` 与 `switch` 两处注释即可；`MemoryTab` 类型保留这两个值，不影响编译。
+
+### R14 · 把自带 `PageShell` 的页面塞进 tab
+
+`SkillPackagesPage` 拆成 `SkillPackagesPanel`（内容本体）与薄壳（`PageShell` 提供标题、副标题与 `fill`）。嵌入 tab 时由连接器页提供外层 `PageShell`，高度要自己补：`PageShell.Tabbed` 的 `.tabbedBody` 是普通块级滚动容器，不是 flex 容器，只挂 `pageShellStyles.fillChild`（`flex:1`）撑不开；`Connectors/index.module.less` 的 `.fillTab` 补 `height:100%`，移动端回落 `auto`。同类页面（Channels、Memory）能直接用 `fillChild`，是因为它们的内容容器本身就是 `display:flex` 的 `PageShell` 内容区。
 
 ### R15 · 聊天工具条隐藏入口的恢复点
 
@@ -91,10 +99,18 @@
 
 快捷指令不是"注释待恢复"，而是**已删除**：按钮、弹层、专属样式（`.shortcutPickerPanel`、`.shortcutPickerIcon*`、`utils/slashShortcutStyles.ts`）都不在了，因为输入框里的 `/` 内联菜单是等价入口（判据见 `../adr/004-hidden-entry-points.md`）。要重新做成工具条按钮，属于按新需求实现，不是取消注释。`slashPickerGroups` / `slashMenuItems` 来自 `useSlashMentionInput`，同时服务内联菜单，恢复时不要动 hook 的返回值。
 
-### R14 · 把自带 `PageShell` 的页面塞进 tab
+### R16 · `/chat` 不是"新建会话"
 
-`SkillPackagesPage` 拆成 `SkillPackagesPanel`（内容本体）与薄壳（`PageShell` 提供标题、副标题与 `fill`）。嵌入 tab 时由连接器页提供外层 `PageShell`，高度要自己补：`PageShell.Tabbed` 的 `.tabbedBody` 是普通块级滚动容器，不是 flex 容器，只挂 `pageShellStyles.fillChild`（`flex:1`）撑不开；`Connectors/index.module.less` 的 `.fillTab` 补 `height:100%`，移动端回落 `auto`。同类页面（Channels、Memory）能直接用 `fillChild`，是因为它们的内容容器本身就是 `display:flex` 的 `PageShell` 内容区。
+只 `navigate("/chat")` 不等于开新会话：Chat 挂载后 `useChatNavigation` 的初次导航会用 `pickPreferredSession` 把用户送回**上次的会话**（它优先选 `isActive` 的那条）。要真落到空白会话，必须带 `state: { newChat: true }`（`useChatNavigation` 会把它消费成一次性的 `preferEmptyChat`，并清掉 state）。侧边栏点「对话」时 Chat 未挂载就靠这个意图过去；已挂载则由 `new-chat` 命令自行处理。
 
-### R11 · 隐藏后完全不可达
+### R17 · 去掉 tab 栏后仍走 `PageShell.Tabbed`
 
-`JournalList`（整理记录）与 `ConversationRecords`（对话记录）在代码里只被记忆页的 tab 引用，隐藏后没有任何入口可达，数据仍留在库里。恢复时取消 `TABS` 与 `switch` 两处注释即可；`MemoryTab` 类型保留这两个值，不影响编译。
+用 `tabBar={null}` 而不是换成普通 `PageShell`：`.tabbed` / `.tabbedBody` 提供的是「顶部钉住 + 主体内部滚动」，换壳要自己补滚动容器，风险大于收益。页头 `TabPanelHeader`（图标 + 「工具审批」标题）随 tab 栏一起隐藏，只留一行描述（`.panelIntro`）——标题与页面大标题重复，描述解释的是开关本身。
+
+### R18 · 模型池「编辑」要跳过一次滚动
+
+面板是页内内联的：打开时原逻辑先把它滚到视野顶部（`block:"start"`），编辑器再把表单滚到中间（`block:"center"`），两段 smooth 叠在一起会「先闪一下再滑」。带 `focusModelId` 时跳过前者，只留一次滚动。同一模型重复点击要能再次展开，靠 `focusNonce`（每次 +1）驱动 effect，而不是靠 `key` 重挂载——重挂载会把基础配置里的未保存改动一起丢掉。
+
+### R19 · 在 effect 里写新对象会自激
+
+`ProfilePanel` 拉取偏好后要把结果铺进草稿 state。第一版写成 `setDrafts(draftsFromPrefs(data))`——每次都是新对象，React 无法 bail out；只要 effect 依赖（这里是 `t`）在测试环境下每次 render 都换身份，就会「effect → setState → 重渲染 → 再触发 effect」无限循环（React 报 *Maximum update depth exceeded*，vitest 直接挂住）。改成按字段比较、内容相同就返回旧引用即可。教训：**effect 里的 setState 要能收敛**，需要返回结构体时先比内容再决定换不换引用。
