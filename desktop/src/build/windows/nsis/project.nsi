@@ -1,18 +1,32 @@
-Unicode true
+﻿Unicode true
 
 # Octop desktop NSIS installer.
 # Built by `wails3 task package` on a Windows runner:
 #   makensis -DARG_WAILS_AMD64_BINARY=..\..\..\bin\Octop.exe project.nsi
 #   makensis -DARG_WAILS_ARM64_BINARY=..\..\..\bin\Octop.exe project.nsi
+#
+# 安装范围由运行时决定（wails_tools.nsh 的 $InstallScope）：
+# - 「仅为我安装」（默认）→ %LOCALAPPDATA%\Programs\MetaControl，不需要管理员；
+# - 「为本机所有用户安装」→ %PROGRAMFILES64%\MetaControl，需要管理员，
+#   未提权时用 `ExecShell "runas"` 重启自身并带 /elevated，避免循环提权。
+# 升级时沿用已有安装的范围与目录，不显示范围页与目录页。
 
 # Written by stamp_version.py nsis-defines (pep440 display + X.X.X.X file version).
 !include /nonfatal "version_defines.nsh"
 !include "wails_tools.nsh"
 !include "LogicLib.nsh"
+!include "nsDialogs.nsh"
 
-; Overwrite installs jump straight to the install step: the directory page is
-; skipped once a previous installation is detected (see DivertDirectoryPage).
 Var SkipDirectoryPage
+Var SkipScopePage
+Var SkipWelcomePage
+Var ForceScope
+Var ExistingScope
+Var ExistingDir
+Var ElevatedFlag
+Var RadioUser
+Var RadioMachine
+Var UninstallArgs
 
 SetCompressor /SOLID lzma
 
@@ -43,8 +57,16 @@ ManifestDPIAware true
 !define MUI_FINISHPAGE_RUN "$WINDIR\explorer.exe"
 !define MUI_FINISHPAGE_RUN_PARAMETERS "$\"$INSTDIR\${PRODUCT_EXECUTABLE}$\""
 
+; 记住安装时选择的语言，卸载器（含提权后的二级实例）据此显示对应语言的提示。
+!define MUI_LANGDLL_REGISTRY_ROOT "HKCU"
+!define MUI_LANGDLL_REGISTRY_KEY "Software\MetaControl\${INFO_PRODUCTNAME}"
+!define MUI_LANGDLL_REGISTRY_VALUENAME "Installer Language"
+
+!define MUI_PAGE_CUSTOMFUNCTION_PRE DivertWelcomePage
 !insertmacro MUI_PAGE_WELCOME
+Page custom ScopePageCreate ScopePageLeave
 !define MUI_PAGE_CUSTOMFUNCTION_PRE DivertDirectoryPage
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirLeaveCheck
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -56,63 +78,297 @@ Function DivertDirectoryPage
     ${EndIf}
 FunctionEnd
 
+; 提权重启后的实例直接进入范围页/安装步骤，不再重复欢迎页。
+Function DivertWelcomePage
+    ${If} $SkipWelcomePage == "1"
+        Abort
+    ${EndIf}
+FunctionEnd
+
 !insertmacro MUI_UNPAGE_INSTFILES
 
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_RESERVEFILE_LANGDLL
 
+LangString ScopeTitle        ${LANG_SIMPCHINESE} "安装范围"
+LangString ScopeSubtitle     ${LANG_SIMPCHINESE} "选择这套程序装给谁。"
+LangString ScopeUser         ${LANG_SIMPCHINESE} "仅为我安装（推荐）"
+LangString ScopeMachine      ${LANG_SIMPCHINESE} "为本机所有用户安装"
+LangString ScopeMachineHint  ${LANG_SIMPCHINESE} "需要管理员权限"
+LangString ElevateCanceled   ${LANG_SIMPCHINESE} "已取消：安装到 Program Files 需要管理员权限。"
+LangString ElevateNotGranted ${LANG_SIMPCHINESE} "没有获得管理员权限，安装无法继续。请检查系统的 UAC 设置或安全软件拦截。"
+LangString UninstallElevateCanceled ${LANG_SIMPCHINESE} "已取消：卸载 Program Files 中的安装需要管理员权限。"
+LangString DualInstall       ${LANG_SIMPCHINESE} "检测到两份安装（当前用户与本机）。请先卸载其中一个，再重新运行安装程序。"
+LangString DirNotWritable    ${LANG_SIMPCHINESE} "该目录不可写。请换一个目录，或返回上一步选择「为本机所有用户安装」。"
+
+LangString ScopeTitle        ${LANG_ENGLISH} "Installation scope"
+LangString ScopeSubtitle     ${LANG_ENGLISH} "Choose who this installation is for."
+LangString ScopeUser         ${LANG_ENGLISH} "Install for me only (recommended)"
+LangString ScopeMachine      ${LANG_ENGLISH} "Install for all users"
+LangString ScopeMachineHint  ${LANG_ENGLISH} "Requires administrator rights"
+LangString ElevateCanceled   ${LANG_ENGLISH} "Cancelled: installing to Program Files requires administrator rights."
+LangString ElevateNotGranted ${LANG_ENGLISH} "Administrator rights were not granted, so the installer cannot continue. Check the UAC settings or security software."
+LangString UninstallElevateCanceled ${LANG_ENGLISH} "Cancelled: uninstalling from Program Files requires administrator rights."
+LangString DualInstall       ${LANG_ENGLISH} "Two installations found (current user and all users). Uninstall one of them, then run the installer again."
+LangString DirNotWritable    ${LANG_ENGLISH} "This folder is not writable. Pick another folder, or go back and choose Install for all users."
+
 Name "${INFO_PRODUCTNAME}"
 !ifndef INSTALLER_OUTFILE
     !define INSTALLER_OUTFILE "..\..\..\bin\${INFO_PROJECTNAME}-desktop-windows-${ARCH}-${INFO_PRODUCTVERSION}.exe"
 !endif
 OutFile "${INSTALLER_OUTFILE}"
-!if "${WAILS_INSTALL_SCOPE}" == "user"
-    InstallDir "$LOCALAPPDATA\Programs\${INSTALL_DIR_NAME}"
-!else
-    InstallDir "$PROGRAMFILES64\${INSTALL_DIR_NAME}"
-!endif
+; 默认值：全新安装走用户级；机器级会在范围页或参数确认后改写 $INSTDIR。
+InstallDir "$LOCALAPPDATA\Programs\${INSTALL_DIR_NAME}"
 ShowInstDetails show
+
+; 读某个注册表根下的安装目录：优先 InstallLocation，退回复原 UninstallString 的父目录。
+!macro ReadInstallDir ROOT OUT
+    ReadRegStr ${OUT} ${ROOT} "${UNINST_KEY}" "InstallLocation"
+    ${If} ${OUT} == ""
+        ReadRegStr $R9 ${ROOT} "${UNINST_KEY}" "UninstallString"
+        ${If} $R9 != ""
+            ; Trim surrounding quotes: "E:\path\uninstall.exe" -> E:\path
+            StrCpy $R8 $R9 1
+            ${If} $R8 == '"'
+                StrCpy $R9 $R9 -1 1
+            ${EndIf}
+            StrCpy $R8 $R9 1 -1
+            ${If} $R8 == '"'
+                StrCpy $R9 $R9 -1
+            ${EndIf}
+            ${GetParent} "$R9" ${OUT}
+        ${EndIf}
+    ${EndIf}
+!macroend
+
+; 探测已有安装：$ExistingScope = "user" | "machine" | "both" | ""，目录在 $ExistingDir。
+Function DetectInstalls
+    SetRegView 64
+    StrCpy $R1 ""
+    StrCpy $R2 ""
+    !insertmacro ReadInstallDir HKCU $R1
+    !insertmacro ReadInstallDir HKLM $R2
+
+    ${If} $R1 != ""
+    ${AndIf} ${FileExists} "$R1\uninstall.exe"
+        StrCpy $ExistingScope "user"
+        StrCpy $ExistingDir "$R1"
+    ${EndIf}
+
+    ${If} $R2 != ""
+    ${AndIf} ${FileExists} "$R2\uninstall.exe"
+        ${If} $ExistingScope != ""
+            StrCpy $ExistingScope "both"
+        ${Else}
+            StrCpy $ExistingScope "machine"
+            StrCpy $ExistingDir "$R2"
+        ${EndIf}
+    ${EndIf}
+
+    ; 同一目录被 HKLM 与 HKCU 各登记一次（历史迁移留下的残留）不算"两份安装"，
+    ; 否则用户会被永远挡在"请先卸载其中一个"前面，却找不到另一份。
+    ${If} $ExistingScope == "both"
+    ${AndIf} $R1 == $R2
+        StrCpy $ExistingScope "machine"
+        StrCpy $ExistingDir "$R2"
+    ${EndIf}
+FunctionEnd
+
+; 是否具备写 Program Files 的权限。用"试写文件"判断，管理员经 UAC 过滤后
+; 也只有在提权进程里才会成功——这正是安装所需的真实能力。
+Function IsElevated
+    StrCpy $ElevatedFlag "0"
+    ClearErrors
+    FileOpen $R0 "$PROGRAMFILES64\.octop-install-probe" w
+    ${If} ${Errors}
+        Return
+    ${EndIf}
+    FileClose $R0
+    Delete "$PROGRAMFILES64\.octop-install-probe"
+    StrCpy $ElevatedFlag "1"
+FunctionEnd
+
+; 以管理员身份重新运行自己：/elevated 跳过欢迎页，/allusers 跳过范围页，
+; /LANG 保持用户已选语言，静默安装带上 /S。返回时只可能是失败（用户取消了 UAC）。
+Function RelaunchElevated
+    StrCpy $R0 "/elevated /allusers /LANG=$LANGUAGE"
+    ${If} ${Silent}
+        StrCpy $R0 "$R0 /S"
+    ${EndIf}
+    ClearErrors
+    ExecShell "runas" "$EXEPATH" "$R0"
+    ${If} ${Errors}
+        IfSilent elevateCanceledSilent
+            MessageBox MB_ICONSTOP "$(ElevateCanceled)"
+            SetErrorLevel 1223
+            Quit
+        elevateCanceledSilent:
+            SetErrorLevel 1223
+            Quit
+    ${EndIf}
+    Quit
+FunctionEnd
 
 Function .onInit
     StrCpy $SkipDirectoryPage "0"
-    ; Reuse the previous installation directory so an overwrite install lands in
-    ; the same place (and the directory page can be skipped). The lookup order
-    ; covers new installers (InstallLocation) and older ones (UninstallString).
-    SetRegView 64
-    ReadRegStr $0 HKLM "${UNINST_KEY}" "InstallLocation"
-    ${If} $0 == ""
-        ReadRegStr $0 HKCU "${UNINST_KEY}" "InstallLocation"
+    StrCpy $SkipScopePage "0"
+    StrCpy $SkipWelcomePage "0"
+    StrCpy $ForceScope ""
+    StrCpy $ExistingScope ""
+    StrCpy $ExistingDir ""
+    StrCpy $ElevatedFlag "0"
+
+    ; 命令行：显式范围优先于探测，探测优先于默认值。
+    ${GetOptions} "$CMDLINE" "/allusers" $R0
+    IfErrors allUsersDone
+    StrCpy $ForceScope "machine"
+    allUsersDone:
+
+    ${GetOptions} "$CMDLINE" "/currentuser" $R0
+    IfErrors currentUserDone
+    ${If} $ForceScope == ""
+        StrCpy $ForceScope "user"
     ${EndIf}
-    ${If} $0 == ""
-        ReadRegStr $1 HKLM "${UNINST_KEY}" "UninstallString"
-        ${If} $1 == ""
-            ReadRegStr $1 HKCU "${UNINST_KEY}" "UninstallString"
-        ${EndIf}
-        ${If} $1 != ""
-            ; Trim surrounding quotes: "E:\path\uninstall.exe" -> E:\path
-            StrCpy $2 $1 1
-            ${If} $2 == '"'
-                StrCpy $1 $1 -1 1
-            ${EndIf}
-            StrCpy $2 $1 1 -1
-            ${If} $2 == '"'
-                StrCpy $1 $1 -1
-            ${EndIf}
-            ${GetParent} "$1" $0
-        ${EndIf}
-    ${EndIf}
-    ${If} $0 != ""
-        ${If} ${FileExists} "$0\*.*"
-            StrCpy $INSTDIR $0
-            StrCpy $SkipDirectoryPage "1"
+    currentUserDone:
+
+    ${GetOptions} "$CMDLINE" "/elevated" $R0
+    IfErrors elevatedDone
+    StrCpy $SkipWelcomePage "1"
+    elevatedDone:
+
+    ; 带着 /elevated 却没拿到管理员权限（策略、AV、受控文件夹访问都可能拦下
+    ; runas）：再重启只会无限弹 UAC，这里直接说明后退出。
+    ${If} $SkipWelcomePage == "1"
+        Call IsElevated
+        ${If} $ElevatedFlag != "1"
+            IfSilent elevatedNotGrantedSilent
+                MessageBox MB_ICONSTOP "$(ElevateNotGranted)"
+                SetErrorLevel 1223
+                Quit
+            elevatedNotGrantedSilent:
+                SetErrorLevel 1223
+                Quit
         ${EndIf}
     ${EndIf}
 
-    IfSilent skipLang
     !insertmacro MUI_LANGDLL_DISPLAY
-    skipLang:
+
+    Call DetectInstalls
+
+    ${If} $ExistingScope == "both"
+        IfSilent dualInstallSilent
+            MessageBox MB_ICONSTOP "$(DualInstall)"
+            Quit
+        dualInstallSilent:
+            SetErrorLevel 66
+            Quit
+    ${EndIf}
+
+    ${If} $ExistingScope != ""
+        ; 升级：沿用原范围与目录，两页都不显示。
+        StrCpy $InstallScope $ExistingScope
+        StrCpy $INSTDIR "$ExistingDir"
+        StrCpy $SkipScopePage "1"
+        StrCpy $SkipDirectoryPage "1"
+        ${If} $ForceScope != ""
+        ${AndIf} $ForceScope != $ExistingScope
+            ${If} $ForceScope == "machine"
+                DetailPrint "Existing $ExistingScope install found; ignoring /allusers switch."
+            ${Else}
+                DetailPrint "Existing $ExistingScope install found; ignoring /currentuser switch."
+            ${EndIf}
+        ${EndIf}
+        ${If} $InstallScope == "machine"
+            Call IsElevated
+            ${If} $ElevatedFlag != "1"
+                Call RelaunchElevated
+            ${EndIf}
+        ${EndIf}
+        DetailPrint "Upgrading existing $InstallScope install at $INSTDIR"
+    ${Else}
+        ${If} $ForceScope != ""
+            StrCpy $InstallScope $ForceScope
+            StrCpy $SkipScopePage "1"
+        ${Else}
+            ${If} ${Silent}
+                ; 静默安装默认机器级，保持与旧包一致。
+                StrCpy $InstallScope "machine"
+                StrCpy $SkipScopePage "1"
+            ${Else}
+                StrCpy $InstallScope "user"
+            ${EndIf}
+        ${EndIf}
+
+        ${If} $InstallScope == "machine"
+            StrCpy $INSTDIR "$PROGRAMFILES64\${INSTALL_DIR_NAME}"
+            Call IsElevated
+            ${If} $ElevatedFlag != "1"
+                Call RelaunchElevated
+            ${EndIf}
+        ${Else}
+            StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${INSTALL_DIR_NAME}"
+        ${EndIf}
+        DetailPrint "New $InstallScope install at $INSTDIR"
+    ${EndIf}
+
     !insertmacro wails.checkArchitecture
+FunctionEnd
+
+; —— 安装范围页 ——
+
+Function ScopePageCreate
+    ${If} $SkipScopePage == "1"
+        Abort
+    ${EndIf}
+
+    !insertmacro MUI_HEADER_TEXT "$(ScopeTitle)" "$(ScopeSubtitle)"
+    nsDialogs::Create 1018
+    Pop $0
+    ${If} $0 == error
+        Abort
+    ${EndIf}
+
+    ${NSD_CreateRadioButton} 0 0 100% 12u "$(ScopeUser)"
+    Pop $RadioUser
+    ${NSD_CreateRadioButton} 0 26u 100% 12u "$(ScopeMachine)"
+    Pop $RadioMachine
+    ${NSD_CreateLabel} 14u 40u 100% 10u "$(ScopeMachineHint)"
+    Pop $R3
+
+    ${If} $InstallScope == "machine"
+        ${NSD_Check} $RadioMachine
+    ${Else}
+        ${NSD_Check} $RadioUser
+    ${EndIf}
+
+    nsDialogs::Show
+FunctionEnd
+
+Function ScopePageLeave
+    ${NSD_GetState} $RadioUser $0
+    ${If} $0 == "1"
+        StrCpy $InstallScope "user"
+        StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${INSTALL_DIR_NAME}"
+    ${Else}
+        StrCpy $InstallScope "machine"
+        StrCpy $INSTDIR "$PROGRAMFILES64\${INSTALL_DIR_NAME}"
+        Call IsElevated
+        ${If} $ElevatedFlag != "1"
+            ; 成功即由提权实例接管并 Quit；失败（用户取消 UAC）提示后退出。
+            Call RelaunchElevated
+        ${EndIf}
+    ${EndIf}
+FunctionEnd
+
+; 用户可能选了「仅为我」却把目录改到 Program Files：提前试建，避免装到一半失败。
+Function DirLeaveCheck
+    ClearErrors
+    CreateDirectory "$INSTDIR"
+    ${If} ${Errors}
+        MessageBox MB_ICONEXCLAMATION "$(DirNotWritable)"
+        Abort
+    ${EndIf}
 FunctionEnd
 
 Section
@@ -139,8 +395,80 @@ Section
     !insertmacro wails.writeUninstaller
 SectionEnd
 
+; —— 卸载 ——
+
+; 卸载器与安装器同源编译（RequestExecutionLevel user），机器级卸载必须先提权，
+; 否则删不掉 Program Files。范围以卸载键里的 InstallScope 为准，旧版本没有
+; 该值时按「键在 HKLM」推断。
+Function un.onInit
+    ; 卸载器没有语言选择框：从注册表恢复安装时选过的语言（宏只能放在函数里）。
+    !insertmacro MUI_UNGETLANGUAGE
+    SetRegView 64
+    ; 以「哪份登记指向 $INSTDIR」为准判范围：同机可能残留另一侧的旧键，
+    ; 只读 HKLM 会把用户级卸载误判成机器级。目录对不上时退回按键位置判断。
+    ReadRegStr $0 HKLM "${UNINST_KEY}" "InstallLocation"
+    ReadRegStr $1 HKCU "${UNINST_KEY}" "InstallLocation"
+    ${If} $0 == "$INSTDIR"
+        StrCpy $InstallScope "machine"
+    ${ElseIf} $1 == "$INSTDIR"
+        StrCpy $InstallScope "user"
+    ${Else}
+        ReadRegStr $0 HKLM "${UNINST_KEY}" "InstallScope"
+        ${If} $0 == "machine"
+            StrCpy $InstallScope "machine"
+        ${Else}
+            ReadRegStr $1 HKCU "${UNINST_KEY}" "InstallScope"
+            ${If} $1 == "user"
+                StrCpy $InstallScope "user"
+            ${ElseIf} $0 != ""
+                StrCpy $InstallScope "machine"
+            ${Else}
+                StrCpy $InstallScope "user"
+            ${EndIf}
+        ${EndIf}
+    ${EndIf}
+
+    ${If} $InstallScope == "machine"
+        Call un.IsElevated
+        ${If} $ElevatedFlag != "1"
+            ; 静默卸载要透传 /S，否则提权实例会弹出完整卸载界面；
+            ; 取消 UAC 时静默分支不能弹 MessageBox，否则无人值守会卡住。
+            StrCpy $UninstallArgs "/elevated"
+            ${If} ${Silent}
+                StrCpy $UninstallArgs "$UninstallArgs /S"
+            ${EndIf}
+            ClearErrors
+            ExecShell "runas" "$INSTDIR\uninstall.exe" "$UninstallArgs"
+            ${If} ${Errors}
+                IfSilent unElevateFailedSilent
+                    MessageBox MB_ICONSTOP "$(UninstallElevateCanceled)"
+                    SetErrorLevel 1223
+                    Quit
+                unElevateFailedSilent:
+                    SetErrorLevel 1223
+                    Quit
+            ${EndIf}
+            Quit
+        ${EndIf}
+    ${EndIf}
+FunctionEnd
+
+Function un.IsElevated
+    StrCpy $ElevatedFlag "0"
+    ClearErrors
+    FileOpen $R0 "$PROGRAMFILES64\.octop-uninstall-probe" w
+    ${If} ${Errors}
+        Return
+    ${EndIf}
+    FileClose $R0
+    Delete "$PROGRAMFILES64\.octop-uninstall-probe"
+    StrCpy $ElevatedFlag "1"
+FunctionEnd
+
 Section "uninstall"
     !insertmacro wails.setShellContext
+
+    DetailPrint "Uninstalling $InstallScope install from $INSTDIR"
 
     ; Kill the running instance first: locked files make RMDir silently skip.
     DetailPrint "Closing running instance..."
@@ -156,7 +484,11 @@ Section "uninstall"
     ${EndIf}
     RMDir /r "$0\portable"
 
-    RMDir /r "$AppData\${PRODUCT_EXECUTABLE}"
+    ; 用户级安装可能把 exe 副本放在漫游目录；机器级下 $AppData 指向 ProgramData，
+    ; 那里不该由卸载器动。
+    ${If} $InstallScope == "user"
+        RMDir /r "$AppData\${PRODUCT_EXECUTABLE}"
+    ${EndIf}
 
     RMDir /r $INSTDIR
 
@@ -165,6 +497,12 @@ Section "uninstall"
 
     !insertmacro wails.unassociateFiles
     !insertmacro wails.unassociateCustomProtocols
+
+    ; 安装时记下的语言选择（MUI_LANGDLL_REGISTRY_KEY）也要清掉，
+    ; 否则卸载后当前用户的 HKCU 里会留下 Software\MetaControl\元控智能。
+    SetRegView 64
+    DeleteRegKey HKCU "Software\MetaControl\${INFO_PRODUCTNAME}"
+    DeleteRegKey /ifempty HKCU "Software\MetaControl"
 
     !insertmacro wails.deleteUninstaller
 SectionEnd
