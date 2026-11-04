@@ -2,6 +2,7 @@
 
 > 本文只写我在本机实际执行过、看过输出的步骤。没亲自跑过的都放在 §7，不混进流程里。
 > 最近一次完整执行：2026-11-03，出 b22 包（v0.1c），全程 OK。
+> 2026-11-04 只重出了**安装器**（b23，绿包仍复用 b22）：安装器改成了多安装范围，决策见 `../v0.1c/003-installer-scope.md`。
 
 ## 0. 本机能做什么、不能做什么
 
@@ -11,6 +12,7 @@
 | `package.sh` / `package-release.sh` | **不能** | 本机没有 bash（`Get-Command bash` 为空，Git Bash 也没装） |
 | arm64 包 | **不能** | pyc 与平台绑定，必须在 arm64 机器/CI 上组装 |
 | 用开发版壳测启动耗时 | **不要** | 未签名新构建会让它拉起的子进程一并被防护罚，数字失真 |
+| 安装器多范围的完整验收 | **半自动** | 「所有用户」安装、UAC 取消、机器级卸载都必须人工点 UAC；静默项（`/S /currentuser`、升级、卸载、双份检测）可以脚本化 |
 
 ## 1. 两个版本号（搞混会白打一次包）
 
@@ -163,14 +165,28 @@ wails3 task package ARCH=amd64 VERSION=0.1.0 `
   "PORTABLE_ZIP=../portable/release/Octop-portable-windows-amd64-1.0.2b21.zip"
 ```
 
-实测：135.5s，exit 0。产物 `desktop\src\bin\元控智能-desktop-windows-amd64-0.1.0.exe`，225.4MB。
+实测：b21 135.5s；b23（只换安装脚本、复用 b22 绿包）约 150s，exit 0。产物 `desktop\src\bin\元控智能-desktop-windows-amd64-0.1.0.exe`，225.4MB。
+
+**只改安装器时可以抄近路**：跳过第 0–8 步，直接拿现成绿包的 zip 跑这一条命令即可；`PORTABLE_ZIP` 是相对 `desktop\src` 的路径。
+
+**代号规则**：文件名后缀（`b21`/`b22`/`b23`）由外部约定，重出包**覆盖同名**，不因为重打就递增。本批固定 b23。
+
+**安装器行为（b23 起）**：
+
+| 项 | 行为 |
+|---|---|
+| 默认范围 | 「仅为我安装（推荐）」→ `%LOCALAPPDATA%\Programs\MetaControl`，不需要管理员 |
+| 「所有用户」 | 装到 `%PROGRAMFILES64%\MetaControl`，未提权时 `runas` 自我重启，用户取消 UAC 则退出 |
+| 登记 | 卸载键里多一个 `InstallScope`（`user` / `machine`），卸载器据此决定要不要提权 |
+| 升级 | 沿用原范围与原目录，不显示范围页与目录页 |
+| 静默 | `/S` 默认机器级；`/currentuser`、`/allusers` 覆盖；已有安装时冲突参数被忽略 |
 
 ### 第 10 步：归档 + 收尾
 
 ```powershell
-# 归档（名字带绿包版本后缀）
+# 归档（批次目录 + 约定代号；重出包覆盖同名，不递增）
 Move-Item 'desktop\src\bin\元控智能-desktop-windows-amd64-0.1.0.exe' `
-          'desktop\src\bin\new\v0.1b\元控智能-desktop-windows-amd64-0.1.0-b21.exe' -Force
+          'desktop\src\bin\new\v0.1c\元控智能-desktop-windows-amd64-0.1.0-b23.exe' -Force
 
 # package 会改写 go.mod，必须还原
 git checkout -- desktop/src/go.mod
@@ -198,8 +214,12 @@ git checkout -- desktop/src/go.mod
 | 关键文件 6 个 | 全在 |
 | zip 内 `packages/lark_oapi/` | 不存在 |
 | `modules.zip` 条目 | 4,000 上下（b21：4,257） |
-| 安装包体积 | 与上一包相差 <20MB（b21：225.4MB） |
+| 安装包体积 | 与上一包相差 <20MB（b21/b23：225.4MB） |
 | 安装后首启 | 不劣于上一包；口径见 `measure-startup.md` |
+| 默认安装范围 | 全新机器双击：范围页默认选中「仅为我安装（推荐）」，装完落在 `%LOCALAPPDATA%\Programs\MetaControl`，HKCU 有 `InstallScope=user`，个人开始菜单 + 桌面有快捷方式，`Program Files` 无目录 |
+| 「所有用户」安装 | 弹一次 UAC；落在 `C:\Program Files\MetaControl`，HKLM 有 `InstallScope=machine`，公共桌面 + 所有用户开始菜单有快捷方式，个人侧没有 |
+| 双份检测 | 人为造出 HKCU + HKLM 两份**指向不同目录**的登记 → 安装器提示并退出（静默退出码 66），不改动任何一份 |
+| 卸载清理 | 卸载后安装目录、对应范围的快捷方式与注册表键清空；`%USERPROFILE%\.octop` 的数据保留，`portable` 删除 |
 
 ## 5. 归档规矩（有血的教训）
 
@@ -223,6 +243,11 @@ git checkout -- desktop/src/go.mod
 | PowerShell 5.1 读无 BOM 脚本 | 中文进程名/文件名匹配全废（我写坏过一次归档文件名） | 脚本里不写中文字面量，用通配符或参照已有文件名 |
 | 前端改了但没重建 | 装完界面还是旧的 | 先 `npm run build`，第 2 步 `/MIR` 才会把新产物带进去 |
 | 构建产物的 `sw.js` 覆盖了 no-op 版 | 装了新包，界面还是旧的一屏 | 第 2 步之后按上面那段 `Copy-Item` 换回来，用第 8 步的 `sw_head` 确认 |
+| 想用 `-DWAILS_INSTALL_SCOPE` 控制安装范围 | b23 起该 define 不再生效（编译期固定 `RequestExecutionLevel user`） | 范围在运行时由向导或 `/currentuser`、`/allusers` 决定，见 `../v0.1c/003-installer-scope.md` |
+| 静默安装需要提权时退出码先返回 | 父进程 `runas` 后立刻退出（0），真正的安装在提权子进程里继续 | 批量部署以管理员身份直接跑 `/S`，别把退出码当完成信号 |
+| 已有两份安装时安装器直接退出 | 提示「检测到两份安装…」；静默时退出码 66 | 先卸掉其中一份。两侧指向同一目录会被当作一份，不拦 |
+| 卸载后 `%TEMP%` 留有 `~nsu*.tmp` | 机器级卸载自我提权，原进程退出时临时拷贝没删掉 | NSIS 常规残留，需管理员手动清理；不代表没卸干净 |
+| 改完 `project.nsi` / `wails_tools.nsh` 后编译报 `Bad text encoding` | 文件丢了 UTF-8 BOM | 见上一行；编辑工具保存后要确认 BOM 还在 |
 
 ## 7. 我没验证过的（别当经验用）
 

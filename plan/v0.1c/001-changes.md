@@ -46,6 +46,7 @@
 | R18 | 前端 | 改一个模型要先点供应商的修改、再进「管理模型」、再点该模型的修改，三层跳转 | `pages/Settings/Models/{index.tsx,components/sections/ActiveModelPool.tsx,components/modals/ProviderConfigModal.tsx,components/modals/ModelListEditor.tsx,components/modals/ModelListEditor.test.tsx}`、`locales/{zh,en}.json` | 可用模型池每行加「编辑模型」，打开同一面板并直接展开该模型表单（见 §4） | ✅ 2026-11-03 |
 | R19 | 前端 | 智能体设置的三张身份卡片（称呼 / 名字 / 人设）要点「编辑」弹窗才能改，多一步且与「自定义指令」的直改式不一致 | `pages/Agent/Personalization/components/ProfilePanel.{tsx,test.tsx}`、`locales/{zh,en}.json` | 三张卡片改为框内直接输入，右上角按钮变「保存」（未修改时禁用）；移除 Modal 与 `editing` / `draft` 旧 state；人设用 2–6 行自适应 textarea；清理 `profile.edit/cancel/empty` 三个失效文案 | ✅ 2026-11-04 |
 | R20 | 前端 | 技能包空态把「创建」当主操作，但市场导入才是更常用路径；「创建技能包」叫法普通用户不知道指自建 | `pages/SkillPackages/index.tsx`、`locales/{zh,en}.json` | 两个按钮互换位置与主次色：市场导入改主操作并换 `+` 图标；「创建技能包」改名「自定义技能包」并换 `Pencil` 图标；列表头部同一文案的按钮图标同步 | ✅ 2026-11-04 |
+| R21 | 打包 | 安装包固定装到 `C:\Program Files` 且强制管理员；产品按 Windows 账号隔离数据，老板要求像常规软件那样可选安装范围 | `desktop/src/build/windows/nsis/{project.nsi,wails_tools.nsh}` | 单包多范围：默认「仅为我安装（推荐）」→ `%LOCALAPPDATA%\Programs\MetaControl`；「本机所有用户」→ Program Files，未提权时 `runas` 自我重启。升级沿用原范围与目录、不显示选择页；`/S` 默认机器级并支持 `/currentuser`、`/allusers`；卸载器按范围自我提权。详见 `003-installer-scope.md` | ✅ 2026-11-04 |
 
 ## 3. 决策记录
 
@@ -114,3 +115,12 @@
 ### R19 · 在 effect 里写新对象会自激
 
 `ProfilePanel` 拉取偏好后要把结果铺进草稿 state。第一版写成 `setDrafts(draftsFromPrefs(data))`——每次都是新对象，React 无法 bail out；只要 effect 依赖（这里是 `t`）在测试环境下每次 render 都换身份，就会「effect → setState → 重渲染 → 再触发 effect」无限循环（React 报 *Maximum update depth exceeded*，vitest 直接挂住）。改成按字段比较、内容相同就返回旧引用即可。教训：**effect 里的 setState 要能收敛**，需要返回结构体时先比内容再决定换不换引用。
+
+### R21 · NSIS 做"多范围安装"的三个坑
+
+1. **`Unicode true` 要求脚本是 UTF-8 带 BOM**。加了中文注释却没 BOM 时，`makensis` 报 `Bad text encoding: project.nsi:N`，指向的行号就是第一条含中文的行——不要误判成语法错误。
+2. **`MUI_UNGETLANGUAGE` 不能放全局**。它内部有 `ReadRegStr`，只能在函数里展开，否则 `command ReadRegStr not valid outside Section or Function`；正确位置是 `un.onInit` 第一行。
+3. **`ExecShell "runas"` 是异步的**。父进程调用后必须立刻 `Quit`，否则会出现两个安装器窗口同时推进；代价是静默安装时父进程先以 0 退出，真正的安装在提权子进程里继续——批量部署若用退出码判断成败，要以管理员身份直接运行。
+
+另外两条实现事实：卸载器与安装器同源编译，`RequestExecutionLevel user` 对它同样生效，所以机器级卸载必须自己提权（否则删不掉 `Program Files`）；卸载器的范围只能靠注册表判断（`InstallScope` 值优先，旧版本没这个值时按"键在 HKLM"推断）。
+
