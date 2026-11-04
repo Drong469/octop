@@ -341,7 +341,7 @@
   "skillPackages": {
     "title": "技能包",
     "subtitle": "创建和维护可复用的技能包，添加技能后挂载到专家",
-    "createPackage": "创建技能包",
+    "createPackage": "自定义技能包",
     "editPackage": "编辑技能包",
     "createPackageHint": "技能包是可共享的技能集合。创建后可添加技能，并在专家上挂载使用。",
     "packageName": "技能包名称",
@@ -4463,10 +4463,7 @@
       "customTitle": "自定义指令",
       "customHint": "追加到所有专家行动指南的末尾，不覆盖原有内容。",
       "customPlaceholder": "例如：回答先给结论，不要用敬语。",
-      "empty": "暂无内容，点击编辑添加",
-      "edit": "编辑",
       "save": "保存",
-      "cancel": "取消",
       "saved": "已保存，所有专家将在下一轮对话生效",
       "saveFailed": "保存失败",
       "loadFailed": "加载失败"

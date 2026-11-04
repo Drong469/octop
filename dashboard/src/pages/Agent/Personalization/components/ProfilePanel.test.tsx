@@ -1,11 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("@/utils/antdMessage", () => ({
   message: { success: vi.fn(), error: vi.fn() },
@@ -35,6 +29,13 @@ const EMPTY = {
   profile_custom_instructions: null,
 };
 
+/** 保存按钮顺序：称呼 / 名字 / 人设 / 自定义指令。 */
+function saveButtons() {
+  return screen.getAllByRole("button", {
+    name: "personalization.profile.save",
+  });
+}
+
 describe("ProfilePanel", () => {
   beforeEach(() => {
     vi.mocked(preferencesApi.get).mockReset();
@@ -42,75 +43,62 @@ describe("ProfilePanel", () => {
     vi.mocked(authApi.updateProfile).mockReset();
   });
 
-  it("shows the empty hint for every unset field", async () => {
+  it("edits every field inline and keeps 保存 disabled until something changes", async () => {
     vi.mocked(preferencesApi.get).mockResolvedValue(EMPTY);
 
     render(<ProfilePanel />);
 
+    // 三张身份卡片都直接给输入框，不再有「编辑」按钮与弹窗。
     expect(
-      await screen.findAllByText("personalization.profile.empty"),
-    ).toHaveLength(3);
+      await screen.findByPlaceholderText(
+        "personalization.profile.userNamePlaceholder",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("personalization.profile.aiNamePlaceholder"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("personalization.profile.personaPlaceholder"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("personalization.profile.edit"),
+    ).not.toBeInTheDocument();
+
+    const buttons = saveButtons();
+    expect(buttons).toHaveLength(4);
+    for (const button of buttons) expect(button).toBeDisabled();
   });
 
-  it("saves a card field through the preferences API", async () => {
+  it("saves the user name inline and mirrors it into the account", async () => {
     vi.mocked(preferencesApi.get).mockResolvedValue(EMPTY);
     vi.mocked(preferencesApi.patch).mockResolvedValue({
       ...EMPTY,
       profile_user_name: "老张",
     });
+    vi.mocked(authApi.updateProfile).mockResolvedValue({
+      id: 1,
+      username: "admin",
+      role: "admin",
+      display_name: "老张",
+      locale: "zh",
+    });
 
     render(<ProfilePanel />);
 
-    fireEvent.click(
-      (await screen.findAllByText("personalization.profile.edit"))[0],
-    );
-    const dialog = await screen.findByRole("dialog");
     fireEvent.change(
-      within(dialog).getByPlaceholderText(
+      await screen.findByPlaceholderText(
         "personalization.profile.userNamePlaceholder",
       ),
       { target: { value: "  老张  " } },
     );
-    fireEvent.click(within(dialog).getByText("personalization.profile.save"));
+    fireEvent.click(saveButtons()[0]);
 
     await waitFor(() => {
       expect(preferencesApi.patch).toHaveBeenCalledWith({
         profile_user_name: "老张",
       });
     });
-  });
-
-  it("mirrors the user name into the account display name", async () => {
-    vi.mocked(preferencesApi.get).mockResolvedValue(EMPTY);
-    vi.mocked(preferencesApi.patch).mockResolvedValue({
-      ...EMPTY,
-      profile_user_name: "孙悟空",
-    });
-    vi.mocked(authApi.updateProfile).mockResolvedValue({
-      id: 1,
-      username: "admin",
-      role: "admin",
-      display_name: "孙悟空",
-      locale: "zh",
-    });
-
-    render(<ProfilePanel />);
-
-    fireEvent.click(
-      (await screen.findAllByText("personalization.profile.edit"))[0],
-    );
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.change(
-      within(dialog).getByPlaceholderText(
-        "personalization.profile.userNamePlaceholder",
-      ),
-      { target: { value: "孙悟空" } },
-    );
-    fireEvent.click(within(dialog).getByText("personalization.profile.save"));
-
-    await waitFor(() => {
-      expect(authApi.updateProfile).toHaveBeenCalledWith("孙悟空");
-    });
+    expect(authApi.updateProfile).toHaveBeenCalledWith("老张");
   });
 
   it("leaves the account display name alone for other fields", async () => {
@@ -122,17 +110,13 @@ describe("ProfilePanel", () => {
 
     render(<ProfilePanel />);
 
-    fireEvent.click(
-      (await screen.findAllByText("personalization.profile.edit"))[1],
-    );
-    const dialog = await screen.findByRole("dialog");
     fireEvent.change(
-      within(dialog).getByPlaceholderText(
+      await screen.findByPlaceholderText(
         "personalization.profile.aiNamePlaceholder",
       ),
       { target: { value: "小智" } },
     );
-    fireEvent.click(within(dialog).getByText("personalization.profile.save"));
+    fireEvent.click(saveButtons()[1]);
 
     await waitFor(() => {
       expect(preferencesApi.patch).toHaveBeenCalledWith({
@@ -140,6 +124,30 @@ describe("ProfilePanel", () => {
       });
     });
     expect(authApi.updateProfile).not.toHaveBeenCalled();
+  });
+
+  it("saves the persona from its inline textarea", async () => {
+    vi.mocked(preferencesApi.get).mockResolvedValue(EMPTY);
+    vi.mocked(preferencesApi.patch).mockResolvedValue({
+      ...EMPTY,
+      profile_persona: "说话简短",
+    });
+
+    render(<ProfilePanel />);
+
+    fireEvent.change(
+      await screen.findByPlaceholderText(
+        "personalization.profile.personaPlaceholder",
+      ),
+      { target: { value: "说话简短" } },
+    );
+    fireEvent.click(saveButtons()[2]);
+
+    await waitFor(() => {
+      expect(preferencesApi.patch).toHaveBeenCalledWith({
+        profile_persona: "说话简短",
+      });
+    });
   });
 
   it("saves the custom instructions from the textarea", async () => {
@@ -157,7 +165,7 @@ describe("ProfilePanel", () => {
       ),
       { target: { value: "- 先给结论" } },
     );
-    fireEvent.click(screen.getAllByText("personalization.profile.save")[0]);
+    fireEvent.click(saveButtons()[3]);
 
     await waitFor(() => {
       expect(preferencesApi.patch).toHaveBeenCalledWith({

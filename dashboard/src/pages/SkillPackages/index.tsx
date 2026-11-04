@@ -612,14 +612,14 @@ export function SkillPackagesPanel() {
               },
             ]}
             primaryAction={{
-              label: t("skillPackages.createPackage"),
-              onClick: openCreatePackage,
+              label: t("skillPackages.fromSkillHub"),
+              onClick: () => setSkillsetHubOpen(true),
               icon: <Plus size={14} />,
             }}
             secondaryAction={{
-              label: t("skillPackages.fromSkillHub"),
-              onClick: () => setSkillsetHubOpen(true),
-              icon: <Store size={14} />,
+              label: t("skillPackages.createPackage"),
+              onClick: openCreatePackage,
+              icon: <Pencil size={14} />,
               type: "default",
             }}
           />
@@ -657,7 +657,7 @@ export function SkillPackagesPanel() {
               <div className={styles.packageListActions}>
                 <Button
                   type="primary"
-                  icon={<Plus size={15} />}
+                  icon={<Pencil size={15} />}
                   onClick={openCreatePackage}
                 >
                   {t("skillPackages.createPackage")}

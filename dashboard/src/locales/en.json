@@ -341,7 +341,7 @@
   "skillPackages": {
     "title": "Skill Packages",
     "subtitle": "Create and maintain reusable skill packages, add skills, then mount them on experts",
-    "createPackage": "Create Skill Package",
+    "createPackage": "Custom Skill Package",
     "editPackage": "Edit Skill Package",
     "createPackageHint": "A skill package is a shared collection of skills. After creating it, add skills and mount the package on agents.",
     "packageName": "Package name",
@@ -4463,10 +4463,7 @@
       "customTitle": "Custom instructions",
       "customHint": "Appended to the end of every expert's action guide; existing content is never overwritten.",
       "customPlaceholder": "e.g. Lead with the conclusion. Skip pleasantries.",
-      "empty": "Nothing here yet — click edit to add",
-      "edit": "Edit",
       "save": "Save",
-      "cancel": "Cancel",
       "saved": "Saved. Every expert picks it up on the next turn.",
       "saveFailed": "Failed to save",
       "loadFailed": "Failed to load"
