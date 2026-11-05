@@ -1519,7 +1519,7 @@
     "contextWindow": {
       "tooltip": "Context {{used}} / {{max}} · {{percent}}% (last model request)",
       "breakdownTitle": "Context Usage",
-      "breakdownPercent": "{{percent}}% Full",
+      "breakdownPercent": "{{percent}}%",
       "breakdownHint": "Shows current context-window occupancy, not this turn’s billed total.",
       "estimateHint": "The provider did not return usage; figures below are estimates.",
       "segments": {
@@ -3784,7 +3784,7 @@
     "descriptionWithTeamSuffix": "— an expert team that answers together",
     "description": "Work or life — just tell me what you need, I'll handle it",
     "newChat": "New Chat",
-    "inputPlaceholder": "Say something to your AI Assistant...",
+    "inputPlaceholder": "Say something to your AI Assistant... @ pick an expert · / run a skill",
     "aiDisclaimer": "AI-generated content. Please verify carefully.",
     "hideThinking": "Hide thinking",
     "showThinking": "Show thinking",

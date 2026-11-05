@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -224,6 +225,74 @@ async def test_empty_snapshot_uses_usage_ledger_without_checkpoint() -> None:
     assert result.used_tokens == 4200
     assert result.segments["conversation"] == 4200
     registry.get_agent.return_value.aget_history.assert_not_awaited()
+
+
+def _projected_row(payload: dict) -> SimpleNamespace:
+    wire = {"type": "ai", "data": {"additional_kwargs": {"context_usage": payload}}}
+    return SimpleNamespace(seq=10, message_json=json.dumps(wire))
+
+
+def _message_repo(row: object | None, *, head: int = 10) -> MagicMock:
+    repo = MagicMock()
+    repo.head.return_value = head
+    repo.latest_with_context_usage.return_value = row
+    return repo
+
+
+@pytest.mark.asyncio
+async def test_restores_segments_from_projected_stamp_after_restart() -> None:
+    empty = _usage(used=0, segments={}, source="empty")
+    payload = {
+        "max_tokens": 1_000_000,
+        "used_tokens": 15_400,
+        "input_tokens": 15_400,
+        "segments": {"system_prompt": 2_000, "conversation": 13_400},
+        "source": "model_request",
+    }
+    result = await compute_context_breakdown(
+        _registry(empty),
+        agent_id="agt",
+        thread_id="restart-1",
+        max_tokens=1_000_000,
+        message_repo=_message_repo(_projected_row(payload)),
+    )
+    assert result.used_tokens == 15_400
+    assert result.segments["system_prompt"] == 2_000
+    assert result.segments["conversation"] == 13_400
+
+
+@pytest.mark.asyncio
+async def test_projection_without_stamp_keeps_flat_fallback() -> None:
+    empty = _usage(used=0, segments={}, source="empty")
+    result = await compute_context_breakdown(
+        _registry(empty),
+        agent_id="agt",
+        thread_id="restart-2",
+        max_tokens=128_000,
+        input_tokens=9_800,
+        message_repo=_message_repo(None),
+    )
+    assert result.used_tokens == 9_800
+    assert result.segments["conversation"] == 9_800
+    assert result.segments["system_prompt"] == 0
+
+
+@pytest.mark.asyncio
+async def test_projection_read_failure_does_not_break_breakdown() -> None:
+    empty = _usage(used=0, segments={}, source="empty")
+    repo = MagicMock()
+    repo.head.return_value = 7
+    repo.latest_with_context_usage.side_effect = RuntimeError("db is locked")
+    result = await compute_context_breakdown(
+        _registry(empty),
+        agent_id="agt",
+        thread_id="restart-3",
+        max_tokens=128_000,
+        input_tokens=4_200,
+        message_repo=repo,
+    )
+    assert result.used_tokens == 4_200
+    assert result.segments["conversation"] == 4_200
 
 
 @pytest.mark.asyncio

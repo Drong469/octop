@@ -29,6 +29,14 @@ function formatTokenK(n: number): string {
   return String(n);
 }
 
+/** Segment share of the whole window — matches the headline percentage. */
+function formatSegmentPercent(tokens: number, max: number): string {
+  if (max <= 0 || tokens <= 0) return "0%";
+  const pct = (tokens / max) * 100;
+  if (pct < 0.1) return "<0.1%";
+  return `${pct.toFixed(1)}%`;
+}
+
 interface ContextWindowRingProps {
   usedTokens: number | null;
   /** No provider usage_metadata — ring/breakdown are local estimates. */
@@ -195,17 +203,19 @@ export default function ContextWindowRing({
   const segmentTotal = segments.reduce((sum, item) => sum + item.tokens, 0);
 
   const popoverContent = (
-    <div className={styles.contextUsagePanel}>
+    <div
+      className={styles.contextUsagePanel}
+      title={
+        usageEstimated
+          ? t("chat.contextWindow.estimateHint")
+          : t("chat.contextWindow.breakdownHint")
+      }
+    >
       <div className={styles.contextUsageTitle}>
         {t("chat.contextWindow.breakdownTitle")}
       </div>
       <div className={styles.contextUsageSubtitle}>
         {t("chat.contextWindow.breakdownPercent", { percent: displayPct })}
-      </div>
-      <div className={styles.contextUsageHint}>
-        {usageEstimated
-          ? t("chat.contextWindow.estimateHint")
-          : t("chat.contextWindow.breakdownHint")}
       </div>
       {loading ? (
         <div className={styles.contextUsageLoading}>
@@ -256,7 +266,7 @@ export default function ContextWindowRing({
                   {t(`chat.contextWindow.segments.${segment.key}`)}
                 </span>
                 <span className={styles.contextUsageLegendValue}>
-                  ~{formatTokenK(segment.tokens)}
+                  {formatSegmentPercent(segment.tokens, displayMax)}
                 </span>
               </li>
             ))}
@@ -274,32 +284,29 @@ export default function ContextWindowRing({
   );
 
   const ringInner = (
-    <>
-      <svg className={styles.contextRingSvg} viewBox="0 0 32 32" aria-hidden>
-        <circle
-          className={styles.contextRingTrack}
-          cx="16"
-          cy="16"
-          r="13"
-          fill="none"
-          strokeWidth="3"
-        />
-        <circle
-          className={styles.contextRingProgress}
-          cx="16"
-          cy="16"
-          r="13"
-          fill="none"
-          strokeWidth="3"
-          stroke={strokeColor}
-          strokeDasharray={circumference}
-          strokeDashoffset={dashOffset}
-          strokeLinecap="round"
-          transform="rotate(-90 16 16)"
-        />
-      </svg>
-      <span className={styles.contextRingLabel}>{usedPct}</span>
-    </>
+    <svg className={styles.contextRingSvg} viewBox="0 0 32 32" aria-hidden>
+      <circle
+        className={styles.contextRingTrack}
+        cx="16"
+        cy="16"
+        r="13"
+        fill="none"
+        strokeWidth="3"
+      />
+      <circle
+        className={styles.contextRingProgress}
+        cx="16"
+        cy="16"
+        r="13"
+        fill="none"
+        strokeWidth="3"
+        stroke={strokeColor}
+        strokeDasharray={circumference}
+        strokeDashoffset={dashOffset}
+        strokeLinecap="round"
+        transform="rotate(-90 16 16)"
+      />
+    </svg>
   );
 
   const ring = (
@@ -310,6 +317,7 @@ export default function ContextWindowRing({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-label={tooltip}
+      title={tooltip}
     >
       {ringInner}
     </div>

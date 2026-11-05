@@ -87,8 +87,20 @@ describe("useChatContextWindow", () => {
 });
 
 describe("contextUsedPercent", () => {
-  it("does not round a real occupancy to 0% against a 1M window", () => {
-    expect(contextUsedPercent(4_200, 1_000_000)).toBe(1);
+  it("keeps one decimal for small occupancies", () => {
+    expect(contextUsedPercent(4_200, 1_000_000)).toBe(0.4);
+  });
+
+  it("reports whole tenths such as 4.3%", () => {
+    expect(contextUsedPercent(43_000, 1_000_000)).toBe(4.3);
+  });
+
+  it("does not round a real occupancy to 0% against a huge window", () => {
+    expect(contextUsedPercent(120, 1_000_000)).toBe(0.1);
+  });
+
+  it("caps at 100 without decimals", () => {
+    expect(contextUsedPercent(2_000_000, 1_000_000)).toBe(100);
   });
 
   it("returns 0 when unused", () => {

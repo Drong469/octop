@@ -20,11 +20,13 @@ function readPositiveNumber(value: unknown): number | null {
   return null;
 }
 
-/** Ring label: never round a real occupancy down to 0% against a large window. */
+/** Ring label: one decimal, and never round real occupancy down to 0%. */
 export function contextUsedPercent(used: number, max: number): number {
   if (max <= 0 || used <= 0) return 0;
-  const pct = Math.round(Math.min(used / max, 1) * 100);
-  return pct === 0 ? 1 : pct;
+  const pct = Math.min(used / max, 1) * 100;
+  if (pct >= 100) return 100;
+  const rounded = Math.round(pct * 10) / 10;
+  return rounded === 0 ? 0.1 : rounded;
 }
 
 function usageContextInput(

@@ -1519,7 +1519,7 @@
     "contextWindow": {
       "tooltip": "上下文占用 {{used}} / {{max}} · {{percent}}%（最近一次模型请求）",
       "breakdownTitle": "上下文使用",
-      "breakdownPercent": "已用 {{percent}}%",
+      "breakdownPercent": "{{percent}}%",
       "breakdownHint": "显示当前上下文窗口占用，不是本轮计费合计。",
       "estimateHint": "供应商未回传用量，以下为估算。",
       "segments": {
@@ -3784,7 +3784,7 @@
     "descriptionWithTeamSuffix": "这是一个专家团队，成员会一起回答你的问题",
     "description": "无论工作还是生活，说出你的想法，我来搞定",
     "newChat": "新建对话",
-    "inputPlaceholder": "和 AI 小助手说点什么吧～",
+    "inputPlaceholder": "和 AI 小助手说点什么吧～ @ 选择专家 · / 调用技能与指令",
     "aiDisclaimer": "AI 生成内容，请注意甄别",
     "hideThinking": "隐藏思维过程",
     "showThinking": "查看思维过程",

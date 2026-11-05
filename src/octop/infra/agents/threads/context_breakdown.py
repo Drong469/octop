@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import dataclass
 from typing import Any
@@ -54,6 +55,79 @@ def _usage_to_breakdown(usage: Any, *, fallback_max_tokens: int) -> ContextBreak
     used = int(getattr(usage, "used_tokens", 0) or 0)
     cap = int(getattr(usage, "max_tokens", fallback_max_tokens) or fallback_max_tokens or 128_000)
     return ContextBreakdownResult(max_tokens=cap, used_tokens=used, segments=segments)
+
+
+_PROJECTION_USAGE_CACHE: dict[str, tuple[int, Any]] = {}
+_PROJECTION_CACHE_LIMIT = 128
+
+
+def _find_context_usage(node: Any, *, depth: int = 0) -> dict[str, Any] | None:
+    """Locate a ``context_usage`` stamp inside a projected message payload."""
+    if depth > 6:
+        return None
+    if isinstance(node, dict):
+        payload = node.get("context_usage")
+        if isinstance(payload, dict):
+            return payload
+        children = list(node.values())
+    elif isinstance(node, list):
+        children = node
+    else:
+        return None
+    for child in children:
+        hit = _find_context_usage(child, depth=depth + 1)
+        if hit is not None:
+            return hit
+    return None
+
+
+def _payload_from_row(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, str):
+        return None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None
+    return _find_context_usage(data)
+
+
+def _usage_from_projection(message_repo: Any, thread_id: str) -> Any:
+    """Restore the harness snapshot stamped on the newest projected message.
+
+    A restart clears the middleware's in-process snapshot; the same numbers are
+    still on the message that produced them, so the popover keeps its segments
+    without decoding the checkpoint.
+    """
+    head_fn = getattr(message_repo, "head", None)
+    try:
+        head = int(head_fn(thread_id) or 0) if callable(head_fn) else 0
+    except Exception:
+        head = 0
+    cached = _PROJECTION_USAGE_CACHE.get(thread_id)
+    if cached is not None and cached[0] == head:
+        return cached[1]
+
+    usage: Any = None
+    getter = getattr(message_repo, "latest_with_context_usage", None)
+    if callable(getter):
+        try:
+            row = getter(thread_id)
+            payload = _payload_from_row(getattr(row, "message_json", None))
+            if payload:
+                from octop_harness.context_usage import ContextUsage
+
+                usage = ContextUsage.from_dict(payload)
+        except Exception:
+            logger.debug(
+                "projection context stamp read failed thread=%s",
+                thread_id,
+                exc_info=True,
+            )
+            usage = None
+    if len(_PROJECTION_USAGE_CACHE) >= _PROJECTION_CACHE_LIMIT:
+        _PROJECTION_USAGE_CACHE.clear()
+    _PROJECTION_USAGE_CACHE[thread_id] = (head, usage)
+    return usage
 
 
 def _from_stream_input_tokens(input_tokens: int, *, max_tokens: int) -> ContextBreakdownResult:
@@ -199,11 +273,14 @@ async def compute_context_breakdown(
     mcp_servers: list[str] | None = None,
     skills: list[str] | None = None,
     usage_repo: Any | None = None,
+    message_repo: Any | None = None,
 ) -> ContextBreakdownResult:
     """Return a non-blocking context snapshot or a token-ledger fallback.
 
     ``mcp_servers`` / ``skills`` are accepted for dashboard query compatibility
     but unused — the live harness snapshot already reflects the filtered request.
+    Resolution order: live harness snapshot → ``context_usage`` stamp on the
+    newest projected message (survives a restart) → token ledger → empty.
     This endpoint deliberately never falls back to checkpoint history: opening
     the context popover must not decode a multi-gigabyte legacy checkpoint.
     """
@@ -234,6 +311,11 @@ async def compute_context_breakdown(
 
     if _usage_has_segments(usage):
         return _usage_to_breakdown(usage, fallback_max_tokens=max_tokens)
+
+    if message_repo is not None:
+        restored = _usage_from_projection(message_repo, thread_id)
+        if _usage_has_segments(restored):
+            return _usage_to_breakdown(restored, fallback_max_tokens=max_tokens)
 
     logged = 0
     if usage_repo is not None:

@@ -127,6 +127,28 @@ class ThreadMessageRepo:
                 count += 1
         return count
 
+    def latest_with_context_usage(
+        self, thread_id: str, *, window: int = 40
+    ) -> ThreadMessageRow | None:
+        """Last row carrying a ``context_usage`` stamp inside a tail window.
+
+        Used to restore the segmented breakdown after a restart, when the harness
+        in-process snapshot is gone. Reads the projection table only — never the
+        agent checkpoint.
+        """
+        head = self.head(thread_id)
+        if head <= 0:
+            return None
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT seq,message_id,role,message_json,created_at FROM thread_messages "
+                "WHERE thread_id=? AND seq>? AND seq<=? "
+                "AND message_json LIKE '%\"context_usage\"%' "
+                "ORDER BY seq DESC LIMIT 1",
+                (thread_id, max(0, head - window), head),
+            ).fetchone()
+        return ThreadMessageRow.from_row(row) if row else None
+
     def projection_status(self, thread_id: str) -> str:
         with self._db.connect() as conn:
             row = conn.execute(
