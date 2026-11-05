@@ -98,7 +98,7 @@
 - **两个脚本必须是 UTF-8 BOM**：`Unicode true` 下无 BOM 会报 `Bad text encoding: project.nsi:N`，用工具改完文件要确认 BOM 还在。
 - **`wails3 task package` 会改写 `desktop/src/go.mod`**：出包后 `git checkout -- desktop/src/go.mod`。
 - **代号本期固定 b23**：重出包覆盖同名文件，不自行递增。
-- **本轮未重打绿包**：b23 内嵌的是 b22 绿包（运行时 `VERSION.txt` 与已解压版本相同，覆盖安装不会替换运行时）。正式发布前需按 `plan/runbooks/build-windows-amd64.md` 重打绿包再出包。
+- **绿包已重打（2026-11-05）**：当前 b23 安装包内嵌当天重打的 b23 绿包（`VERSION.txt` 为 `1.0.2b23`），覆盖安装会替换运行时。2026-11-04 那版 b23 只换了安装脚本、内嵌 b22 绿包，已被覆盖。
 
 ## 参考资料
 

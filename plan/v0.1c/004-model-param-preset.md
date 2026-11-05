@@ -1,7 +1,7 @@
 # 004 · 模型参数预置（上下文长度 / 模态 / 思考强度）
 
-**状态：** 已确认，待实现（2026-11-04 逐条拷问完成；用户要求先不动代码）
-**关联：** ADR 007（`plan/adr/007-model-param-metadata.md`）；改动台账尚未立条目
+**状态：** 已实现并出包（2026-11-05，安装包 b23）
+**关联：** ADR 007（`plan/adr/007-model-param-metadata.md`）；台账 R24–R28
 
 ## 1. 背景
 
@@ -171,14 +171,14 @@ DeepSeek（`api-docs.deepseek.com/quick_start/pricing`、`/guides/thinking_mode`
 | 设置页「探测思考档位」 | 档位现场重测入口 |
 | 线上已下线模型标注 / 切换引导 | 与「拉取只增不删」配套 |
 | 90 天过期提示 | `verified_at` 已在数据里 |
-| MiMo 及其他供应商 | 等有 key 或按需补 |
+| MiMo 及其他供应商 | 已补 MiMo / 智谱 / Kimi / MiniMax，见 §12–§16 |
 | **400 自愈** | 请求被拒且错误含档位/思考关键字时，去掉思考参数重试一次，并把「该模型不支持档位」写回配置。这是唯一能让「官方改档位」从硬报错降为降级的机制，优先级最高 |
 | 上下文上限自学习 | 超限 400 的文案里通常带真实上限（`maximum context length is X`），解析后写回 `context_window`，不再依赖发版 |
 | 「检查更新」按钮 | 见 §10 的三层可行性：元数据接口 > 档位探测 > 文档抓取。**文档抓取不做**（页面结构各异、随时改版、客户环境网络不可保证） |
 
-## 8. 实施进度
+## 8. 实施进度（DeepSeek 批次，2026-11-05 收口）
 
-代码已全部落地并同步到本机运行时，未提交。**待人工点界面验收**（§6.4）。
+代码已提交（`027a3c88`），随 2026-11-05 重打的 b23 安装包发布。后续四家见 §12–§16。
 
 **已完成**
 
@@ -209,7 +209,7 @@ DeepSeek（`api-docs.deepseek.com/quick_start/pricing`、`/guides/thinking_mode`
 
 ```
 lookup flash:  context_window 1000000, max_tokens 384000, input [text, image],
-               reasoning_config(apples low/high/max, default high), verified_at 2026-11-04
+               reasoning_config(efforts low/high/max, default high)
 lookup alias:  deepseek-v4-flash → 同一份参数
 lookup unknown / 他域同名: None
 preset: deepseek-flash  1000000 384000 [text, image] [low, high, max] high
@@ -218,11 +218,11 @@ setup router import: ok；ProviderModelDraft 含 context_window；
 reasoning_capability 归一化后 adapter=thinking、efforts 完整
 ```
 
-**下一步（未做）**
+**验收与发版**
 
-1. 人工验收 §6.4：删掉现有 DeepSeek 供应商 → 重新添加 → 测试连接 → 看 1M / 384K / 图片 / 推理开 / 默认 high；发图、切档位、看占比图
-2. 验收通过后按需提交（未请示前不提交）
-3. 本机没有 `make`，`make all` 只能按上面命令逐条手动等价执行
+1. 人工验收按 §6.4：删掉现有供应商 → 重新添加 → 测试连接 → 核对 1M / 384K / 图片 / 推理开 / 默认档位；发图、切档位、看占比图
+2. 已提交（`027a3c88`），随 b23 出包
+3. 本机没有 `make`，`make all` 需按上面命令逐条手动等价执行
 
 ## 9. 验收反馈与代码评审（2026-11-05）
 
@@ -268,7 +268,7 @@ reasoning_capability 归一化后 adapter=thinking、efforts 完整
 
 | 手段 | 状态 | 原因 |
 |---|---|---|
-| 档位被拒后自动关闭思考 | **暂不做** | 只在「已收录模型被官方原地改档位」或「用户手填错」时触发；当前 11 个站点、几十个条目，规模不足以抵消「写回 + 热重载」的复杂度。条目多起来再评估 |
+| 档位被拒后自动关闭思考 | **暂不做** | 只在「已收录模型被官方原地改档位」或「用户手填错」时触发；当前 5 家厂商、9 个域名、15 条模型，规模不足以抵消「写回 + 热重载」的复杂度。条目多起来再评估 |
 | 从超限错误学真实上下文 | **取消** | deepagents 已内置溢出兜底（见 §11.1），400 到不了 Octop 的钩子；唯一漏出的 `ContextOverflowError` 属于「压缩也救不了单条超长输入」，学到上限也无用 |
 | 同一轮内无感重发 | **后置** | 要处理气泡撤销、消息去重、SSE 拼接，成本高且不解决「下次还会错」 |
 | `retry_on` 排除 4xx | **不做** | 沿用上游默认判定。400 只在配置写错时出现，代价是多等 3 秒，不值得偏离上游 |
@@ -421,7 +421,7 @@ MiMo 有四个接入地址，参数相同但域名不同：
 1. **K3 系列不能传 `thinking`**，所以用 `openai_reasoning_effort`（`reasoning.py:181-185` 只写顶层 `reasoning_effort`）。`toggle: false` 同时保证「关闭」不会被下发成 `reasoning_effort: none`。
 2. **`max_tokens` 取 131072（默认值）而非 1048576（上限）**：harness 会从上下文里为输出预留空间，填上限会把 1M 预算吃光。
 
-hosts 两个：`api.moonshot.cn`（国内）、`api.kimi.com`（Coding Plan，独立域名，必须显式列）。国际站 `api.moonshot.ai` 按 §11 的隐藏策略不写。
+hosts 两个：`api.moonshot.cn`（国内）、`api.kimi.com`（Coding Plan，独立域名，必须显式列）。国际站 `api.moonshot.ai` 不写：预置卡片已隐藏海外站点变体（台账 R26）。
 
 记录一处修正：首次抓取「思考模型」页时表格列错位，把 k2.7-code 的 `thinking.type: 仅 enabled` 误读成 k3 的取值；按原文逐列复核后 k3 与 k3.1-pro 一样不适用该参数。结论对映射无影响（三个模型本来就统一不传 thinking）。
 

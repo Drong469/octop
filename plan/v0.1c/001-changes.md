@@ -8,6 +8,8 @@
 |---|---|
 | `001-changes.md`（本文件） | 本期零散改动台账 |
 | `002-skill-package-windows.md` | Windows 上技能包无法挂载的根因、实测与修复 |
+| `003-installer-scope.md` | 安装包安装范围（仅为我 / 所有用户 / 静默参数）的决策与实测 |
+| `004-model-param-preset.md` | 模型参数预置：五家厂商的官方数据、映射取舍与防护手段 |
 
 ## 1. 使用规则
 
