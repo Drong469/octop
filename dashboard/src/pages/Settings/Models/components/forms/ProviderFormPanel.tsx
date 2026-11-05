@@ -234,6 +234,9 @@ export function ProviderFormPanel({
         if (m.max_tokens != null) entry.max_tokens = m.max_tokens;
         if (m.context_window != null) entry.context_window = m.context_window;
         if (m.reasoning) entry.reasoning = true;
+        // Without this the pulled reasoning levels/adapter are dropped on save
+        // and the model falls back to an empty "auto" profile.
+        if (m.reasoning_config) entry.reasoning_config = m.reasoning_config;
         if (isEmbeddingModel(m)) {
           entry.embedding = true;
           entry.task = "embedding";

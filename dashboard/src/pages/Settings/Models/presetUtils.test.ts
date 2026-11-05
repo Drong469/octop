@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  groupPresets,
   isLocalProviderRow,
   isOllamaProviderRow,
   isOllamaRuntimeUrl,
   isOnnxProviderRow,
+  isOverseasVariant,
   looksLikeOllamaProvider,
 } from "./presetUtils";
+import type { ProviderPreset } from "./useProviders";
 
 describe("isOnnxProviderRow", () => {
   it("matches the onboard ONNX placeholder key or exact name", () => {
@@ -86,5 +89,65 @@ describe("looksLikeOllamaProvider", () => {
         base_url: "http://127.0.0.1:8000/v1",
       }),
     ).toBe(false);
+  });
+});
+
+function preset(
+  id: string,
+  variant: string,
+  group = "zhipu",
+): ProviderPreset {
+  return {
+    id,
+    name: id,
+    base_url: `https://${id}.example.com/v1`,
+    protocol: "openai",
+    api_key_prefix: "sk-",
+    models: [],
+    provider_group: group,
+    provider_group_name: "Zhipu",
+    variant,
+    provider_variant: variant,
+  } as ProviderPreset;
+}
+
+describe("isOverseasVariant", () => {
+  it("flags international variants of a domestic brand", () => {
+    expect(isOverseasVariant(preset("zhipu-intl", "open_platform_intl"))).toBe(true);
+    expect(isOverseasVariant(preset("zhipu-intl-codingplan", "coding_plan_intl"))).toBe(true);
+    expect(isOverseasVariant(preset("siliconflow-intl", "international"))).toBe(true);
+  });
+
+  it("keeps domestic variants visible", () => {
+    expect(isOverseasVariant(preset("zhipu-cn", "open_platform_cn"))).toBe(false);
+    expect(isOverseasVariant(preset("zhipu-cn-codingplan", "coding_plan_cn"))).toBe(false);
+  });
+});
+
+describe("groupPresets", () => {
+  it("drops overseas variants from a brand group", () => {
+    const { grouped, ungrouped } = groupPresets([
+      preset("zhipu-cn", "open_platform_cn"),
+      preset("zhipu-intl", "open_platform_intl"),
+      preset("zhipu-cn-codingplan", "coding_plan_cn"),
+      preset("zhipu-intl-codingplan", "coding_plan_intl"),
+    ]);
+
+    expect(ungrouped).toHaveLength(0);
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0].presets.map((p) => p.id)).toEqual([
+      "zhipu-cn",
+      "zhipu-cn-codingplan",
+    ]);
+  });
+
+  it("falls back to a single card when only one domestic variant remains", () => {
+    const { grouped, ungrouped } = groupPresets([
+      preset("minimax-cn", "open_platform_cn", "minimax"),
+      preset("minimax-intl", "open_platform_intl", "minimax"),
+    ]);
+
+    expect(grouped).toHaveLength(0);
+    expect(ungrouped.map((p) => p.id)).toEqual(["minimax-cn"]);
   });
 });

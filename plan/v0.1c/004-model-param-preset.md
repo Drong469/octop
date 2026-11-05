@@ -172,6 +172,9 @@ DeepSeek（`api-docs.deepseek.com/quick_start/pricing`、`/guides/thinking_mode`
 | 线上已下线模型标注 / 切换引导 | 与「拉取只增不删」配套 |
 | 90 天过期提示 | `verified_at` 已在数据里 |
 | MiMo 及其他供应商 | 等有 key 或按需补 |
+| **400 自愈** | 请求被拒且错误含档位/思考关键字时，去掉思考参数重试一次，并把「该模型不支持档位」写回配置。这是唯一能让「官方改档位」从硬报错降为降级的机制，优先级最高 |
+| 上下文上限自学习 | 超限 400 的文案里通常带真实上限（`maximum context length is X`），解析后写回 `context_window`，不再依赖发版 |
+| 「检查更新」按钮 | 见 §10 的三层可行性：元数据接口 > 档位探测 > 文档抓取。**文档抓取不做**（页面结构各异、随时改版、客户环境网络不可保证） |
 
 ## 8. 实施进度
 
@@ -242,3 +245,208 @@ reasoning_capability 归一化后 adapter=thinking、efforts 完整
 | `test_provider_fetch_models.py` 内 10 处相同 httpx patch 样板 | Standards | **不修**：测试结构问题，改动无收益 |
 
 修复后复跑：后端 52 passed、前端相关 9 个文件全绿、`tsc -b` 通过。
+
+## 10. 「检查更新」按钮的可行性（2026-11-05 讨论）
+
+想解决的问题：厂商改了参数而我们没发版，前端数据就落后。三条可取数路径，稳定性差一个量级：
+
+| 层 | 手段 | 能拿到什么 | 可靠性 |
+|---|---|---|---|
+| 1 | 厂商元数据接口 | 少数厂商的 `/models` 直接带上下文（Gemini 的 `inputTokenLimit`、OpenRouter 的 `context_length`）；OpenAI / DeepSeek 只给 id | 高（有接口的才成立） |
+| 2 | 请求探测 | 档位：逐个发极小请求试 low/high/max；上下文：**探不了**（得真塞满才触发超限） | 中高（成本几厘/次） |
+| 3 | 抓官方文档 | 理论上全都有，实际每家页面结构不同、随时改版 | 低，不做 |
+
+判断：
+
+- 有能力自动更新的只有「档位」（层 2）和「少数厂商的上下文」（层 1），上下文这类**没有探测手段**，只能靠发版或从超限错误里学。
+- 「从官方文档抓参数」不建议做产品功能：每家用不同渲染方式，改版即失效，维护成本高于收益；客户环境能否访问文档站也不可控（能调模型 API 不等于能访问文档站）。
+- 因此「检查更新」按钮若只写本地表，语义应是**「按官方资料重置参数」**（把用户改乱的条目恢复成表里的值），而不是「检查更新」——后者会让用户以为能拿到比我们版本更新的数据。
+
+落后的消化手段与按钮无关，取舍见 §11。
+
+## 11. 防护手段：结论与重开条件（2026-11-05）
+
+| 手段 | 状态 | 原因 |
+|---|---|---|
+| 档位被拒后自动关闭思考 | **暂不做** | 只在「已收录模型被官方原地改档位」或「用户手填错」时触发；当前 11 个站点、几十个条目，规模不足以抵消「写回 + 热重载」的复杂度。条目多起来再评估 |
+| 从超限错误学真实上下文 | **取消** | deepagents 已内置溢出兜底（见 §11.1），400 到不了 Octop 的钩子；唯一漏出的 `ContextOverflowError` 属于「压缩也救不了单条超长输入」，学到上限也无用 |
+| 同一轮内无感重发 | **后置** | 要处理气泡撤销、消息去重、SSE 拼接，成本高且不解决「下次还会错」 |
+| `retry_on` 排除 4xx | **不做** | 沿用上游默认判定。400 只在配置写错时出现，代价是多等 3 秒，不值得偏离上游 |
+
+将来若重开档位自愈，先看这四条（省得重新查）：
+
+1. 模型失败**不抛异常**：重试耗尽后 `on_failure` 返回文本，流正常结束（`manager.py:3959-3979`）。
+2. `_model_retry_on_failure(exc)` 是唯一能拿到原始异常的钩子（`manager.py:102-135`）。
+3. 写回只能整条 provider 覆盖（`repos/providers.py:110`）；生效必须 `on_provider_changed` 重建 agent，没有纯热生效。
+4. 重载必须等这一轮流结束再做，否则会打断自己。
+
+### 11.1 现状：上下文自动压缩规则
+
+
+| 条件 | 触发 | 压缩后保留 |
+|---|---|---|
+| 模型 profile 有 `max_input_tokens`（我们填了上下文） | 85% | 10% |
+| 无 profile（未收录模型、参数空白） | 固定 170,000 tokens | 最后 6 条消息 |
+
+来源 `deepagents/middleware/summarization.py:262-299`；`create_summarization_middleware()` 不暴露 `trigger`，85% 写死在 `compute_summarization_defaults()`。
+
+**溢出还有一层兜底**：`_is_context_overflow()`（同文件 `:500-514`）识别 400 + `maximum context length` 等文案后，自动摘要并最多重发一次更小的请求，不把错误抛给上层；只有「压缩后仍然不小」（单条消息本身超限）才抛 `ContextOverflowError`。
+
+因此：
+
+- 上下文填**小于**真实上限 → 85% 就压缩，永远撞不到上游，只是体验上更早摘要；
+- 上下文填**大于**真实上限 → 摘要触发线越过真实上限，用户堆到真实上限时上游先报错，界面上看不出原因 —— 这才是真正要防的方向；
+- 无 profile 时后端按 170k 触发，而前端占比图兜底分母是 200k（§6.3），只在参数完全空白时出现，暂不处理。
+
+## 12. 第二批：MiMo（2026-11-05）
+
+### 12.1 官方数据
+
+来源：`mimo.mi.com/docs/zh-CN/quick-start/summary/model`（更新于 2026-10-19）、`/docs/zh-CN/api/chat/openai-api`、`/docs/zh-CN/quick-start/usage-guide/text-generation/deep-thinking`。
+
+| 模型 | 上下文 | 最大输出 | 输入模态 |
+|---|---|---|---|
+| `mimo-v2.6-pro` | 1M | 128K（131072） | 文本 / 图像 / 音频（视频官方也支持，见下） |
+| `mimo-v2.6-flash` | 1M | 128K（131072） | 同上 |
+| `mimo-v2.6-pro-ultraspeed` | 1M | 128K（131072） | 同上 |
+
+- 思考：`thinking.type` 只有 `enabled` / `disabled`，**无档位**；三个模型默认开启。
+- 思考模式下 `temperature` / `top_p` 被强制为 1.0 / 0.95，传了不报错也不生效。
+- `max_completion_tokens` 含思考 token，范围 [1, 131072]，默认取上限。
+- 旧模型 `mimo-v2.5-pro` / `mimo-v2.5` 已于 2026-10-21 10:00 下线，写进表里会把人引向死模型，故不收录、不加别名。
+
+写入值：`context_window` 取 **1,000,000**（官方文字口径），不用上游模板的 1,048,576 —— 3.8% 的差宁可往小取，避免摘要线越过真实上限。
+
+### 12.2 hosts：同一份数据覆盖多个接入点
+
+MiMo 有四个接入地址，参数相同但域名不同：
+
+| 用途 | Base URL | 是否收录 |
+|---|---|---|
+| 按量付费 API | `api.xiaomimimo.com/v1` | ✅ |
+| Token Plan（中国） | `token-plan-cn.xiaomimimo.com/v1` | ✅ |
+| Token Plan（新加坡） | `token-plan-sg.xiaomimimo.com/v1` | ❌ 暂不收录 |
+| 批量推理 | `batch-api-cn.xiaomimimo.com/v1` | ❌ 不做（输出上限口径不同，未核到） |
+
+结论：**只按 host 精确匹配时，Token Plan 拉下来的模型原本不会预填**；把两个中国区 host 并列写进同一条 `hosts` 数组即可复用同一份参数，不需要改代码。
+
+不用通配符（`*.xiaomimimo.com`）的理由：违背 ADR 007 的「精确匹配」，且批量推理这类参数可能不同的入口会被静默填错。
+
+这一条适用于所有多入口厂商：Kimi（`api.kimi.com` coding plan）、智谱（两个 coding plan 站点）、MiniMax（国际站）都必须显式列 host，否则用户从别的入口拉模型照样得到空参数。
+
+### 12.3 遗留
+
+- `provider_template.json` 里 MiMo 卡片仍是 V2.5/V2 时代的四个模型（其中两个已下线）。预置卡片只展示模型**数量**、不预选具体模型，因此暂时不动；若以后卡片要列模型名，需要支持「用表里的模型清单替换模板清单」。
+- `input` 写了 `audio` 但没写 `video`：前端模型编辑的多选框只有 text / image / audio 三档（`INPUT_TYPE_OPTIONS`），写 video 会在用户编辑后丢失。
+
+## 13. 第三批：智谱 GLM（2026-11-05）
+
+范围由用户定：**只覆盖 GLM-5.3 系列 4 个 + GLM-5V-Turbo**，其余模型（含 5.2 / 5.1 / 5 / 4.7 / 4.6）一律不写。
+
+### 13.1 官方数据
+
+来源：`docs.bigmodel.cn/cn/guide/start/model-overview`（2026-11-02 更新，用于上下文与输出）、`/cn/guide/models/text/glm-5.3`、`/cn/guide/models/vlm/glm-5.3-flash`（同页覆盖 FlashX 与 FlashX-Legal）、`/cn/guide/models/vlm/glm-5v-turbo`、`/cn/guide/start/concept-param`（思考参数枚举）。
+
+| 模型 | 上下文 | 最大输出 | 输入模态 | 思考 |
+|---|---|---|---|---|
+| `glm-5.3` | 1M | 128K | 文本 | **强制开启**；`low/high/max`，默认 `max` |
+| `glm-5.3-flash` | 1M | 128K | 文本 / 图片 / 视频 / 文件 | 同上 |
+| `glm-5.3-flashx` | 1M | 128K | 同上 | 同上 |
+| `glm-5.3-flashx-legal` | 1M | 128K | 同上 | 同上 |
+| `glm-5v-turbo` | 200K | 128K | 文本 / 图片 / 视频 / 文件 | 可开关（自动判断）；本页未提档位 |
+
+- `reasoning_effort` 仅 GLM-5.2 及以上支持，5.3 系列只有 `low/high/max`。
+- 官方两页说法不一致：「思考模式」页声称全文没有 `reasoning_effort`，「核心参数」页给出了完整枚举与分模型矩阵 —— 以「核心参数」为准。
+- 5V-Turbo 页面提示：**不支持同时理解文件、视频和图像**（单次请求只能选一类）。
+
+### 13.2 hosts
+
+| 入口 | Base URL | 是否覆盖 |
+|---|---|---|
+| 国内标准 API | `open.bigmodel.cn/api/paas/v4` | ✅ |
+| 国内 Coding Plan | `open.bigmodel.cn/api/coding/paas/v4` | ✅ **同域，自动命中**，无需额外配置 |
+| 国际站 | `api.z.ai/api/paas/v4` | ✅ |
+| 国际 Coding Plan | `api.z.ai/api/coding/paas/v4` | ✅ 同上 |
+
+这是智谱比 MiMo 省事的地方：coding plan 挂在同一域名下，host 匹配天然覆盖。MiMo 的 Token Plan 在独立域名，必须显式列。
+
+### 13.3 已知不一致
+
+- GLM-5.3 系列**不能关闭思考**，写入 `toggle: false`；但聊天界面的思考模式三态是统一渲染的，用户仍能选「关闭」——后端 `_selected_reasoning` 会把它强制改回 `enabled`。界面与行为的这处不一致本批未修。
+- `input` 未写 `video` / 文件：前端模态多选只有 text / image / audio 三档。
+
+## 14. 验收发现的缺陷：保存时丢掉 reasoning_config（2026-11-05）
+
+现象：拉取新模型后，上下文 / 最大输出 / 输入模态都预填成功，但「支持思考强度」「默认思考」是空的。
+
+定位过程：
+
+1. 库里的 `providers.models_json` 显示条目只有 `reasoning: true`，没有 `reasoning_config`；
+2. 后端实测 `fetch_openai_compatible_models` 返回的 `metadata` 里 `reasoning_config` 完整（`toggle:false`、`efforts:[low,high,max]`、`default_effort:max`）；
+3. 构建产物里 `buildDraftModel()` 正确（会把 `reasoning_config` 写进草稿）；
+4. 但 `ProviderFormPanel.handleSubmit()` 在保存前重建条目时逐字段白名单拷贝，**漏了 `reasoning_config`**——只有 `reasoning: true` 落库。
+
+结果链：草稿有配置 → 保存时丢弃 → 库里只剩 `reasoning:true` → 下次打开编辑时 `reasoning_capability()` 按 legacy 推断出 `default_mode:auto` + `efforts:[]` → 界面显示为「自动 / 无档位」。
+
+修复：`handleSubmit` 补 `if (m.reasoning_config) entry.reasoning_config = m.reasoning_config;`（`components/forms/ProviderFormPanel.tsx`）。
+
+顺带发现：`npm run build` 的输出目录在 `src/octop/dashboard`（前端项目之外），Vite 不会清空，历史 chunk 累积到 844 个。已手动清空后重建（183 个）。以后发包前建议先删 `src/octop/dashboard/assets` 再构建。
+
+遗留：`ProviderConfigModal` 的「从目录直接启用未添加的模型」路径（`setModelEnabled`）仍会用 `input:["text"]` 建空条目，该入口拿不到远端 metadata，暂不处理。
+
+## 15. 第四批：Kimi（2026-11-05）
+
+范围由用户定：**只收 K3 及以上**（`kimi-k3.1-pro`、`kimi-k3.1-pro-highspeed`、`kimi-k3`）。`kimi-k2.7-code`、`kimi-k2.6` 虽在宽限期但 2026-12 底下线，不收；`kimi-k2.5`、`moonshot-v1-*`、`kimi-latest` 已完全下线。
+
+来源：`platform.kimi.com/docs/models`、`/docs/guide/use-thinking-models`、`/docs/api/chat`（`platform.moonshot.cn` 现重定向到 `platform.kimi.com`）。
+
+| 模型 | 上下文 | 最大输出 | 输入模态 |
+|---|---|---|---|
+| `kimi-k3.1-pro` | 1M | 默认 131072 / 上限 1048576 | 文本 / 图片 |
+| `kimi-k3.1-pro-highspeed` | 1M（页面未单列，按同系列） | 同上 | 同上 |
+| `kimi-k3` | 1M | 同上 | 文本 / 图片 |
+
+思考参数（逐模型原文）：
+
+| 字段 | k3.1-pro | k3 | k2.7-code | k2.6 |
+|---|---|---|---|---|
+| `reasoning_effort` | low / high / max，默认 max | 同左 | 不支持 | 不支持 |
+| `thinking.type` | ——（不适用，不应传） | ——（不适用） | 仅 enabled，传 disabled 报错 | enabled（默认）/ disabled |
+| `thinking.keep` | ——（保留式思考始终开） | —— | 固定 all | null / all |
+
+写入：三个模型统一 `adapter: openai_reasoning_effort`、`toggle: false`、`default_mode: enabled`、`efforts: [low,high,max]`、`default_effort: max`。
+
+两个关键判断：
+
+1. **K3 系列不能传 `thinking`**，所以用 `openai_reasoning_effort`（`reasoning.py:181-185` 只写顶层 `reasoning_effort`）。`toggle: false` 同时保证「关闭」不会被下发成 `reasoning_effort: none`。
+2. **`max_tokens` 取 131072（默认值）而非 1048576（上限）**：harness 会从上下文里为输出预留空间，填上限会把 1M 预算吃光。
+
+hosts 两个：`api.moonshot.cn`（国内）、`api.kimi.com`（Coding Plan，独立域名，必须显式列）。国际站 `api.moonshot.ai` 按 §11 的隐藏策略不写。
+
+记录一处修正：首次抓取「思考模型」页时表格列错位，把 k2.7-code 的 `thinking.type: 仅 enabled` 误读成 k3 的取值；按原文逐列复核后 k3 与 k3.1-pro 一样不适用该参数。结论对映射无影响（三个模型本来就统一不传 thinking）。
+
+## 16. 第五批：MiniMax（2026-11-05）
+
+收 `MiniMax-M3.1-Flash` 与 `MiniMax-M3` 两个模型（M2.5 / M2.7 已下线，订阅用户被自动路由到 M3.1-Flash）。
+
+来源：`platform.minimax.cn/docs/guides/text-generation`（更新于 2026-10-19）、`/docs/api-reference/text-openai-api`（2026-11-03）。`platform.minimaxi.com` 现重定向到 `platform.minimax.cn`。
+
+| 模型 | 上下文 | 最大输出 | 思考 | 能否关闭 |
+|---|---|---|---|---|
+| `MiniMax-M3.1-Flash` | 1M | 官方未公布 | 顶层 `reasoning_effort`：low/medium/high/xhigh/max，默认 max | 不能，传 disabled 返回 400 |
+| `MiniMax-M3` | 1M | 官方未公布 | `thinking.type`：adaptive / disabled，不支持 effort | 可以 |
+
+写入：
+
+| 模型 | reasoning_config |
+|---|---|
+| M3.1-Flash | `adapter: openai_reasoning_effort`、toggle=false、enabled、五档、默认 max |
+| M3 | `adapter: status_only`、toggle=false、无档位（**不发任何参数**） |
+
+三个决定：
+
+1. **M3 不能用 `thinking` adapter**：官方只接受 `adaptive` / `disabled`，而我们的 adapter 发的是 `{"type": "enabled"}`，会 400。改用 `status_only` 让模型默认开启思考，代价是聊天界面无法关闭思考。
+2. **`max_tokens` 不填**：官方文档没有给出任何输出上限数值（示例里的 4096 只是演示），不猜。
+3. **hosts 写两个域名**：`api.minimaxi.com`（预置卡片仍在用）与 `api.minimax.cn`（官方文档现在写的）。国际站 `api.minimax.io` 按隐藏策略不写。
+
+另注：M3.1-Flash 与 M3 的 `temperature` / `top_p` 传了不生效（固定 1 / 0.95），`reasoning_split` 必须为 true。

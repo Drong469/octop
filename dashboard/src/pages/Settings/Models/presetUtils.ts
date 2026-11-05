@@ -72,6 +72,18 @@ export function findConfiguredProvider(
   return providers.find((p) => p.name === preset.name || p.name === preset.id);
 }
 
+/**
+ * 同一品牌的海外站点（``open_platform_intl`` / ``coding_plan_intl`` /
+ * ``international`` 等）不在选择器里出现。
+ */
+export function isOverseasVariant(preset: ProviderPreset): boolean {
+  const variant = (preset.variant || preset.provider_variant || "")
+    .trim()
+    .toLowerCase();
+  if (!variant) return false;
+  return variant.includes("intl") || variant.includes("international");
+}
+
 export function groupPresets(presets: ProviderPreset[]): {
   grouped: PresetGroup[];
   ungrouped: ProviderPreset[];
@@ -80,6 +92,9 @@ export function groupPresets(presets: ProviderPreset[]): {
   const ungrouped: ProviderPreset[] = [];
 
   for (const preset of presets) {
+    // 同一品牌的海外站点（variant 带 intl / international）默认不展示：
+    // 国内用户选不到也不需要用，留着只会让同一家出现四张卡片。
+    if (isOverseasVariant(preset)) continue;
     if (preset.provider_group) {
       const existing = groupMap.get(preset.provider_group);
       if (existing) {

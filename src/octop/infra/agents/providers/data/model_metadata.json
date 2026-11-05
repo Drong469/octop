@@ -2,7 +2,9 @@
   "version": 1,
   "providers": [
     {
-      "hosts": ["api.deepseek.com"],
+      "hosts": [
+        "api.deepseek.com"
+      ],
       "source_url": "https://api-docs.deepseek.com/quick_start/pricing",
       "thinking_doc_url": "https://api-docs.deepseek.com/guides/thinking_mode",
       "verified_at": "2026-11-04",
@@ -14,13 +16,20 @@
         "deepseek-flash": {
           "context_window": 1000000,
           "max_tokens": 384000,
-          "input": ["text", "image"],
+          "input": [
+            "text",
+            "image"
+          ],
           "reasoning_config": {
             "supported": true,
             "adapter": "thinking",
             "toggle": true,
             "default_mode": "enabled",
-            "efforts": ["low", "high", "max"],
+            "efforts": [
+              "low",
+              "high",
+              "max"
+            ],
             "default_effort": "high",
             "effort_type": "enum"
           }
@@ -28,14 +37,323 @@
         "deepseek-v4-pro": {
           "context_window": 1000000,
           "max_tokens": 384000,
-          "input": ["text"],
+          "input": [
+            "text"
+          ],
           "reasoning_config": {
             "supported": true,
             "adapter": "thinking",
             "toggle": true,
             "default_mode": "enabled",
-            "efforts": ["low", "high", "max"],
+            "efforts": [
+              "low",
+              "high",
+              "max"
+            ],
             "default_effort": "high",
+            "effort_type": "enum"
+          }
+        }
+      }
+    },
+    {
+      "hosts": [
+        "api.xiaomimimo.com",
+        "token-plan-cn.xiaomimimo.com"
+      ],
+      "source_url": "https://mimo.mi.com/docs/zh-CN/quick-start/summary/model",
+      "thinking_doc_url": "https://mimo.mi.com/docs/zh-CN/quick-start/usage-guide/text-generation/deep-thinking",
+      "verified_at": "2026-11-05",
+      "aliases": {},
+      "models": {
+        "mimo-v2.6-pro": {
+          "context_window": 1000000,
+          "max_tokens": 131072,
+          "input": [
+            "text",
+            "image",
+            "audio"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": true,
+            "default_mode": "enabled",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        },
+        "mimo-v2.6-flash": {
+          "context_window": 1000000,
+          "max_tokens": 131072,
+          "input": [
+            "text",
+            "image",
+            "audio"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": true,
+            "default_mode": "enabled",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        },
+        "mimo-v2.6-pro-ultraspeed": {
+          "context_window": 1000000,
+          "max_tokens": 131072,
+          "input": [
+            "text",
+            "image",
+            "audio"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": true,
+            "default_mode": "enabled",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        }
+      }
+    },
+    {
+      "hosts": [
+        "open.bigmodel.cn",
+        "api.z.ai"
+      ],
+      "source_url": "https://docs.bigmodel.cn/cn/guide/start/model-overview",
+      "thinking_doc_url": "https://docs.bigmodel.cn/cn/guide/start/concept-param",
+      "verified_at": "2026-11-05",
+      "aliases": {},
+      "models": {
+        "glm-5.3": {
+          "context_window": 1000000,
+          "max_tokens": 131072,
+          "input": [
+            "text"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": false,
+            "default_mode": "enabled",
+            "efforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "default_effort": "max",
+            "effort_type": "enum"
+          }
+        },
+        "glm-5.3-flash": {
+          "context_window": 1000000,
+          "max_tokens": 131072,
+          "input": [
+            "text",
+            "image"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": false,
+            "default_mode": "enabled",
+            "efforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "default_effort": "max",
+            "effort_type": "enum"
+          }
+        },
+        "glm-5.3-flashx": {
+          "context_window": 1000000,
+          "max_tokens": 131072,
+          "input": [
+            "text",
+            "image"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": false,
+            "default_mode": "enabled",
+            "efforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "default_effort": "max",
+            "effort_type": "enum"
+          }
+        },
+        "glm-5.3-flashx-legal": {
+          "context_window": 1000000,
+          "max_tokens": 131072,
+          "input": [
+            "text",
+            "image"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": false,
+            "default_mode": "enabled",
+            "efforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "default_effort": "max",
+            "effort_type": "enum"
+          }
+        },
+        "glm-5v-turbo": {
+          "context_window": 200000,
+          "max_tokens": 131072,
+          "input": [
+            "text",
+            "image"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": true,
+            "default_mode": "auto",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        }
+      }
+    },
+    {
+      "hosts": [
+        "api.moonshot.cn",
+        "api.kimi.com"
+      ],
+      "source_url": "https://platform.kimi.com/docs/models",
+      "thinking_doc_url": "https://platform.kimi.com/docs/guide/use-thinking-models",
+      "verified_at": "2026-11-05",
+      "aliases": {},
+      "models": {
+        "kimi-k3.1-pro": {
+          "context_window": 1000000,
+          "max_tokens": 131072,
+          "input": [
+            "text",
+            "image"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "openai_reasoning_effort",
+            "toggle": false,
+            "default_mode": "enabled",
+            "efforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "default_effort": "max",
+            "effort_type": "enum"
+          }
+        },
+        "kimi-k3.1-pro-highspeed": {
+          "context_window": 1000000,
+          "max_tokens": 131072,
+          "input": [
+            "text",
+            "image"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "openai_reasoning_effort",
+            "toggle": false,
+            "default_mode": "enabled",
+            "efforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "default_effort": "max",
+            "effort_type": "enum"
+          }
+        },
+        "kimi-k3": {
+          "context_window": 1000000,
+          "max_tokens": 131072,
+          "input": [
+            "text",
+            "image"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "openai_reasoning_effort",
+            "toggle": false,
+            "default_mode": "enabled",
+            "efforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "default_effort": "max",
+            "effort_type": "enum"
+          }
+        }
+      }
+    },
+    {
+      "hosts": [
+        "api.minimaxi.com",
+        "api.minimax.cn"
+      ],
+      "source_url": "https://platform.minimax.cn/docs/guides/text-generation",
+      "thinking_doc_url": "https://platform.minimax.cn/docs/api-reference/text-openai-api",
+      "verified_at": "2026-11-05",
+      "aliases": {},
+      "models": {
+        "MiniMax-M3.1-Flash": {
+          "context_window": 1000000,
+          "input": [
+            "text",
+            "image"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "openai_reasoning_effort",
+            "toggle": false,
+            "default_mode": "enabled",
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "default_effort": "max",
+            "effort_type": "enum"
+          }
+        },
+        "MiniMax-M3": {
+          "context_window": 1000000,
+          "input": [
+            "text",
+            "image"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "status_only",
+            "toggle": false,
+            "default_mode": "enabled",
+            "efforts": [],
+            "default_effort": null,
             "effort_type": "enum"
           }
         }

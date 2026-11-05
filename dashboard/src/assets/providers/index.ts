@@ -68,6 +68,9 @@ export function getProviderLogo(providerId: string): string | undefined {
     siliconflow: siliconLogo,
     tencent: tencentCodingPlanLogo,
     opencode: opencodeLogo,
+    // Preset display name is "Xiaomi MiMo", so the first dash-separated
+    // segment is "xiaomi" rather than the "mimo" key.
+    xiaomi: mimoLogo,
   };
   return groupLogo[base];
 }

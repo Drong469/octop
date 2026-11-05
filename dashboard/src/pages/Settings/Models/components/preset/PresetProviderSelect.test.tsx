@@ -104,16 +104,18 @@ describe("PresetProviderSelect", () => {
       provider_group_name: "Kimi",
       provider_variant: "open_platform_cn",
     });
-    const intl = preset({
-      id: "kimi-intl",
+    // Overseas variants are hidden, so a brand stays multi-site only through
+    // its domestic variants (standard API + coding plan).
+    const plan = preset({
+      id: "kimi-codingplan",
       name: "Kimi",
       provider_group: "kimi",
       provider_group_name: "Kimi",
-      provider_variant: "open_platform_intl",
+      provider_variant: "coding_plan_cn",
     });
     render(
       <PresetProviderSelect
-        cloudPresets={[cn, intl]}
+        cloudPresets={[cn, plan]}
         providers={[]}
         onSelectPreset={onSelectPreset}
         onEditConfigured={() => {}}
@@ -121,7 +123,7 @@ describe("PresetProviderSelect", () => {
     );
     fireEvent.click(screen.getByTestId("preset-select-trigger"));
     fireEvent.click(screen.getByText("Kimi"));
-    // Variant drawer lists both sites by their variant labels.
+    // Variant drawer lists the domestic sites by their variant labels.
     fireEvent.click(screen.getByText("China"));
     expect(onSelectPreset).toHaveBeenCalledWith(cn);
   });
