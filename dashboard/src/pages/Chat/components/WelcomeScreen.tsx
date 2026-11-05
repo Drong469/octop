@@ -2,9 +2,8 @@ import { useTranslation } from "react-i18next";
 import { useWelcomeQuickCardsLayout } from "../hooks/useWelcomeQuickCardsLayout";
 import WelcomeQuickCards, { WelcomeQuickCardProbe } from "./WelcomeQuickCards";
 import styles from "../index.module.less";
-
 // Same mascot art as the shared empty states (see ``assets/mascot.ts``).
-const MASCOT_SRC = "/octop-mascot-empty.png";
+import { OCTOP_EMPTY_MASCOT_SRC as MASCOT_SRC } from "../../../assets/mascot";
 
 export interface WelcomeQuickCard {
   title: string;
