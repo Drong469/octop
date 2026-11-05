@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from octop.infra.agents.providers.model_metadata import canonical_model_id, lookup
+
 
 def _reasoning_profile(provider_id: str, model_id: str) -> dict[str, Any] | None:
     """Reasoning metadata for bundled models with documented request semantics."""
@@ -98,23 +100,19 @@ def _reasoning_profile(provider_id: str, model_id: str) -> dict[str, Any] | None
                 "default_mode": "enabled",
             }
 
-    if provider == "deepseek":
-        if model == "deepseek-reasoner":
-            return {
-                "supported": True,
-                "adapter": "status_only",
-                "toggle": False,
-                "default_mode": "enabled",
-            }
-        if model.startswith("deepseek-v4-"):
-            return {
-                "supported": True,
-                "adapter": "thinking",
-                "toggle": True,
-                "default_mode": "auto",
-                "efforts": ["high", "max"],
-                "default_effort": "high",
-            }
+    # Official direct API: reasoning is on by default at "high"; the only real
+    # levels are low/high/max (medium maps to high upstream).
+    if provider == "deepseek" and (
+        model in {"deepseek-flash", "deepseek-v4-pro"} or model.startswith("deepseek-v4-flash")
+    ):
+        return {
+            "supported": True,
+            "adapter": "thinking",
+            "toggle": True,
+            "default_mode": "enabled",
+            "efforts": ["low", "high", "max"],
+            "default_effort": "high",
+        }
 
     if provider.startswith("zhipu-") and model.startswith(("glm-4.7", "glm-5")):
         return {
@@ -271,9 +269,36 @@ def load_provider_presets() -> list[dict[str, Any]]:
         out.insert(insert_at, onnx_preset)
     for preset in out:
         provider_id = str(preset.get("id") or "")
+        base_url = str(preset.get("base_url") or "") or None
         for model in preset.get("models") or []:
-            profile = _reasoning_profile(provider_id, str(model.get("id") or ""))
+            if not isinstance(model, dict):
+                continue
+            current_id = str(model.get("id") or "")
+            canonical = canonical_model_id(base_url, current_id)
+            if canonical != current_id:
+                model["id"] = canonical
+            metadata = lookup(base_url, canonical)
+            if metadata is not None:
+                _apply_model_metadata(model, metadata)
+                continue
+            profile = _reasoning_profile(provider_id, canonical)
             if profile is not None:
                 model["reasoning"] = True
                 model["reasoning_config"] = profile
     return out
+
+
+def _apply_model_metadata(model: dict[str, Any], metadata: dict[str, Any]) -> None:
+    """Overlay vendored parameters onto one preset model entry."""
+    for key in ("context_window", "max_tokens"):
+        value = metadata.get(key)
+        if value is not None:
+            model[key] = value
+    inputs = metadata.get("input")
+    if isinstance(inputs, list) and inputs:
+        model["input"] = list(inputs)
+    if metadata.get("reasoning") is True:
+        model["reasoning"] = True
+        profile = metadata.get("reasoning_config")
+        if isinstance(profile, dict):
+            model["reasoning_config"] = dict(profile)

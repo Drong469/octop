@@ -16,10 +16,19 @@ def test_load_provider_presets_integration() -> None:
 
     deepseek = next(p for p in presets if p["id"] == "deepseek")
     deepseek_ids = {m["id"] for m in deepseek["models"]}
-    assert "deepseek-v4-flash" in deepseek_ids
+    # Official names as of 2026-11-04; the legacy v4-flash id is an alias only.
+    assert "deepseek-flash" in deepseek_ids
     assert "deepseek-v4-pro" in deepseek_ids
-    flash = next(m for m in deepseek["models"] if m["id"] == "deepseek-v4-flash")
+    assert "deepseek-v4-flash" not in deepseek_ids
+    flash = next(m for m in deepseek["models"] if m["id"] == "deepseek-flash")
     assert flash["reasoning_config"]["adapter"] == "thinking"
+    assert flash["reasoning_config"]["efforts"] == ["low", "high", "max"]
+    assert flash["reasoning_config"]["default_mode"] == "enabled"
+    assert flash["reasoning_config"]["default_effort"] == "high"
+    assert flash.get("input") == ["text", "image"]
+    assert flash.get("context_window") == 1_000_000
+    pro = next(m for m in deepseek["models"] if m["id"] == "deepseek-v4-pro")
+    assert pro.get("input") == ["text"]
 
     token_plan = next(p for p in presets if p["id"] == "tencent-token-plan")
     token_ids = {m["id"] for m in token_plan["models"]}

@@ -49,6 +49,7 @@
 | R21 | 打包 | 安装包固定装到 `C:\Program Files` 且强制管理员；产品按 Windows 账号隔离数据，老板要求像常规软件那样可选安装范围 | `desktop/src/build/windows/nsis/{project.nsi,wails_tools.nsh}` | 单包多范围：默认「仅为我安装（推荐）」→ `%LOCALAPPDATA%\Programs\MetaControl`；「本机所有用户」→ Program Files，未提权时 `runas` 自我重启。升级沿用原范围与目录、不显示选择页；`/S` 默认机器级并支持 `/currentuser`、`/allusers`；卸载器按范围自我提权。详见 `003-installer-scope.md` | ✅ 2026-11-04 |
 | R22 | 前端 | 侧边栏「工作台」入口暂不使用 | `layouts/sidebarNav.tsx`、`layouts/sidebarNav.test.ts`、`layouts/sidebarNavLayout.test.ts` | 注释 control 分组的工作台条目与 `PanelsTopLeft` import；`/workbench` 路由、页面与常驻挂载保留。守卫测试把 `workbench` 列入故意隐藏项；布局测试改用 `acp` 验证分组渲染 | ✅ 2026-11-04 |
 | R23 | 前端 | 专家页「我的团队」tab 上的 BETA 角标不对外展示 | `pages/Experts/index.tsx` | 注释角标 span；`.tabBetaBadge` 样式与 `experts.teams.betaBadge` 文案保留，恢复只需取消注释 | ✅ 2026-11-04 |
+| R24 | 后端 + 前端 | 预置供应商的模型参数空白或不准确：上下文显示假兜底值导致真按 128k 截断，推理未开，思考强度为空，支持视觉的模型读不了图 | `infra/agents/providers/{model_metadata.py,data/model_metadata.json,probe.py,presets.py,resolved.py}`、`api/routers/setup.py`、`api/types/provider.ts`、`pages/Settings/Models/{modelDraft.ts,providerApi.ts,providerConnection.ts,useProviders.ts,modelMeta.tsx,components/modals/*,components/forms/ProviderFormPanel.tsx}`、`pages/Setup/{wizardClient.ts,steps/ModelStep.tsx}`、`pages/Chat/hooks/useChatContextWindow.ts` | 建本地元数据表按 host+model_id 查参数，`fetch-models` 返回时附带，新建条目直接落上下文/模态/最大输出/思考档位；预置卡片同步改官方模型名（`deepseek-v4-flash`→`deepseek-flash`）；占比图兜底改为在线 200k、本地 128k。决策见 `../adr/007-model-param-metadata.md`，过程见 `004-model-param-preset.md` | ✅ 2026-11-04 |
 
 ## 3. 决策记录
 

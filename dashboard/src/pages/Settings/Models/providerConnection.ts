@@ -12,6 +12,8 @@
  *      outcome is success with no ``fetchedModels``.
  */
 
+import type { FetchedProviderModel } from "./providerApi";
+
 export interface ProviderTestResult {
   ok: boolean;
   latency_ms?: number;
@@ -20,7 +22,7 @@ export interface ProviderTestResult {
 
 export interface ProviderModelsResult {
   ok: boolean;
-  models?: { id: string; name?: string }[];
+  models?: FetchedProviderModel[];
   error?: string;
 }
 
@@ -43,7 +45,7 @@ export type ConnectionCheckOutcome =
   | {
       ok: true;
       latencyMs?: number;
-      fetchedModels?: { id: string; name?: string }[];
+      fetchedModels?: FetchedProviderModel[];
       fetchError?: string;
     };
 

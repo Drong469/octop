@@ -3,7 +3,11 @@ import type { ResolvedModel, TokenUsage } from "../../../api/types";
 import { modelOptionValue, modelRef } from "../../../utils/modelOptions";
 import type { ChatMessage } from "./useChat";
 
-const DEFAULT_MAX = 128_000;
+/** Fallback when a cloud model carries no context window: virtually all current
+ * online models exceed 200k, so the old 128k default systematically understated
+ * them. Local runtimes keep 128k — Ollama often runs far below that. */
+const ONLINE_FALLBACK_MAX = 200_000;
+const LOCAL_FALLBACK_MAX = 128_000;
 
 function readPositiveNumber(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value) && value > 0) {
@@ -52,6 +56,15 @@ function findModelWindow(
   return modelContextWindow(match);
 }
 
+function findModel(
+  availableModels: ResolvedModel[],
+  ref: string | null | undefined,
+): ResolvedModel | undefined {
+  const key = (ref || "").trim();
+  if (!key) return undefined;
+  return availableModels.find((m) => modelOptionValue(m) === key);
+}
+
 export function useChatContextWindow(
   messages: ChatMessage[],
   contextUsage: TokenUsage | null | undefined,
@@ -80,7 +93,14 @@ export function useChatContextWindow(
     const fromFirst = modelContextWindow(first);
     if (fromFirst != null) return fromFirst;
 
-    return DEFAULT_MAX;
+    const fallbackModel =
+      findModel(availableModels, selectedModel) ??
+      findModel(availableModels, agentDefaultModel) ??
+      findModel(availableModels, activeModelRef) ??
+      first;
+    return fallbackModel?.local_runtime === true
+      ? LOCAL_FALLBACK_MAX
+      : ONLINE_FALLBACK_MAX;
   }, [
     selectedModel,
     availableModels,

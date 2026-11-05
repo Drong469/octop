@@ -52,6 +52,9 @@ class ProviderModelDraft(BaseModel):
     input: list[str] = Field(default_factory=list)
     thinking: Any | None = None
     reasoning: bool | None = None
+    context_window: int | None = None
+    max_tokens: int | None = None
+    reasoning_config: dict[str, Any] | None = None
 
 
 class ProviderDraftBody(BaseModel):
@@ -206,6 +209,12 @@ async def _apply_provider_draft(server: Any, draft: ProviderDraftBody) -> None:
         }
         if m.reasoning:
             entry["reasoning"] = True
+        if m.context_window is not None:
+            entry["context_window"] = m.context_window
+        if m.max_tokens is not None:
+            entry["max_tokens"] = m.max_tokens
+        if m.reasoning_config:
+            entry["reasoning_config"] = m.reasoning_config
         return entry
 
     models = [_model_entry(m) for m in draft.models if m.enabled]

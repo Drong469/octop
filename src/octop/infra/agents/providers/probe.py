@@ -12,6 +12,7 @@ from typing import Any
 import httpx
 
 from octop.infra.agents.providers import KIND_TO_PROTOCOL
+from octop.infra.agents.providers.model_metadata import lookup as lookup_model_metadata
 from octop.infra.agents.providers.opencode_session import ensure_opencode_session_header
 
 logger = logging.getLogger(__name__)
@@ -324,7 +325,7 @@ async def fetch_openai_compatible_models(
             "error": "response is not OpenAI-compatible (expected {data: [{id, …}]})",
         }
 
-    models: list[dict[str, str]] = []
+    models: list[dict[str, Any]] = []
     seen: set[str] = set()
     for item in data:
         if not isinstance(item, dict):
@@ -336,6 +337,10 @@ async def fetch_openai_compatible_models(
         if mid in seen:
             continue
         seen.add(mid)
-        models.append({"id": mid, "name": mid})
-    models.sort(key=lambda m: m["id"])
+        entry: dict[str, Any] = {"id": mid, "name": mid}
+        metadata = lookup_model_metadata(base_url, mid)
+        if metadata is not None:
+            entry["metadata"] = metadata
+        models.append(entry)
+    models.sort(key=lambda m: str(m["id"]))
     return {"ok": True, "models": models}

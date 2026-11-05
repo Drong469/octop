@@ -165,3 +165,20 @@ def test_list_resolved_models_skips_embedding() -> None:
     assert resolved[0]["max_input_tokens"] == 120_000
     assert resolved[0]["max_output_tokens"] == 16_384
     assert resolved[0]["max_tokens"] == 16_384
+    assert resolved[0]["local_runtime"] is False
+
+
+def test_list_resolved_models_marks_local_runtimes() -> None:
+    providers = [
+        SimpleNamespace(
+            id=3,
+            name="Ollama (Local)",
+            kind="openai",
+            enabled=True,
+            api_key="ollama",
+            base_url="http://127.0.0.1:11434/v1",
+            get_models=lambda: [{"id": "qwen3:8b", "name": "qwen3:8b", "enabled": True}],
+        ),
+    ]
+    resolved = list_resolved_models(providers)
+    assert resolved[0]["local_runtime"] is True

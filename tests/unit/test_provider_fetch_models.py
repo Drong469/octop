@@ -45,6 +45,48 @@ async def test_fetch_models_parses_openai_list() -> None:
 
 
 @pytest.mark.asyncio
+async def test_fetch_models_attaches_vendored_metadata_for_known_models() -> None:
+    response = _mock_response(
+        200,
+        {"data": [{"id": "deepseek-flash"}, {"id": "deepseek-v4-flash"}, {"id": "deepseek-v5"}]},
+    )
+    mock_client = AsyncMock()
+    mock_client.get = AsyncMock(return_value=response)
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=None)
+
+    with patch("octop.infra.agents.providers.probe.httpx.AsyncClient", return_value=mock_client):
+        result = await fetch_openai_compatible_models(
+            base_url="https://api.deepseek.com/v1",
+            api_key="sk-test",
+        )
+
+    by_id = {m["id"]: m for m in result["models"]}
+    assert by_id["deepseek-flash"]["metadata"]["context_window"] == 1_000_000
+    # Legacy name resolves through the alias table to the same parameters.
+    assert by_id["deepseek-v4-flash"]["metadata"]["input"] == ["text", "image"]
+    # Unlisted models stay untouched: no metadata key at all.
+    assert "metadata" not in by_id["deepseek-v5"]
+
+
+@pytest.mark.asyncio
+async def test_fetch_models_leaves_unknown_hosts_without_metadata() -> None:
+    response = _mock_response(200, {"data": [{"id": "deepseek-flash"}]})
+    mock_client = AsyncMock()
+    mock_client.get = AsyncMock(return_value=response)
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=None)
+
+    with patch("octop.infra.agents.providers.probe.httpx.AsyncClient", return_value=mock_client):
+        result = await fetch_openai_compatible_models(
+            base_url="https://api.siliconflow.cn/v1",
+            api_key="sk-test",
+        )
+
+    assert result["models"] == [{"id": "deepseek-flash", "name": "deepseek-flash"}]
+
+
+@pytest.mark.asyncio
 async def test_fetch_models_defaults_openai_base_url() -> None:
     response = _mock_response(200, {"data": []})
     mock_client = AsyncMock()

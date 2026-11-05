@@ -46,6 +46,7 @@ import { looksLikeOllamaProvider, isOnnxProviderRow } from "../../presetUtils";
 import { containsMask, maskApiKeyFullLength } from "../../apiKeyMask";
 import { expandOllamaDownloadedIds } from "../../ollamaNames";
 import { ModelListEditor } from "./ModelListEditor";
+import { buildDraftModel } from "../../modelDraft";
 import { StreamUsageAdvanced } from "../StreamUsageAdvanced";
 import { TestStreamHint } from "../TestStreamHint";
 import styles from "../../index.module.less";
@@ -934,14 +935,7 @@ export function ProviderConfigModal({
         const existingIds = new Set(draftModels.map((m) => m.id));
         const missing = fetched.filter((m) => !existingIds.has(m.id));
         if (missing.length > 0) {
-          const added: ProviderModel[] = missing.map((m) => ({
-            id: m.id,
-            name: m.name || m.id,
-            // D7 (revised): pulled models start disabled; enabling is explicit.
-            enabled: false,
-            input: ["text"],
-            thinking: null,
-          }));
+          const added: ProviderModel[] = missing.map(buildDraftModel);
           setDraftModels((prev) => [...prev, ...added]);
           setFormDirty(true);
           addedCount = added.length;

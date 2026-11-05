@@ -120,6 +120,8 @@ export interface ResolvedModel {
   reasoning?: boolean | null;
   reasoning_config?: ReasoningCapability | null;
   input?: string[];
+  /** Onboard local runtime (Ollama / ONNX); affects context fallbacks. */
+  local_runtime?: boolean;
   /** @deprecated use context_window */
   contextWindow?: number;
 }

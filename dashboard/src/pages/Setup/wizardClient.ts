@@ -7,6 +7,8 @@
  */
 
 import { request } from "../../api/request";
+import type { ReasoningCapability } from "../../api/types/provider";
+import type { FetchedProviderModel } from "../Settings/Models/providerApi";
 
 export interface VerifyResponse {
   wizard_token: string;
@@ -29,6 +31,9 @@ export interface WizardProviderModel {
   input: string[];
   thinking: null;
   reasoning?: boolean;
+  context_window?: number;
+  max_tokens?: number;
+  reasoning_config?: ReasoningCapability;
 }
 
 export interface ProviderDraft {
@@ -189,7 +194,7 @@ export const wizardApi = {
       latency_ms?: number;
       error?: string;
       /** Catalogue returned alongside a successful probe (openai-compatible). */
-      models?: { id: string; name?: string }[];
+      models?: FetchedProviderModel[];
     }>("/setup/test-provider", {
       method: "POST",
       body: JSON.stringify(body),
@@ -208,7 +213,7 @@ export const wizardApi = {
     request<{
       ok: boolean;
       error?: string;
-      models?: { id: string; name?: string }[];
+      models?: FetchedProviderModel[];
     }>("/setup/fetch-models", {
       method: "POST",
       body: JSON.stringify(body),

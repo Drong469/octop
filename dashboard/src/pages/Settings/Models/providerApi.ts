@@ -1,4 +1,5 @@
 import { request } from "../../../api/request";
+import type { ReasoningCapability } from "../../../api/types/provider";
 
 export interface TestProviderDraftParams {
   name: string;
@@ -41,9 +42,19 @@ export interface FetchProviderModelsParams {
   name?: string | null;
 }
 
+export interface FetchedModelMetadata {
+  context_window?: number;
+  max_tokens?: number;
+  input?: string[];
+  reasoning?: boolean;
+  reasoning_config?: ReasoningCapability;
+}
+
 export interface FetchedProviderModel {
   id: string;
   name: string;
+  /** Vendored parameters for models covered by the local metadata table. */
+  metadata?: FetchedModelMetadata;
 }
 
 export interface FetchProviderModelsResult {

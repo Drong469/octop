@@ -21,6 +21,7 @@ import {
 } from "../../providerConnection";
 import { fetchProviderModels, testProviderDraft } from "../../providerApi";
 import { ModelListEditor } from "../modals/ModelListEditor";
+import { buildDraftModel } from "../../modelDraft";
 import { StreamUsageAdvanced } from "../StreamUsageAdvanced";
 import { TestStreamHint } from "../TestStreamHint";
 import styles from "../../index.module.less";
@@ -165,15 +166,7 @@ export function ProviderFormPanel({
       // value here (React runs the updater later), so the count always showed 0.
       let addedCount = 0;
       if (outcome.fetchedModels) {
-        const remote: ProviderModel[] = outcome.fetchedModels.map((m) => ({
-          id: m.id,
-          name: m.name || m.id,
-          // D7 (revised 2026-10-19): pulled models start disabled — the user
-          // picks which ones to enable instead of inheriting preset defaults.
-          enabled: false,
-          input: ["text"],
-          thinking: null,
-        }));
+        const remote: ProviderModel[] = outcome.fetchedModels.map(buildDraftModel);
         const existing = new Set(models.map((m) => m.id));
         const added = remote.filter((m) => !existing.has(m.id));
         addedCount = added.length;

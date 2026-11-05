@@ -26,6 +26,9 @@ import {
   resolveSetupProbeToken,
 } from "../wizardClient";
 import type { ProviderDraft, WizardProviderModel } from "../wizardClient";
+import type { ReasoningCapability } from "../../../api/types/provider";
+import type { FetchedProviderModel } from "../../Settings/Models/providerApi";
+import { buildDraftModel } from "../../Settings/Models/modelDraft";
 import { getProviderLogo, customProviderLogo } from "../../../assets/providers";
 import { ModelMetaTags } from "../../Settings/Models/modelMeta";
 import modelStyles from "../../Settings/Models/index.module.less";
@@ -92,6 +95,7 @@ interface CustomModelEntry {
   context_window?: number;
   max_tokens?: number;
   reasoning?: boolean;
+  reasoning_config?: ReasoningCapability;
 }
 
 interface Props {
@@ -300,6 +304,9 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
       name: string;
       input?: string[];
       reasoning?: boolean;
+      context_window?: number;
+      max_tokens?: number;
+      reasoning_config?: ReasoningCapability;
     }>,
   ): WizardProviderModel[] =>
     entries.map((m) => {
@@ -311,6 +318,9 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
         thinking: null,
       };
       if (m.reasoning) model.reasoning = true;
+      if (m.context_window != null) model.context_window = m.context_window;
+      if (m.max_tokens != null) model.max_tokens = m.max_tokens;
+      if (m.reasoning_config) model.reasoning_config = m.reasoning_config;
       return model;
     });
 
@@ -466,7 +476,7 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
 
   /** Merge a pulled catalogue into the active mode's model list. */
   const mergeRemoteModels = (
-    remote: { id: string; name?: string }[],
+    remote: FetchedProviderModel[],
     target: SetupMode,
   ): number => {
     if (remote.length === 0) return 0;
@@ -474,11 +484,18 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
     const existing = new Set(current.map((m) => m.id));
     const added: CustomModelEntry[] = remote
       .filter((m) => !existing.has(m.id))
-      .map((m) => ({
-        id: m.id,
-        name: (m.name || m.id).trim() || m.id,
-        input: ["text"],
-      }));
+      .map((m) => {
+        const draft = buildDraftModel(m);
+        return {
+          id: draft.id,
+          name: draft.name,
+          input: draft.input ?? ["text"],
+          context_window: draft.context_window,
+          max_tokens: draft.max_tokens,
+          reasoning: draft.reasoning,
+          reasoning_config: draft.reasoning_config ?? undefined,
+        };
+      });
     if (added.length === 0) return 0;
     if (target === "custom") {
       setCustomModels([...customModels, ...added]);

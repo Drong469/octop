@@ -10,6 +10,7 @@
 | [004](004-hidden-entry-points.md) | 隐藏功能入口而非删除：路由与页面一律保留 | Accepted | 2026-11-03 |
 | [005](005-skill-package-mounting.md) | 技能包挂载按「目录可达」判定，不再看根目录字面值 | Accepted | 2026-11-03 |
 | [006](006-chat-nav-is-new-session.md) | 侧边栏「对话」是动作：点了就新建会话 | Accepted | 2026-11-04 |
+| [007](007-model-param-metadata.md) | 模型参数由本地元数据表预填，不从远程取也不推断 | Accepted | 2026-11-04 |
 
 ## 怎么写
 
