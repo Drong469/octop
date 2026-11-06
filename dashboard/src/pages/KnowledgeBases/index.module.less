@@ -51,6 +51,46 @@
   color: var(--fn-text-tertiary);
 }
 
+.embeddingStatus {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--fn-border-secondary);
+  border-radius: var(--fn-radius-md);
+  background: var(--fn-bg-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.embeddingStatusDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fn-text-tertiary);
+}
+
+.embeddingStatusText {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--fn-text-secondary);
+}
+
+.embeddingStatusReady .embeddingStatusDot {
+  background: var(--fn-color-brand);
+}
+
+.embeddingStatusWarning .embeddingStatusDot {
+  background: #d48806;
+}
+
+.embeddingStatusError .embeddingStatusDot {
+  background: #cf1322;
+}
+
 .onnxModelList {
   display: flex;
   flex-direction: column;

@@ -98,12 +98,12 @@ jobs:
           import os
 
           all_plats = [
-              {"plat": "linux-amd64", "arch": "amd64", "os": "ubuntu-latest"},
-              {"plat": "linux-arm64", "arch": "arm64", "os": "ubuntu-24.04-arm"},
-              {"plat": "darwin-arm64", "arch": "arm64", "os": "macos-14"},
-              {"plat": "darwin-amd64", "arch": "amd64", "os": "macos-15-intel"},
-              {"plat": "windows-amd64", "arch": "amd64", "os": "windows-latest"},
-              {"plat": "windows-arm64", "arch": "arm64", "os": "windows-11-arm"},
+              {"plat": "linux-amd64", "arch": "amd64", "os": "ubuntu-latest", "embedding": "0"},
+              {"plat": "linux-arm64", "arch": "arm64", "os": "ubuntu-24.04-arm", "embedding": "0"},
+              {"plat": "darwin-arm64", "arch": "arm64", "os": "macos-14", "embedding": "0"},
+              {"plat": "darwin-amd64", "arch": "amd64", "os": "macos-15-intel", "embedding": "0"},
+              {"plat": "windows-amd64", "arch": "amd64", "os": "windows-latest", "embedding": "1"},
+              {"plat": "windows-arm64", "arch": "arm64", "os": "windows-11-arm", "embedding": "1"},
           ]
           if os.environ["EVENT_NAME"] == "pull_request":
               sel = "darwin-arm64,darwin-amd64,windows-amd64,windows-arm64"
@@ -134,6 +134,9 @@ jobs:
     # on windows-11-arm does not mis-classify the job as windows-amd64 cross-build.
     env:
       GREEN_HOST_PLAT: ${{ matrix.plat }}
+      # Bundled embedding model (plan/v0.1c/005): only the Windows builds ship
+      # fastembed/onnxruntime plus the ONNX weights.
+      GREEN_LOCAL_EMBEDDING: ${{ matrix.embedding }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.select-platforms.outputs.matrix) }}
@@ -165,7 +168,9 @@ jobs:
         continue-on-error: true
         uses: actions/cache@v5
         with:
-          path: green/.cache
+          path: |
+            green/.cache
+            desktop/portable/.cache/embedding
           key: pbs-${{ env.PBS_TAG }}-${{ env.PBS_PY }}-${{ matrix.plat }}
 
       - name: Bootstrap portable CPython
@@ -173,12 +178,18 @@ jobs:
           GREEN_HOST_PLAT: ${{ matrix.plat }}
         run: bash desktop/portable/bootstrap-runtime.sh "${{ matrix.plat }}"
 
+      # py-rust-stemmers (a fastembed dependency) publishes no win_arm64 wheel,
+      # so the arm64 job compiles it from sdist. Other platforms resolve wheels.
+      - name: Rust toolchain (windows-arm64 sdist build)
+        if: matrix.plat == 'windows-arm64'
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Assemble green zip
         env:
           GREEN_HOST_PLAT: ${{ matrix.plat }}
         run: |
           set -euo pipefail
-          echo "GREEN_HOST_PLAT=${GREEN_HOST_PLAT} RUNNER_ARCH=${RUNNER_ARCH:-} uname=$(uname -ms)"
+          echo "GREEN_HOST_PLAT=${GREEN_HOST_PLAT} RUNNER_ARCH=${RUNNER_ARCH:-} uname=$(uname -ms) embedding=${GREEN_LOCAL_EMBEDDING}"
           bash desktop/portable/package.sh "${{ matrix.plat }}"
 
       - name: Smoke import (native host only)
@@ -215,6 +226,24 @@ jobs:
             source desktop/portable/_common.sh
             verify_no_homebrew_dylibs "${staging}/packages" "${{ matrix.plat }}"
           fi
+
+      # The bundled weights must actually load — the only automated guard we have
+      # for arm64, where py-rust-stemmers is compiled from source on the runner.
+      - name: Smoke bundled embedding model
+        if: matrix.embedding == '1'
+        run: |
+          set -euo pipefail
+          staging="desktop/portable/release/Octop-${{ matrix.plat }}"
+          if [[ -x "${staging}/runtime/bin/python3" ]]; then
+            py="${staging}/runtime/bin/python3"
+          elif [[ -f "${staging}/runtime/python.exe" ]]; then
+            py="${staging}/runtime/python.exe"
+          else
+            echo "python missing under ${staging}/runtime" >&2
+            exit 1
+          fi
+          PYTHONNOUSERSITE=1 \
+            "$py" desktop/portable/verify_embedding.py --green "$staging"
 
       - uses: actions/setup-go@v6
         with:

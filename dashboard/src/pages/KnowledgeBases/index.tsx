@@ -121,6 +121,11 @@ import {
 import TextDocumentEditorModal, {
   type TextDocumentFormat,
 } from "./TextDocumentEditorModal";
+import {
+  defaultOnnxModelId,
+  embeddingStatus,
+  modelRowState,
+} from "./embeddingModelState";
 import styles from "./index.module.less";
 
 type BaseFormValues = {
@@ -1111,6 +1116,15 @@ export default function KnowledgeBasesPage() {
     }
     return items;
   };
+
+  // A shipped model means the drawer can be saved without picking one first;
+  // switching the backend to ONNX therefore preselects it instead of leaving
+  // the list empty and the save button disabled.
+  useEffect(() => {
+    if (featureBackend !== "onnx" || featureModel) return;
+    const fallback = defaultOnnxModelId(catalog);
+    if (fallback) setFeatureModel(fallback);
+  }, [catalog, featureBackend, featureModel]);
 
   // A probe describes one model; drop it as soon as the draft points elsewhere.
   useEffect(() => {
@@ -3133,6 +3147,64 @@ export default function KnowledgeBasesPage() {
           </div>
         </div>
 
+        {featureBackend === "onnx"
+          ? (() => {
+              const entry = catalog.find((model) => model.id === featureModel);
+              // capability describes the saved model; only trust its failure
+              // reason while the draft still points at that same model.
+              const saved = capability;
+              const savedMatchesDraft =
+                saved?.backend === featureBackend &&
+                (saved?.selected_model || "") === (featureModel || "");
+              const status = embeddingStatus(
+                entry,
+                savedMatchesDraft ? saved?.checks : undefined,
+              );
+              return (
+                <div
+                  className={`${styles.embeddingStatus} ${
+                    status.tone === "ready"
+                      ? styles.embeddingStatusReady
+                      : status.tone === "warning"
+                      ? styles.embeddingStatusWarning
+                      : styles.embeddingStatusError
+                  }`}
+                >
+                  <span className={styles.embeddingStatusDot} />
+                  <span className={styles.embeddingStatusText}>
+                    {t(`knowledgeBases.${status.messageKey}`)}
+                  </span>
+                  {status.action === "retry" ? (
+                    <Button
+                      type="link"
+                      size="small"
+                      disabled={!featureModel || onnxDownloading}
+                      onClick={() => {
+                        if (featureModel) {
+                          void startOnnxDownload(featureModel);
+                        }
+                      }}
+                    >
+                      {t("knowledgeBases.retryDownload")}
+                    </Button>
+                  ) : null}
+                  {status.action !== "none" ? (
+                    <Button
+                      type="link"
+                      size="small"
+                      onClick={() => {
+                        setFeatureBackend("remote");
+                        setFeatureModel(undefined);
+                      }}
+                    >
+                      {t("knowledgeBases.useRemoteEmbedding")}
+                    </Button>
+                  ) : null}
+                </div>
+              );
+            })()
+          : null}
+
         {featureEnabledDraft ? (
           <Spin spinning={featureOptionsLoading}>
             <div className={styles.settingsBody}>
@@ -3208,6 +3280,8 @@ export default function KnowledgeBasesPage() {
                   {catalog.map((model) => {
                     const selected = featureModel === model.id;
                     const size = formatSizeGb(model.size_gb);
+                    const row = modelRowState(model);
+                    const statusText = t(`knowledgeBases.${row.statusKey}`);
                     const downloading =
                       onnxDownloading && downloadProgressModel === model.id;
                     return (
@@ -3238,12 +3312,10 @@ export default function KnowledgeBasesPage() {
                             {size
                               ? t("knowledgeBases.approxSize", { size })
                               : t("knowledgeBases.sizeUnknown")}
-                            {model.downloaded
-                              ? null
-                              : ` · ${t("knowledgeBases.notDownloaded")}`}
+                            {` · ${statusText}`}
                           </span>
                         </div>
-                        {model.downloaded ? null : (
+                        {row.showDownload ? (
                           <Button
                             size="small"
                             icon={<Download size={14} />}
@@ -3257,7 +3329,7 @@ export default function KnowledgeBasesPage() {
                           >
                             {t("knowledgeBases.downloadModel")}
                           </Button>
-                        )}
+                        ) : null}
                       </div>
                     );
                   })}
@@ -3281,54 +3353,66 @@ export default function KnowledgeBasesPage() {
                   ) : null}
                 </div>
               )}
-              {featureBackend === "onnx" && featureModel ? (
-                <div className={styles.onnxReadiness}>
-                  <ReadinessRow
-                    label={t("knowledgeBases.checkRuntime")}
-                    ok={Boolean(capability?.checks.deps_available)}
-                    okText={t("knowledgeBases.checkInstalled")}
-                    failText={t("knowledgeBases.checkRuntimeMissing")}
-                  />
-                  <ReadinessRow
-                    label={t("knowledgeBases.checkWeights")}
-                    ok={Boolean(
-                      catalog.find((model) => model.id === featureModel)
-                        ?.downloaded,
-                    )}
-                    okText={t("knowledgeBases.checkDownloaded")}
-                    failText={t("knowledgeBases.notDownloaded")}
-                  />
-                  <div className={styles.onnxReadinessRow}>
-                    <span className={styles.onnxReadinessLabel}>
-                      {t("knowledgeBases.checkEncode")}
-                    </span>
-                    {onnxProbe ? (
-                      <Typography.Text
-                        type={onnxProbe.ok ? "success" : "danger"}
-                      >
-                        {onnxProbe.ok
-                          ? t("knowledgeBases.probeOk", {
-                              dim: onnxProbe.dim ?? "?",
-                              ms: Math.round(onnxProbe.latency_ms ?? 0),
-                            })
-                          : onnxProbe.error ?? t("knowledgeBases.probeFailed")}
-                      </Typography.Text>
-                    ) : (
-                      <Typography.Text type="secondary">
-                        {t("knowledgeBases.probeIdle")}
-                      </Typography.Text>
-                    )}
-                    <Button
-                      type="link"
-                      size="small"
-                      loading={onnxProbing}
-                      onClick={() => void runOnnxProbe()}
-                    >
-                      {t("knowledgeBases.probeRun")}
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
+              {featureBackend === "onnx" && featureModel
+                ? (() => {
+                    const selected = catalog.find(
+                      (model) => model.id === featureModel,
+                    );
+                    const rowState = selected
+                      ? modelRowState(selected)
+                      : undefined;
+                    return (
+                      <div className={styles.onnxReadiness}>
+                        <ReadinessRow
+                          label={t("knowledgeBases.checkRuntime")}
+                          ok={Boolean(capability?.checks.deps_available)}
+                          okText={t("knowledgeBases.checkInstalled")}
+                          failText={t("knowledgeBases.checkRuntimeMissing")}
+                        />
+                        <ReadinessRow
+                          label={t("knowledgeBases.checkWeights")}
+                          ok={Boolean(rowState && !rowState.showDownload)}
+                          okText={
+                            rowState?.statusKey === "embeddingBundled"
+                              ? t("knowledgeBases.embeddingBundled")
+                              : t("knowledgeBases.checkDownloaded")
+                          }
+                          failText={t("knowledgeBases.notDownloaded")}
+                        />
+                        <div className={styles.onnxReadinessRow}>
+                          <span className={styles.onnxReadinessLabel}>
+                            {t("knowledgeBases.checkEncode")}
+                          </span>
+                          {onnxProbe ? (
+                            <Typography.Text
+                              type={onnxProbe.ok ? "success" : "danger"}
+                            >
+                              {onnxProbe.ok
+                                ? t("knowledgeBases.probeOk", {
+                                    dim: onnxProbe.dim ?? "?",
+                                    ms: Math.round(onnxProbe.latency_ms ?? 0),
+                                  })
+                                : onnxProbe.error ??
+                                  t("knowledgeBases.probeFailed")}
+                            </Typography.Text>
+                          ) : (
+                            <Typography.Text type="secondary">
+                              {t("knowledgeBases.probeIdle")}
+                            </Typography.Text>
+                          )}
+                          <Button
+                            type="link"
+                            size="small"
+                            loading={onnxProbing}
+                            onClick={() => void runOnnxProbe()}
+                          >
+                            {t("knowledgeBases.probeRun")}
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })()
+                : null}
               <Typography.Text type="secondary" className={styles.settingsHint}>
                 {t("knowledgeBases.enableDescription")}
               </Typography.Text>

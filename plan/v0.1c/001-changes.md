@@ -10,6 +10,7 @@
 | `002-skill-package-windows.md` | Windows 上技能包无法挂载的根因、实测与修复 |
 | `003-installer-scope.md` | 安装包安装范围（仅为我 / 所有用户 / 静默参数）的决策与实测 |
 | `004-model-param-preset.md` | 模型参数预置：五家厂商的官方数据、映射取舍与防护手段 |
+| `005-knowledge-embedding-bundled.md` | 嵌入模型与依赖随 Windows 绿包内置：查找顺序、离线加载、失败归因、打包与 CI 接线 |
 
 ## 1. 使用规则
 
@@ -56,6 +57,7 @@
 | R26 | 前端 | 同一品牌的海外站点（Z.AI / Singapore / International）国内用不到，却与国内站点并列展示 | `pages/Settings/Models/presetUtils.ts`、`presetUtils.test.ts`、`components/preset/PresetProviderSelect.test.tsx` | `groupPresets` 跳过 `variant` 含 intl / international 的变体；只剩一个国内变体时自动退化为单卡片。已配置的海外 provider 行不受影响 | ✅ 2026-11-05 |
 | R27 | 后端 | Kimi 模型参数缺失：只覆盖到 DeepSeek / MiMo / 智谱，Kimi 拉下来是空白 | `infra/agents/providers/data/model_metadata.json`、`tests/unit/agents/test_model_metadata.py`、`plan/v0.1c/004-model-param-preset.md` | 只收 K3 及以上三个模型（k3.1-pro / k3.1-pro-highspeed / k3），1M 上下文、输出 131072、文本+图片；K3 系列不接受 `thinking`，统一用 `openai_reasoning_effort` 只发顶层 `reasoning_effort`（low/high/max，默认 max），toggle 关闭。hosts 为 `api.moonshot.cn` 与 `api.kimi.com`（Coding Plan） | ✅ 2026-11-05 |
 | R28 | 后端 | MiniMax 模型参数缺失（DeepSeek / MiMo / 智谱 / Kimi 已覆盖，MiniMax 仍是空白） | `infra/agents/providers/data/model_metadata.json`、`tests/unit/agents/test_model_metadata.py`、`plan/v0.1c/004-model-param-preset.md` | 收 MiniMax-M3.1-Flash 与 MiniMax-M3：1M 上下文、文本+图片；M3.1-Flash 用 `openai_reasoning_effort` （low/medium/high/xhigh/max，默认 max，不可关），M3 用 `status_only`（官方只认 adaptive/disabled，我们的 thinking adapter 会发 enabled 导致 400）。输出上限官方未公布故不填；hosts 含 `api.minimaxi.com` 与 `api.minimax.cn` | ✅ 2026-11-05 |
+| R29 | 跨端 | 启用知识库要求用户自己下载嵌入模型（92MB）；脱网机器上连 FastEmbed 依赖都装不上，本地嵌入实际不可用 | `infra/agents/providers/onnx_service.py`、`infra/knowledge/gate.py`、`api/routers/knowledge_bases.py`、`desktop/portable/{_common.sh,package.sh,vendor-wheels.sh,stage_embedding_model.py,verify_embedding.py,requirements-windows-amd64.txt,requirements-windows-arm64.txt,templates/launch.py}`、`.github/workflows/octop-desktop.yml`、`pages/KnowledgeBases/{index.tsx,index.module.less,embeddingModelState.ts}`、`locales/{zh,en}.json` | ① fastembed/onnxruntime 作为绿包固定依赖（`uv export --extra local-embedding`）；② `bge-small-zh-v1.5` 权重随包放绿包根 `embedding_models/`，查找顺序「用户目录 → 内置目录」，写操作只落用户目录；③ 命中内置目录时以 `local_files_only=True` 加载，用户自下载的模型保持联网；④ 能力上报增加 `embedding_source` 与四类 `failure_reason`，抽屉按三态渲染、默认选中内置模型、底部常显状态行；⑤ 失败不自动下载，给「重新下载 / 改用在线 Embedding」两个出口。详见 `005-knowledge-embedding-bundled.md`、ADR 008 | ✅ 2026-11-06 |
 
 ## 3. 决策记录
 

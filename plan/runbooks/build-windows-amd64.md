@@ -65,6 +65,15 @@ robocopy 'src\octop' "$st\packages\octop" /MIR /XD __pycache__ /NFL /NDL /NJH /N
 `robocopy` 返回码 0~7 都算成功（我用 `$LASTEXITCODE` 判断时会看到 3，那是"复制了文件"的正常值）。
 `/MIR` 会顺手清掉 staging 里的旧 pyc——正常，第 4 步会重编。
 
+**手工路线还要自己拷模板**：`package.sh` 会把 `desktop\portable\templates\` 下的 `launch.py` / `start.bat` / `start.sh` / `README.txt` 拷进 staging 根，手工增量路线不会。漏了这一步，绿包里的 `launch.py` 还是上一版的（b24 实测踩到：旧 `launch.py` 不导出 `OCTOP_GREEN_ROOT`，裸绿包 `start.bat` 启动时就找不到内置模型）。改完后必须重打 zip 与安装器：
+
+```powershell
+Copy-Item desktop\portable\templates\launch.py "$st\launch.py" -Force
+Copy-Item desktop\portable\templates\start.bat "$st\start.bat" -Force
+Copy-Item desktop\portable\templates\start.sh  "$st\start.sh"  -Force
+Copy-Item desktop\portable\templates\README.txt "$st\README.txt" -Force
+```
+
 **这一步会覆盖掉 no-op 的 `sw.js`**：`npm run build` 产物里是带 precache 的 workbox 版，`/MIR` 会把它同步进 staging，前端更新就会永远滞后一拍。同步完立刻换回绿包里的 no-op 版本：
 
 ```powershell
@@ -73,6 +82,41 @@ Copy-Item 'C:\Users\Admin\.octop\portable\packages\octop\dashboard\sw.js' `
 ```
 
 第 8 步自校验会打印 `sw_head`，看到 `self.addEventListener('install',()=>s` 才算换回来了。
+
+### 第 2b 步：内置嵌入模型与依赖（b24 起）
+
+从 b24 起绿包必须自带 `fastembed` / `onnxruntime` 与 `bge-small-zh-v1.5` 权重，否则知识库在脱网机器上不可用（ADR 008）。
+
+依赖补齐（幂等，可重复执行；清单已提交在 `desktop\portable\requirements-windows-amd64.txt`）：
+
+```powershell
+$py = "$st\runtime\python.exe"
+uv pip install --target "$st\packages" --python $py `
+  -r desktop\portable\requirements-windows-amd64.txt
+```
+
+装完确认 `$st\packages\fastembed` 与 `$st\packages\onnxruntime` 两个目录存在。`uv` 可用包内自带的 `packages\bin\uv.exe`。
+
+模型（约 91MB，落 `$st\embedding_models`，布局必须与运行时下载一致）：
+
+```powershell
+& $py desktop\portable\stage_embedding_model.py `
+  --model BAAI/bge-small-zh-v1.5 `
+  --dest "$st\embedding_models" `
+  --cache desktop\portable\.cache\embedding
+```
+
+自检（三条都要看）：
+
+```powershell
+Get-ChildItem "$st\embedding_models" -Recurse -Filter *.onnx | Select-Object FullName,Length
+Get-Content "$st\embedding_models\models--Qdrant--bge-small-zh-v1.5\refs\main" -Raw
+& $py desktop\portable\verify_embedding.py --green $st
+```
+
+`refs\main` 的内容必须是 `cos-mirror` 且**不带换行**；最后一条输出 `verify_embedding: ok (BAAI/bge-small-zh-v1.5, 512 dims)` 才算过。模型目录不在 `packages\` 下，`zip_modules.py` 不会把它收进 `modules.zip`。
+
+b24 实测：依赖只新增 12 个包、1.4s（既有依赖一个都没重装）；模型 6 个文件 / 90.9MB；`verify_embedding` 通过。
 
 ### 第 3 步：递增绿包版本
 
@@ -126,10 +170,10 @@ New-Item -ItemType Directory -Force -Path $env:OCTOP_HOME | Out-Null
 ```powershell
 cd desktop\portable\release
 & 'C:\Program Files\7-Zip\7z.exe' a -tzip -mm=Deflate -mx=5 `
-  Octop-portable-windows-amd64-1.0.2b21.zip Octop-windows-amd64
+  Octop-portable-windows-amd64-1.0.2b24.zip Octop-windows-amd64
 ```
 
-实测：21.5s，227.6MB，33,001 个条目。
+实测：b21 是 21.5s / 227.6MB / 33,001 个条目；**b24（含模型）27.8s / 297.9MB / 34,129 个条目**。
 
 `-tzip -mm=Deflate` 不能省：7z 对 zip 默认用 LZMA，Go 侧读不了。根层必须是 `Octop-windows-amd64\`（解压时按 `--strip-components=1` 剥掉）。
 
@@ -147,14 +191,17 @@ need = ['Octop-windows-amd64/launch.py',
         'Octop-windows-amd64/packages/octop/dashboard/index.html',
         'Octop-windows-amd64/packages/modules.zip',
         'Octop-windows-amd64/VERSION.txt']
+model_prefix = 'Octop-windows-amd64/embedding_models/'
 print('entries', len(names), 'testzip', 'ok' if z.testzip() is None else 'BAD',
       'roots', sorted(roots), 'missing', [n for n in need if n not in names],
-      'lark', any(n.startswith('Octop-windows-amd64/packages/lark_oapi/') for n in names))
+      'lark', any(n.startswith('Octop-windows-amd64/packages/lark_oapi/') for n in names),
+      'embedding_onnx', sum(1 for n in names if n.startswith(model_prefix) and n.endswith('.onnx')))
 '@ | Out-File "$env:TEMP\zipcheck.py" -Encoding ascii
-& $py "$env:TEMP\zipcheck.py" (Resolve-Path Octop-portable-windows-amd64-1.0.2b21.zip)
+& $py "$env:TEMP\zipcheck.py" (Resolve-Path Octop-portable-windows-amd64-1.0.2b24.zip)
 ```
 
 b21 的结果：`entries 33001 testzip ok roots ['Octop-windows-amd64'] missing [] lark False`。
+b24 起额外看 `embedding_onnx 1`——为 0 说明模型没进包（第 2b 步漏了或 `$st\embedding_models` 路径写错）。
 
 ### 第 9 步：出安装器
 
@@ -162,14 +209,14 @@ b21 的结果：`entries 33001 testzip ok roots ['Octop-windows-amd64'] missing 
 cd ..\..\src
 $env:Path = 'C:\Users\Admin\go\bin;C:\Program Files (x86)\NSIS;' + $env:Path
 wails3 task package ARCH=amd64 VERSION=0.1.0 `
-  "PORTABLE_ZIP=../portable/release/Octop-portable-windows-amd64-1.0.2b21.zip"
+  "PORTABLE_ZIP=../portable/release/Octop-portable-windows-amd64-1.0.2b24.zip"
 ```
 
-实测：b21 135.5s；b23（只换安装脚本、复用 b22 绿包）约 150s，exit 0。产物 `desktop\src\bin\元控智能-desktop-windows-amd64-0.1.0.exe`，225.4MB。
+实测：b21 135.5s；b23 约 150s；**b24（含内置模型）125.3s，exit 0，产物 295.3MB**。文件名 `desktop\src\bin\元控智能-desktop-windows-amd64-0.1.0.exe`。
 
 **只改安装器时可以抄近路**：跳过第 0–8 步，直接拿现成绿包的 zip 跑这一条命令即可；`PORTABLE_ZIP` 是相对 `desktop\src` 的路径。
 
-**代号规则**：文件名后缀（`b21`/`b22`/`b23`）由外部约定，重出包**覆盖同名**，不因为重打就递增。本批固定 b23。
+**代号规则**：文件名后缀（`b21`/`b22`/`b23`/`b24`）由外部约定，重出包**覆盖同名**，不因为重打就递增。当前批次用 b24。
 
 **安装器行为（b23 起）**：
 
@@ -186,7 +233,7 @@ wails3 task package ARCH=amd64 VERSION=0.1.0 `
 ```powershell
 # 归档（批次目录 + 约定代号；重出包覆盖同名，不递增）
 Move-Item 'desktop\src\bin\元控智能-desktop-windows-amd64-0.1.0.exe' `
-          'desktop\src\bin\new\v0.1c\元控智能-desktop-windows-amd64-0.1.0-b23.exe' -Force
+          'desktop\src\bin\new\v0.1c\元控智能-desktop-windows-amd64-0.1.0-b24.exe' -Force
 
 # package 会改写 go.mod，必须还原
 git checkout -- desktop/src/go.mod

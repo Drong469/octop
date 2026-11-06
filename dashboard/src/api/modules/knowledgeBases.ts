@@ -23,6 +23,15 @@ export interface KnowledgeCapability {
     model_downloaded: boolean;
     deps_available: boolean;
     provider_ready: boolean;
+    /** Where the ONNX weights live, or "remote" for the online backend. */
+    embedding_source?: "bundled" | "downloaded" | "missing" | "remote";
+    /** Set only when the local model cannot be used for a reason worth showing. */
+    failure_reason?:
+      | "bundled_missing"
+      | "deps_missing"
+      | "load_failed"
+      | "dir_unreadable"
+      | null;
   };
   ocr: {
     enabled: boolean;
@@ -82,6 +91,8 @@ export interface KnowledgeOnnxModel {
   id: string;
   name: string;
   downloaded: boolean;
+  /** "bundled" when the client ships the weights, "downloaded" for user cache. */
+  source?: "bundled" | "downloaded" | null;
   recommended?: boolean;
   size_gb?: number | null;
 }

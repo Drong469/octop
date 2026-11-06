@@ -160,6 +160,33 @@ zip_staged_packages() {
   fi
 }
 
+# Stage the bundled embedding model at the green root (plan/v0.1c/005). It must
+# NOT live under packages/ (that directory is on sys.path) and stays out of
+# modules.zip; the desktop shell unpacks non-packages entries itself, and one
+# 95 MB file costs about half a second there.
+stage_embedding_model() {
+  local plat="$1"
+  local staging="$2"
+  local py=""
+  if [[ "$plat" == "$(host_plat)" ]]; then
+    py="$(runtime_python "${staging}/runtime")"
+  else
+    py="$(command -v python3 || command -v python || true)"
+  fi
+  if [[ -z "$py" || ( ! -x "$py" && ! -f "$py" ) ]]; then
+    echo "[package] ${plat}: ERROR no interpreter for embedding staging" >&2
+    exit 1
+  fi
+  echo "[package] ${plat}: staging embedding model ${GREEN_EMBEDDING_MODEL}" >&2
+  if ! "$py" "${REPO_ROOT}/desktop/portable/stage_embedding_model.py" \
+    --model "${GREEN_EMBEDDING_MODEL}" \
+    --dest "${staging}/embedding_models" \
+    --cache "${GREEN_CACHE}/embedding"; then
+    echo "[package] ${plat}: ERROR embedding model staging failed" >&2
+    exit 1
+  fi
+}
+
 assemble_one() {
   local plat="$1"
   local runtime="${GREEN_RUNTIMES}/${plat}"
@@ -185,7 +212,11 @@ assemble_one() {
 
   local req_file="${GREEN_ROOT}/requirements-${plat}.txt"
   echo "[package] ${plat}: exporting frozen deps → ${req_file}" >&2
-  uv export --project "$REPO_ROOT" --frozen --no-dev --no-emit-project --no-hashes -o "$req_file" >/dev/null
+  local export_args=( --project "$REPO_ROOT" --frozen --no-dev --no-emit-project --no-hashes )
+  if green_local_embedding_enabled "$plat"; then
+    export_args+=( --extra local-embedding )
+  fi
+  uv export "${export_args[@]}" -o "$req_file" >/dev/null
   # Online --target upgrades need uv to reuse the bundled dependencies. pip
   # ignores installed packages with --target and resolves/downloads them again.
   echo "uv==${GREEN_UV_VERSION}" >> "$req_file"
@@ -336,6 +367,10 @@ assemble_one() {
     else
       echo "[package] WARNING: OfficeCLI binary not found at ${officecli_bin} — office-suite skill will be non-functional" >&2
     fi
+  fi
+
+  if green_local_embedding_enabled "$plat"; then
+    stage_embedding_model "$plat" "$staging"
   fi
 
   # macOS: reject Homebrew-linked native extensions before zipping.

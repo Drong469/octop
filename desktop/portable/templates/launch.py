@@ -28,6 +28,10 @@ def _zip_usable(path: Path) -> bool:
 
 def _bootstrap() -> Path:
     root = Path(__file__).resolve().parent
+    # ``octop.infra.agents.providers.onnx_service`` looks here for the bundled
+    # embedding models. Set it once so a start.bat launch (no desktop shell,
+    # hence no OCTOP_GREEN_PACKAGES) still finds them.
+    os.environ["OCTOP_GREEN_ROOT"] = str(root)
     # The bundled interpreter is launched by absolute path, so its bin dir is
     # rarely on PATH. Prepend it so inherited envs (agent shells, subprocesses)
     # resolve ``python3`` to the same interpreter Octop runs with.

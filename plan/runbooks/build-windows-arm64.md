@@ -12,6 +12,15 @@
 | 目标版本 | `pyproject.toml` 的 `version`（CI 用它做安装器版本，当前 `1.0.2b9`） |
 | 验包机器 | 一台 Windows arm64，可选（下产物本身不需要） |
 
+## b24 起的变化（内置嵌入模型）
+
+arm64 与 amd64 同源：绿包自带 `fastembed` / `onnxruntime` 与 `bge-small-zh-v1.5` 权重（ADR 008）。这带来两个和以前不同的点：
+
+1. **构建多了一步源码编译**：`py-rust-stemmers`（fastembed 的导入期硬依赖）在 PyPI 上没有 `win_arm64` wheel，workflow 在 `windows-arm64` job 里先装 Rust 工具链（`dtolnay/rust-toolchain@stable`），再由 `uv pip install` 从 sdist 编译。日志里看到 `py-rust-stemmers` 编译失败就是这一步的问题。
+2. **多了一个冒烟步骤**：`Smoke bundled embedding model` 用打包后的解释器加载内置模型并 embed 一次，要求返回 512 维非零向量。**这一步必须绿**——如果它红了，包里的模型或依赖是坏的，不要下发给验收机。
+
+另外：产物体积从约 225MB 涨到约 340–360MB，构建时长相应增加；交付前按 `plan/v0.1c/005-knowledge-embedding-bundled.md` §D8 的门槛核对体积（≤400MB）。
+
 ## 步骤
 
 ### 1. 触发（网页）

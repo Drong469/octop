@@ -1,6 +1,6 @@
 # 打包链路
 
-> 最后核对：2026-10-28（以 b20 为基线；b20 = 首个带 `modules.zip` 的包）
+> 最后核对：2026-11-06（基线 b20 的数值未变；b24 引入内置嵌入模型，见 §2.1）
 
 ## 1. 三个版本号，别混
 
@@ -17,6 +17,7 @@ dashboard/ ──npm run build──► src/octop/dashboard/
 pyproject.toml ──uv build──► octop-*.whl
                    │
                    ├─ uv pip install --target packages/   （windows 另补 pywin32 DLL、officecli.exe）
+                   ├─ stage_embedding_model.py → embedding_models/（仅 windows，b24 起）
                    ├─ compile_boot_path.py  → packages/__pycache__（只编启动路径）
                    ├─ prune_vendor.py       → 删 lark_oapi、botocore/data 只留 s3+sts
                    ├─ zip_modules.py        → packages/modules.zip（启动路径的 package 副本）
@@ -36,6 +37,21 @@ pyproject.toml ──uv build──► octop-*.whl
 | 打 zip | `desktop/portable/zip_modules.py` | 名单来自上一步产出的启动路径 pyc，不写死；启动模块 <2,500 直接报错退出 |
 
 跨平台组装（`plat != host`）时，预编译与 `modules.zip` 都自动跳过——字节码与解释器版本绑定。
+
+### 2.1 内置嵌入模型（b24 起）
+
+Windows 绿包自带 `fastembed` / `onnxruntime` 与 `bge-small-zh-v1.5` 的 ONNX 权重，让知识库不依赖下载（ADR 008）。
+
+| 项 | 做法 |
+|---|---|
+| 依赖 | `uv export --extra local-embedding`；由 `_common.sh::green_local_embedding_enabled` 控制，未设 `GREEN_LOCAL_EMBEDDING` 时只对 `windows-*` 生效 |
+| 权重 | `desktop/portable/stage_embedding_model.py` 从 COS 桶按 `files.json` 拉取，写 `embedding_models/models--Qdrant--bge-small-zh-v1.5/snapshots/cos-mirror/` 与 `refs/main`（内容 `cos-mirror`，**不带换行**） |
+| 位置 | 绿包根 `embedding_models/`，**不在 `packages/`**：那里是 site-packages，会进 `sys.path`，也不该被 `modules.zip` 处理 |
+| 缓存 | 下载结果缓存在 `desktop/portable/.cache/embedding`，CI 与本地重复出包都不重新下载（约 91MB） |
+| 校验 | 构建后跑 `verify_embedding.py`：用包内解释器以 `local_files_only=True` 加载并 embed 一次，要求 512 维非零 |
+| arm64 | `py-rust-stemmers` 无 `win_arm64` wheel，CI 的 `windows-11-arm` job 需 Rust 工具链从 sdist 编译 |
+
+体积变化（b24 实测）：模型 90.9MB + 依赖约 35MB，绿包 zip 225.6MB → **297.9MB**，安装器 223.4MB → **295.3MB**；首次启动解压增量约 0.5s（瓶颈是文件数，模型只有一个大文件）。
 
 ## 3. 安装期解压
 

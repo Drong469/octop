@@ -11,6 +11,7 @@
 | [005](005-skill-package-mounting.md) | 技能包挂载按「目录可达」判定，不再看根目录字面值 | Accepted | 2026-11-03 |
 | [006](006-chat-nav-is-new-session.md) | 侧边栏「对话」是动作：点了就新建会话 | Accepted | 2026-11-04 |
 | [007](007-model-param-metadata.md) | 模型参数由本地元数据表预填，不从远程取也不推断 | Accepted | 2026-11-04 |
+| [008](008-embedding-model-bundled.md) | 嵌入模型与运行时随包内置，不再要求用户下载 | Accepted | 2026-11-06 |
 
 ## 怎么写
 

@@ -8,6 +8,7 @@ from typing import Any
 
 from octop.infra.agents.providers.model_flags import is_embedding_model
 from octop.infra.agents.providers.onnx_service import (
+    describe_embedding,
     embedding_prerequisites_ok_for_model,
     is_model_downloaded,
     local_embedding_deps_available,
@@ -76,6 +77,7 @@ def get_capability(settings_get: SettingsGet, provider_repo: Any = None) -> dict
         else embedding_prerequisites_ok_for_model(selected_model)
     )
     feature_enabled = _as_bool(settings_get(_FEATURE_ENABLED_KEY))
+    report = describe_embedding(selected_model) if backend == "onnx" and selected_model else None
     return {
         "feature_enabled": feature_enabled,
         "selected_model": selected_model,
@@ -88,6 +90,10 @@ def get_capability(settings_get: SettingsGet, provider_repo: Any = None) -> dict
             "model_downloaded": model_downloaded,
             "deps_available": deps_available,
             "provider_ready": provider_ready,
+            "embedding_source": (
+                "remote" if backend == "remote" else (report.source if report else "missing")
+            ),
+            "failure_reason": report.reason if report is not None else None,
         },
         **get_advanced_settings(settings_get),
     }

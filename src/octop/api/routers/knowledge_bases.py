@@ -31,6 +31,7 @@ from octop.infra.agents.providers.onnx_service import (
     assert_catalog_model,
     ensure_local_embedding_deps_async,
     is_model_downloaded,
+    model_location,
     probe_local_model,
     save_config,
     status_payload,
@@ -261,14 +262,18 @@ def _onnx_options_for_knowledge(*, include_all: bool = False) -> list[dict[str, 
     else:
         by_id = {str(model["id"]): model for model in catalog}
         models = [by_id[model_id] for model_id in ONNX_PRESET_MODEL_IDS if model_id in by_id]
-    return [
-        {
-            **model,
-            "downloaded": is_model_downloaded(str(model["id"])),
-            "recommended": bool(model.get("recommended")),
-        }
-        for model in models
-    ]
+    options: list[dict[str, Any]] = []
+    for model in models:
+        location = model_location(str(model["id"]))
+        options.append(
+            {
+                **model,
+                "downloaded": location is not None,
+                "source": location.source if location is not None else None,
+                "recommended": bool(model.get("recommended")),
+            }
+        )
+    return options
 
 
 def _enable_onnx_service(server: OctopServer, model: str) -> None:

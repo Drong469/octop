@@ -194,6 +194,31 @@ def embedding_models_dir() -> Path:
     return path
 
 
+def _green_root() -> Path | None:
+    """Green-package root, when this process runs from one.
+
+    ``launch.py`` exports ``OCTOP_GREEN_ROOT`` for every green start; the
+    desktop shell may only expose ``OCTOP_GREEN_PACKAGES``. Anything else
+    (pip install, plain ``octop run``) has no bundled models.
+    """
+    raw = os.environ.get("OCTOP_GREEN_ROOT", "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    packages = os.environ.get("OCTOP_GREEN_PACKAGES", "").strip()
+    if not packages:
+        return None
+    return Path(packages).expanduser().parent
+
+
+def bundled_embedding_models_dir() -> Path | None:
+    """Read-only model root shipped inside the green package."""
+    root = _green_root()
+    if root is None:
+        return None
+    candidate = root / "embedding_models"
+    return candidate if candidate.is_dir() else None
+
+
 def model_cache_dir(model_name: str) -> Path:
     safe = "models--" + model_name.replace("/", "--")
     return embedding_models_dir() / safe
@@ -209,20 +234,25 @@ def mark_model_downloaded(model_name: str) -> None:
     path.write_text(model_name, encoding="utf-8")
 
 
-def _safe_under_cache(path: Path) -> Path | None:
-    """Return resolved path if it stays under embedding_models_dir(), else None."""
-    root = embedding_models_dir().resolve()
+def _safe_under_root(path: Path, root: Path) -> Path | None:
+    """Return resolved path if it stays under *root*, else None."""
+    resolved_root = root.resolve()
     try:
         resolved = path.resolve()
     except OSError:
         return None
-    if resolved == root or root in resolved.parents:
+    if resolved == resolved_root or resolved_root in resolved.parents:
         return resolved
     return None
 
 
-def _cache_has_onnx_weights(path: Path) -> bool:
-    """True when *path* holds at least one complete ONNX weight file.
+def _safe_under_cache(path: Path) -> Path | None:
+    """Return resolved path if it stays under embedding_models_dir(), else None."""
+    return _safe_under_root(path, embedding_models_dir())
+
+
+def _cache_has_onnx_weights(path: Path, root: Path) -> bool:
+    """True when *path* under *root* holds at least one complete ONNX weight file.
 
     Repos lay weights out inconsistently: ``model.onnx`` at the snapshot root,
     ``onnx/model_optimized.onnx`` on the Qdrant mirrors, or per-tower files such
@@ -235,7 +265,7 @@ def _cache_has_onnx_weights(path: Path) -> bool:
     """
     if not path.is_dir():
         return False
-    safe = _safe_under_cache(path)
+    safe = _safe_under_root(path, root)
     if safe is None:
         return False
     try:
@@ -257,23 +287,160 @@ def _alias_cache_names(model_name: str) -> list[str]:
     return names
 
 
-def is_model_downloaded(model_name: str) -> bool:
-    """True only when catalog-safe id has actual ONNX weight files on disk."""
+@dataclass(frozen=True)
+class ModelLocation:
+    """Where a catalog model was found on disk."""
+
+    root: Path
+    source: str  # "downloaded" (user cache) | "bundled" (green package)
+
+
+def _model_dir_in_root(root: Path, model_name: str) -> Path | None:
+    """Model directory for *model_name* under *root*, when it holds weights."""
+    for name in _alias_cache_names(model_name):
+        suffix = name.split("/")[-1] if "/" in name else name
+        candidates = (
+            root / ("models--" + name.replace("/", "--")),
+            root / suffix,
+            root / f"fast-{suffix}",
+        )
+        for candidate in candidates:
+            if _cache_has_onnx_weights(candidate, root):
+                return candidate
+    return None
+
+
+def model_location(model_name: str) -> ModelLocation | None:
+    """Resolve where the model lives: user cache first, bundled package second."""
     try:
         model_name = normalize_onnx_model_id(model_name)
     except ValueError:
+        return None
+    roots: list[tuple[Path, str]] = [(embedding_models_dir(), "downloaded")]
+    bundled = bundled_embedding_models_dir()
+    if bundled is not None:
+        roots.append((bundled, "bundled"))
+    for root, source in roots:
+        if _model_dir_in_root(root, model_name) is not None:
+            return ModelLocation(root=root, source=source)
+    return None
+
+
+def is_model_downloaded(model_name: str) -> bool:
+    """True when the catalog-safe id has ONNX weights on disk (user or bundled)."""
+    return model_location(model_name) is not None
+
+
+def has_user_cache_copy(model_name: str) -> bool:
+    """True when the user cache holds this model.
+
+    Only that copy is deletable and only that copy means "nothing left to
+    fetch"; a bundled model is shipped data the user cannot remove.
+    """
+    try:
+        name = normalize_onnx_model_id(model_name)
+    except ValueError:
         return False
-    for name in _alias_cache_names(model_name):
-        if _cache_has_onnx_weights(model_cache_dir(name)):
-            return True
-        suffix = name.split("/")[-1] if "/" in name else name
-        for candidate in (
-            embedding_models_dir() / suffix,
-            embedding_models_dir() / f"fast-{suffix}",
-        ):
-            if _cache_has_onnx_weights(candidate):
-                return True
-    return False
+    return _model_dir_in_root(embedding_models_dir(), name) is not None
+
+
+_LOAD_ERROR: tuple[str, str] | None = None
+
+
+def record_load_error(model: str, message: str) -> None:
+    """Remember why the last local load failed, for the settings UI."""
+    global _LOAD_ERROR
+    _LOAD_ERROR = (model, message)
+
+
+def clear_load_error(model: str | None = None) -> None:
+    """Forget the recorded failure (all models when *model* is None)."""
+    global _LOAD_ERROR
+    if model is None or (_LOAD_ERROR is not None and _LOAD_ERROR[0] == model):
+        _LOAD_ERROR = None
+
+
+def last_load_error(model: str | None = None) -> str | None:
+    """Last recorded load failure, optionally scoped to one model."""
+    if _LOAD_ERROR is None:
+        return None
+    if model is not None and _LOAD_ERROR[0] != model:
+        return None
+    return _LOAD_ERROR[1]
+
+
+def _dir_readable(path: Path) -> bool:
+    try:
+        with os.scandir(path) as entries:
+            next(entries, None)
+    except OSError:
+        return False
+    return True
+
+
+@dataclass(frozen=True)
+class EmbeddingReport:
+    """Where the model lives plus the one thing that blocks it, if any."""
+
+    source: str  # "bundled" | "downloaded" | "missing"
+    reason: str | None  # deps_missing / bundled_missing / dir_unreadable / load_failed
+
+
+_LOG_STATE: dict[str, str] = {}
+
+
+def _log_once(model: str, state: str, level: int, message: str, *args: Any) -> None:
+    """Log a model's resolved location/state only when it changes.
+
+    These lookups run on every capability query and every embedding call, so a
+    plain ``logger.info`` per call would flood the log.
+    """
+    if _LOG_STATE.get(model) == state:
+        return
+    _LOG_STATE[model] = state
+    logger.log(level, message, *args)
+
+
+def describe_embedding(model_name: str) -> EmbeddingReport:
+    """Classify why a local model is (not) usable, logging packaging faults once."""
+    report = _describe_embedding(model_name)
+    if report.reason in {"bundled_missing", "dir_unreadable"}:
+        _log_once(
+            model_name,
+            f"reason:{report.reason}",
+            logging.WARNING,
+            "ONNX embedding model %s is unavailable: %s",
+            model_name,
+            report.reason,
+        )
+    return report
+
+
+def _describe_embedding(model_name: str) -> EmbeddingReport:
+    """Classify why a local model is (not) usable.
+
+    A plain pip install with no model yet is a normal state (the user can still
+    download), so it carries no failure reason. Reasons are reserved for states
+    the user cannot fix by clicking "download": missing shipped files, missing
+    runtime, broken weights, unreadable directory.
+    """
+    location = model_location(model_name)
+    source = location.source if location is not None else "missing"
+    if not local_embedding_deps_available():
+        return EmbeddingReport(source, "deps_missing")
+    if location is not None:
+        return EmbeddingReport(source, "load_failed" if last_load_error(model_name) else None)
+
+    green = _green_root()
+    if green is None:
+        return EmbeddingReport("missing", None)
+    bundled = green / "embedding_models"
+    if bundled.exists():
+        readable = _dir_readable(bundled)
+        return EmbeddingReport("missing", "bundled_missing" if readable else "dir_unreadable")
+    if green.exists() and not _dir_readable(green):
+        return EmbeddingReport("missing", "dir_unreadable")
+    return EmbeddingReport("missing", "bundled_missing")
 
 
 def list_downloaded_models() -> list[str]:
@@ -392,8 +559,38 @@ def require_embedding_prerequisites(settings_get: Any) -> OnnxServiceConfig:
 def _build_text_embedding(model: str) -> Any:
     from fastembed import TextEmbedding
 
-    heal_hf_cache_refs(embedding_models_dir())
-    return TextEmbedding(model_name=model, cache_dir=str(embedding_models_dir()))
+    location = model_location(model)
+    if location is None:
+        raise RuntimeError("ONNX embedding model is not configured or not downloaded")
+    if location.source == "downloaded":
+        # The bundled tree is read-only product data: never rewrite its refs.
+        heal_hf_cache_refs(location.root)
+    _log_once(
+        model,
+        f"{location.source}:{location.root}",
+        logging.INFO,
+        "ONNX embedding model %s loads from %s (%s)",
+        model,
+        location.root,
+        location.source,
+    )
+    # Bundled weights are a complete local snapshot. ``local_files_only`` keeps
+    # huggingface_hub from probing the network first, which on an offline
+    # customer machine costs connection timeouts on the first embedding of
+    # every process. User-downloaded models keep network access.
+    try:
+        embedding = TextEmbedding(
+            model_name=model,
+            cache_dir=str(location.root),
+            local_files_only=location.source == "bundled",
+        )
+    except Exception as exc:
+        detail = f"{type(exc).__name__}: {exc}"
+        record_load_error(model, detail)
+        logger.warning("ONNX embedding model %s failed to load: %s", model, detail)
+        raise
+    clear_load_error(model)
+    return embedding
 
 
 def embed_texts(model: str, texts: Sequence[str]) -> list[list[float]]:
@@ -456,7 +653,9 @@ def status_payload(settings_get: Any, download: OnnxDownloadState) -> dict[str, 
         "downloaded": downloaded,
         "cache_dir": str(embedding_models_dir()),
         "download": download.to_dict(),
-        "local_models": list_downloaded_models(),
+        # Only the user cache holds deletable copies; the bundled model is shipped
+        # product data and must not look like something the user can remove.
+        "local_models": [m for m in list_downloaded_models() if has_user_cache_copy(m)],
         "presets": list(ONNX_PRESET_MODEL_IDS),
         "deps_available": deps_ok,
     }
@@ -491,7 +690,9 @@ class OnnxDownloadManager:
     async def start_download(self, model_name: str) -> OnnxDownloadState:
         model_name = assert_catalog_model(model_name)
         await ensure_local_embedding_deps_async(allow_install=True)
-        if is_model_downloaded(model_name):
+        # A bundled copy does not satisfy a download request: the user cache wins
+        # over it, so re-downloading is how a broken/shipped model gets replaced.
+        if has_user_cache_copy(model_name):
             self._set(
                 status=OnnxDownloadStatus.DONE,
                 progress=1.0,
@@ -597,6 +798,7 @@ class OnnxDownloadManager:
                 TextEmbedding(model_name=model_name, cache_dir=str(cache))
             except ImportError:
                 pass
+            clear_load_error(model_name)
         finally:
             stop.set()
             watcher.join(timeout=2.0)

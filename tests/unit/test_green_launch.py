@@ -49,6 +49,17 @@ def test_bootstrap_prepends_interpreter_dir_to_path(
         assert os.environ["PATH"] == interpreter_dir + os.pathsep + parent_path
 
 
+def test_bootstrap_exports_green_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "packages").mkdir()
+    module = _load_launch_module()
+    module.__file__ = str(tmp_path / "launch.py")
+    monkeypatch.delenv("OCTOP_GREEN_ROOT", raising=False)
+
+    module._bootstrap()
+
+    assert os.environ["OCTOP_GREEN_ROOT"] == str(tmp_path)
+
+
 def test_launch_has_no_provider_seed() -> None:
     source = inspect.getsource(_load_launch_module())
     assert "_seed_initial_provider" not in source
