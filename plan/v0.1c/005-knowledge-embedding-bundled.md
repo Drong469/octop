@@ -161,7 +161,9 @@ arm64 的人工验收由领导在自己的机器上完成，不作为本项目�
 | 出包（amd64，b24） | 绿包 zip **297.9MB / 34,129 条目 / 约 28s**；安装器 **295.3MB / 125–140s**（两次实测）；`packages` 26,674 文件；`modules.zip` 13.17MB / 4,373 条目 |
 | 自校验 | `missing []`、`lark False`、`embedding_onnx 1`、`fastembed/onnxruntime True`、`octop_version=1.0.2b24` |
 | 装机验收（amd64，2026-11-06） | 通过：内置模型行显示就绪、无下载按钮，启用与保存一次成功，检索正常。按反馈把状态行文案从「内置，开箱即用」改为「内置模型」，重打 b24 覆盖同名 |
-| 未验证 | arm64 出包（CI） |
+| 脱网用例（amd64，2026-11-06） | 通过：断网状态下建库 → 上传 md → 提问能召回，说明实际走的是内置目录而不是网络下载 |
+| arm64 CI 出包（2026-11-06） | 绿 254MB / 安装器 261MB（均 ≤400MB）；`py-rust-stemmers` 在 `windows-11-arm` 上从 sdist 编译成功；`Smoke bundled embedding model` 输出 `verify_embedding: ok (BAAI/bge-small-zh-v1.5, 512 dims)`（2s） |
+| 未验证 | 领导那台 arm64 机器上的人工验收；arm64 覆盖安装的版本号问题（CI 用 `pyproject` 的 `1.0.2b9`，低于本机手工 b24，已装旧版时不会替换运行时，需先卸载） |
 
 ### 5.4 两轴评审后的修复（2026-11-06）
 
