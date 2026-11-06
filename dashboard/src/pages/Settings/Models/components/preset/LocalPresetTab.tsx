@@ -1,15 +1,16 @@
 /**
- * LocalPresetTab — local runtimes (Ollama / ONNX) in the same shape as the
- * cloud preset tab: mini-card dropdown → inline edit panel. The service
- * on/off switches live in compact rows below the dropdown.
+ * LocalPresetTab — local runtimes (Ollama / ONNX). Configured runtimes render
+ * as full cards (same look as cloud providers, service switch in the action
+ * row); unconfigured ones stay reachable from the dropdown.
  */
+import { useState } from "react";
 import { Button, message as staticMessage } from "antd";
 import { useTranslation } from "react-i18next";
 import type { ProviderPreset, ProviderRow } from "../../useProviders";
 import { createLocalProvider } from "../../localProviderSetup";
 import { findConfiguredProvider } from "../../presetUtils";
 import { PresetProviderSelect } from "./PresetProviderSelect";
-import { LocalServiceToggle } from "./LocalServiceToggle";
+import { ProviderCard } from "../cards/ProviderCard";
 import styles from "../../index.module.less";
 
 interface LocalPresetTabProps {
@@ -26,6 +27,7 @@ export function LocalPresetTab({
   onEditProvider,
 }: LocalPresetTabProps) {
   const { t } = useTranslation();
+  const [hoveredCard, setHoveredCard] = useState<string | null>(null);
 
   /** Unconfigured click auto-provisions the row, then opens the inline panel. */
   const handleSelectPreset = async (preset: ProviderPreset) => {
@@ -50,27 +52,37 @@ export function LocalPresetTab({
       preset,
       row: findConfiguredProvider(preset, providers) ?? null,
     }))
-    .filter((item): item is { preset: ProviderPreset; row: ProviderRow } =>
-      item.row !== null,
+    .filter(
+      (item): item is { preset: ProviderPreset; row: ProviderRow } =>
+        item.row !== null,
     );
 
   return (
     <div>
-      <PresetProviderSelect
-        cloudPresets={presets}
-        providers={providers}
-        onSelectPreset={(preset) => void handleSelectPreset(preset)}
-        onEditConfigured={onEditProvider}
-      />
+      {/*
+        The dropdown only exists to provision a runtime row that has no card
+        yet. Every local runtime that already has a row renders as a card, so
+        once nothing is missing there is nothing to pick.
+      */}
+      {configuredRows.length < presets.length && (
+        <PresetProviderSelect
+          cloudPresets={presets}
+          providers={providers}
+          onSelectPreset={(preset) => void handleSelectPreset(preset)}
+          onEditConfigured={onEditProvider}
+        />
+      )}
       {configuredRows.length > 0 && (
-        <div className={styles.localToggleList}>
-          {configuredRows.map(({ preset, row }) => (
-            <LocalServiceToggle
+        <div className={styles.providerCards} style={{ marginTop: 16 }}>
+          {configuredRows.map(({ row }) => (
+            <ProviderCard
               key={row.id}
-              preset={preset}
               provider={row}
               onSaved={onSaved}
-              onOpenSettings={() => onEditProvider(row)}
+              isHover={hoveredCard === String(row.id)}
+              onMouseEnter={() => setHoveredCard(String(row.id))}
+              onMouseLeave={() => setHoveredCard(null)}
+              onEdit={onEditProvider}
             />
           ))}
         </div>

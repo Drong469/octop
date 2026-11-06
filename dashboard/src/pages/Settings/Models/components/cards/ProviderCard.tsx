@@ -32,7 +32,7 @@ interface ProviderCardProps {
   /**
    * When provided, the pencil delegates editing to the page (inline panel) so
    * the edit experience matches the create flow. Without it the card keeps its
-   * own drawer (used by LocalServiceCard and other hosts).
+   * own drawer (used by other hosts).
    */
   onEdit?: (provider: ProviderRow) => void;
 }
@@ -60,8 +60,17 @@ export function ProviderCard({
   const isLocalRuntime = isOllama || isOnnx;
 
   const hasApiKey = !!provider.api_key && provider.api_key.length > 0;
-  const statusReady = hasApiKey;
-  const statusLabel = hasApiKey
+  // Local runtimes have no credential: their headline state is the service,
+  // not the (fake) api_key row that marks a cloud provider as authorized.
+  const localStatusLabel = serviceEnabled
+    ? serviceRunning
+      ? t("models.localServiceRunning")
+      : t("models.localServiceOn")
+    : t("models.localServiceOff");
+  const statusReady = isLocalRuntime ? serviceRunning : hasApiKey;
+  const statusLabel = isLocalRuntime
+    ? localStatusLabel
+    : hasApiKey
     ? t("models.authorized")
     : t("models.unauthorized");
 
@@ -199,6 +208,13 @@ export function ProviderCard({
         setServiceEnabled(st.enabled);
         setServiceRunning(st.ready || st.enabled);
       }
+      // Local runtimes expose a single switch: the provider row follows the
+      // service, matching the compact row this card replaces.
+      await request(`${apiPrefix}/${provider.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ enabled: next }),
+      });
+      await onSaved();
       message.success(
         next
           ? t("models.localServiceStarted")
@@ -228,7 +244,11 @@ export function ProviderCard({
             ? `${styles.providerCard} ${styles.enabled}`
             : `${styles.providerCard} ${styles.normal}`
         }
-        style={{ opacity: provider.enabled ? 1 : 0.7 }}
+        style={{
+          opacity: (isLocalRuntime ? serviceEnabled : provider.enabled)
+            ? 1
+            : 0.7,
+        }}
       >
         <div className={styles.cardContent}>
           <div className={styles.cardHeader}>
@@ -269,14 +289,16 @@ export function ProviderCard({
                 <span className={styles.infoEmpty}>{t("models.notSet")}</span>
               )}
             </div>
-            <div className={styles.infoRow}>
-              <span className={styles.infoLabel}>API Key:</span>
-              {maskedKey ? (
-                <span className={styles.infoValue}>{maskedKey}</span>
-              ) : (
-                <span className={styles.infoEmpty}>{t("models.notSet")}</span>
-              )}
-            </div>
+            {isLocalRuntime ? null : (
+              <div className={styles.infoRow}>
+                <span className={styles.infoLabel}>API Key:</span>
+                {maskedKey ? (
+                  <span className={styles.infoValue}>{maskedKey}</span>
+                ) : (
+                  <span className={styles.infoEmpty}>{t("models.notSet")}</span>
+                )}
+              </div>
+            )}
             <div className={styles.infoRowModels}>
               <span className={styles.infoLabel}>{t("models.model")}:</span>
               {models.length > 0 ? (
@@ -313,16 +335,22 @@ export function ProviderCard({
                 <span style={{ width: 8 }} />
               </>
             )}
-            <Switch
-              size="small"
-              checked={provider.enabled}
-              loading={toggling}
-              onChange={(c) => void handleToggle(c)}
-              onClick={(_, e) => e.stopPropagation()}
-            />
-            <span className={styles.cardActionsStatus}>
-              {provider.enabled ? t("common.enabled") : t("common.disabled")}
-            </span>
+            {isLocalRuntime ? null : (
+              <>
+                <Switch
+                  size="small"
+                  checked={provider.enabled}
+                  loading={toggling}
+                  onChange={(c) => void handleToggle(c)}
+                  onClick={(_, e) => e.stopPropagation()}
+                />
+                <span className={styles.cardActionsStatus}>
+                  {provider.enabled
+                    ? t("common.enabled")
+                    : t("common.disabled")}
+                </span>
+              </>
+            )}
           </div>
           <div className={styles.cardActionsRight}>
             {hasApiKey && !isOnnx && (
