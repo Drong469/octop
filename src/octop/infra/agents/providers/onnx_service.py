@@ -653,9 +653,10 @@ def status_payload(settings_get: Any, download: OnnxDownloadState) -> dict[str, 
         "downloaded": downloaded,
         "cache_dir": str(embedding_models_dir()),
         "download": download.to_dict(),
-        # Only the user cache holds deletable copies; the bundled model is shipped
-        # product data and must not look like something the user can remove.
-        "local_models": [m for m in list_downloaded_models() if has_user_cache_copy(m)],
+        # Consumers ask "can this model be used", not "can it be deleted": the
+        # bundled model is usable even though only the user cache is removable
+        # (deletion is refused by ``delete_downloaded_model`` on its own).
+        "local_models": list_downloaded_models(),
         "presets": list(ONNX_PRESET_MODEL_IDS),
         "deps_available": deps_ok,
     }

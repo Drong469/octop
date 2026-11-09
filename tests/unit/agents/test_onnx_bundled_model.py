@@ -254,14 +254,19 @@ def test_has_user_cache_copy_ignores_bundled(env: _Env, monkeypatch: pytest.Monk
     assert onnx_service.has_user_cache_copy(MODEL) is True
 
 
-def test_status_payload_lists_only_user_copies(env: _Env, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_status_payload_lists_usable_models(env: _Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``local_models`` answers "can this model be used", so bundled weights count.
+
+    The model editor keys its download badge and enable switch off this field;
+    excluding the bundled copy made the shipped model look undownloaded.
+    """
     from octop.infra.agents.providers.onnx_service import OnnxDownloadState
 
     state = OnnxDownloadState()
     _point_at_green(monkeypatch, env)
     _write_weights(env.bundled)
 
-    assert onnx_service.status_payload(lambda _key: None, state)["local_models"] == []
+    assert onnx_service.status_payload(lambda _key: None, state)["local_models"] == [MODEL]
 
     _write_weights(env.user_root)
 

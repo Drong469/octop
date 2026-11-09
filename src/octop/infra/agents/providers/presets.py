@@ -269,6 +269,10 @@ def load_provider_presets() -> list[dict[str, Any]]:
         out.insert(insert_at, onnx_preset)
     for preset in out:
         provider_id = str(preset.get("id") or "")
+        if provider_id == "ollama":
+            # The bundled template ships two sample models (llama3, mistral);
+            # a local runtime should only list what the user actually pulled.
+            preset["models"] = []
         base_url = str(preset.get("base_url") or "") or None
         for model in preset.get("models") or []:
             if not isinstance(model, dict):

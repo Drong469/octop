@@ -124,6 +124,8 @@ export function ProviderConfigModal({
   const [apiKeyRevealed, setApiKeyRevealed] = useState(false);
   const isOllama = looksLikeOllamaProvider(provider);
   const isOnnx = isOnnxProviderRow(provider);
+  // Drawer (open) or in-page panel (inline): either way the form is on screen.
+  const isActive = inline || open;
   const [downloadedIds, setDownloadedIds] = useState<string[]>([]);
   const [downloadingIds, setDownloadingIds] = useState<string[]>([]);
   const [onnxSizeById, setOnnxSizeById] = useState<Record<string, number>>({});
@@ -207,11 +209,9 @@ export function ProviderConfigModal({
       setOllamaModels(list);
       setDownloadedIds(expandOllamaDownloadedIds(list.map((m) => m.name)));
       setOllamaUnavailable(false);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes("503") || msg.includes("connect")) {
-        setOllamaUnavailable(true);
-      }
+    } catch {
+      // An empty list is indistinguishable from "no models"; surface failures.
+      setOllamaUnavailable(true);
       setOllamaModels([]);
       setDownloadedIds([]);
     } finally {
@@ -278,7 +278,7 @@ export function ProviderConfigModal({
   }, [pollOllamaDownloads]);
 
   useEffect(() => {
-    if (!open || !isOllama) return;
+    if (!isActive || !isOllama) return;
 
     void fetchOllamaModels();
     downloadForm.resetFields();
@@ -307,7 +307,7 @@ export function ProviderConfigModal({
 
     return () => stopOllamaPolling();
   }, [
-    open,
+    isActive,
     isOllama,
     fetchOllamaModels,
     downloadForm,
@@ -615,7 +615,7 @@ export function ProviderConfigModal({
   );
 
   useEffect(() => {
-    if (!open) return;
+    if (!isActive) return;
     if (isOllama || isOnnx) {
       void refreshDownloadedIds();
     }
@@ -631,7 +631,7 @@ export function ProviderConfigModal({
         })
         .catch(() => {});
     }
-  }, [open, isOllama, isOnnx, refreshDownloadedIds]);
+  }, [isActive, isOllama, isOnnx, refreshDownloadedIds]);
 
   // ======================== Form ========================
 
@@ -667,8 +667,8 @@ export function ProviderConfigModal({
   }, [hasApiKey, t]);
 
   useEffect(() => {
-    if (!open && !inline) return;
-    // Only hydrate when the modal opens (or provider id changes), so
+    if (!isActive) return;
+    // Only hydrate when the panel becomes visible (or provider id changes), so
     // background refreshes / local model toggles do not reset the form.
     form.setFieldsValue({
       kind: provider.kind,
@@ -684,7 +684,7 @@ export function ProviderConfigModal({
       })),
     );
     setFormDirty(false);
-  }, [open, provider.id, form]);
+  }, [isActive, provider.id, form]);
 
   /** 掩码原样 → 沿用已存 key；带掩码字符但被改过 → 视为无效输入。 */
   const readApiKeyInput = useCallback(

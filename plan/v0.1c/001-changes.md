@@ -11,6 +11,7 @@
 | `003-installer-scope.md` | 安装包安装范围（仅为我 / 所有用户 / 静默参数）的决策与实测 |
 | `004-model-param-preset.md` | 模型参数预置：五家厂商的官方数据、映射取舍与防护手段 |
 | `005-knowledge-embedding-bundled.md` | 嵌入模型与依赖随 Windows 绿包内置：查找顺序、离线加载、失败归因、打包与 CI 接线 |
+| `006-local-model-panel-bugs.md` | 本地模型面板四处缺陷：inline 判定、`local_models` 语义、预设示例模型、失败静默 |
 
 ## 1. 使用规则
 
@@ -58,6 +59,10 @@
 | R27 | 后端 | Kimi 模型参数缺失：只覆盖到 DeepSeek / MiMo / 智谱，Kimi 拉下来是空白 | `infra/agents/providers/data/model_metadata.json`、`tests/unit/agents/test_model_metadata.py`、`plan/v0.1c/004-model-param-preset.md` | 只收 K3 及以上三个模型（k3.1-pro / k3.1-pro-highspeed / k3），1M 上下文、输出 131072、文本+图片；K3 系列不接受 `thinking`，统一用 `openai_reasoning_effort` 只发顶层 `reasoning_effort`（low/high/max，默认 max），toggle 关闭。hosts 为 `api.moonshot.cn` 与 `api.kimi.com`（Coding Plan） | ✅ 2026-11-05 |
 | R28 | 后端 | MiniMax 模型参数缺失（DeepSeek / MiMo / 智谱 / Kimi 已覆盖，MiniMax 仍是空白） | `infra/agents/providers/data/model_metadata.json`、`tests/unit/agents/test_model_metadata.py`、`plan/v0.1c/004-model-param-preset.md` | 收 MiniMax-M3.1-Flash 与 MiniMax-M3：1M 上下文、文本+图片；M3.1-Flash 用 `openai_reasoning_effort` （low/medium/high/xhigh/max，默认 max，不可关），M3 用 `status_only`（官方只认 adaptive/disabled，我们的 thinking adapter 会发 enabled 导致 400）。输出上限官方未公布故不填；hosts 含 `api.minimaxi.com` 与 `api.minimax.cn` | ✅ 2026-11-05 |
 | R29 | 跨端 | 启用知识库要求用户自己下载嵌入模型（92MB）；脱网机器上连 FastEmbed 依赖都装不上，本地嵌入实际不可用 | `infra/agents/providers/onnx_service.py`、`infra/knowledge/gate.py`、`api/routers/knowledge_bases.py`、`desktop/portable/{_common.sh,package.sh,vendor-wheels.sh,stage_embedding_model.py,verify_embedding.py,requirements-windows-amd64.txt,requirements-windows-arm64.txt,templates/launch.py}`、`.github/workflows/octop-desktop.yml`、`pages/KnowledgeBases/{index.tsx,index.module.less,embeddingModelState.ts}`、`locales/{zh,en}.json` | ① fastembed/onnxruntime 作为绿包固定依赖（`uv export --extra local-embedding`）；② `bge-small-zh-v1.5` 权重随包放绿包根 `embedding_models/`，查找顺序「用户目录 → 内置目录」，写操作只落用户目录；③ 命中内置目录时以 `local_files_only=True` 加载，用户自下载的模型保持联网；④ 能力上报增加 `embedding_source` 与四类 `failure_reason`，抽屉按三态渲染、默认选中内置模型、底部常显状态行；⑤ 失败不自动下载，给「重新下载 / 改用在线 Embedding」两个出口。详见 `005-knowledge-embedding-bundled.md`、ADR 008 | ✅ 2026-11-06 |
+| R30 | 前端 | 模型设置的内联编辑面板下，本地运行时的模型列表、下载目录回填、下载任务轮询全都不加载（b23/b24 实机） | `pages/Settings/Models/components/modals/ProviderConfigModal.tsx` | 新增 `isActive = inline 或 open`，两处只认 `open` 的 effect 与依赖数组改用它。详见 `006-local-model-panel-bugs.md` | ✅ 2026-11-09 |
+| R31 | 后端 | ONNX 内置嵌入模型在模型编辑器里被判「未下载」，启用开关与测试连接被拦；知识库页同一个模型显示「内置」 | `infra/agents/providers/onnx_service.py`、`tests/unit/agents/test_onnx_bundled_model.py` | `status_payload.local_models` 去掉 `has_user_cache_copy` 过滤，改为返回所有可用模型（含内置） | ✅ 2026-11-09 |
+| R32 | 后端 | Ollama 预置自带 `llama3` / `mistral` 两个示例模型，落库后永久「未下载」，「测试连接」按第一条探测必然 404 | `infra/agents/providers/presets.py`、`tests/unit/test_provider_preset_expansion.py` | 注入预置时把 ollama 的 `models` 清空；ONNX 预置不动 | ✅ 2026-11-09 |
+| R33 | 前端 | 本地模型列表请求失败被静默吞掉（只对含 `503` / `connect` 的错误给提示），异常时界面与「没有模型」无法区分 | `ProviderConfigModal.tsx`、`locales/{zh,en}.json` | 任何失败都置不可用状态；文案改为「无法读取本机模型列表，请确认 Ollama 已安装并正在运行。」 | ✅ 2026-11-09 |
 
 ## 3. 决策记录
 

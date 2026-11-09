@@ -113,3 +113,19 @@ def test_load_provider_presets_integration() -> None:
 
     go_ant = next(p for p in presets if p["id"] == "opencode-go-anthropic")
     assert go_ant["base_url"] == "https://opencode.ai/zen/go"
+
+
+def test_ollama_preset_ships_no_sample_models() -> None:
+    """本地运行时只显示用户真正拉过的模型。
+
+    模板自带 llama3 / mistral 两个示例条目，落地成 provider 行后永久显示
+    「未下载」，且「测试连接」会拿第一条去探测而必然 404。
+    """
+    presets = load_provider_presets()
+
+    ollama = next(p for p in presets if p["id"] == "ollama")
+    assert ollama["models"] == []
+
+    # ONNX 的条目来自可下载目录，不是示例，必须保留。
+    onnx = next(p for p in presets if p["id"] == "onnx")
+    assert onnx["models"]

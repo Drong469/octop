@@ -3221,7 +3221,7 @@
     "localDownloadModel": "下载模型",
     "localModelsTitle": "{{provider}} — 模型",
     "localNoModels": "暂无已下载的模型",
-    "ollamaUnavailable": "Ollama 未安装或未运行，请安装 Ollama 并启动服务后重试。",
+    "ollamaUnavailable": "无法读取本机模型列表，请确认 Ollama 已安装并正在运行。",
     "localDownloadSuccess": "模型下载成功",
     "localDownloadFailed": "模型下载失败",
     "localDeleteModel": "删除模型",

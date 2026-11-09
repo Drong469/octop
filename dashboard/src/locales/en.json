@@ -3221,7 +3221,7 @@
     "localDownloadModel": "Download Model",
     "localModelsTitle": "{{provider}} — Models",
     "localNoModels": "No downloaded models yet",
-    "ollamaUnavailable": "Ollama is not installed or not running. Please install Ollama and start the daemon.",
+    "ollamaUnavailable": "Could not read the local model list. Check that Ollama is installed and running.",
     "localDownloadSuccess": "Model downloaded successfully",
     "localDownloadFailed": "Failed to download model",
     "localDeleteModel": "Delete Model",
