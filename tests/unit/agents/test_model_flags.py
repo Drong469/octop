@@ -60,6 +60,8 @@ def test_is_local_runtime_provider() -> None:
     assert is_local_runtime_provider(provider_api_key="ollama")
     assert is_local_runtime_provider(provider_name="Ollama (Local)")
     assert is_local_runtime_provider(provider_name="  ollama (local)  ")
+    assert is_local_runtime_provider(provider_api_key="llama-cpp")
+    assert is_local_runtime_provider(provider_name="llama.cpp（本地）")
     assert not is_local_runtime_provider(
         provider_name="OpenAI",
         provider_api_key="sk-x",
@@ -90,6 +92,22 @@ def test_is_ollama_local_provider_is_identity_only() -> None:
     assert not is_ollama_local_provider(provider_base_url="http://127.0.0.1:11434")
     assert not is_ollama_local_provider(provider_base_url=None)
     assert not is_ollama_local_provider(provider_base_url="")
+
+
+def test_is_llamacpp_local_provider() -> None:
+    from octop.infra.agents.providers.model_flags import is_llamacpp_local_provider
+
+    assert is_llamacpp_local_provider(provider_api_key="llama-cpp")
+    assert is_llamacpp_local_provider(provider_name="llama.cpp（本地）")
+    assert is_llamacpp_local_provider(provider_name="  llama.cpp (local)  ")
+    # Identity only: a custom OpenAI-compatible row pointing at 8080 must stay deletable.
+    assert not is_llamacpp_local_provider(
+        provider_name="my-llama",
+        provider_api_key="sk-local",
+        provider_base_url="http://127.0.0.1:8080/v1",
+    )
+    assert not is_llamacpp_local_provider(provider_name="Ollama (Local)")
+    assert not is_llamacpp_local_provider()
 
 
 def test_custom_local_url_is_not_a_protected_runtime() -> None:
@@ -182,3 +200,30 @@ def test_list_resolved_models_marks_local_runtimes() -> None:
     ]
     resolved = list_resolved_models(providers)
     assert resolved[0]["local_runtime"] is True
+
+
+def test_list_resolved_models_marks_llamacpp_runtime() -> None:
+    providers = [
+        SimpleNamespace(
+            id=4,
+            name="llama.cpp（本地）",
+            kind="openai",
+            enabled=True,
+            api_key="llama-cpp",
+            base_url="http://127.0.0.1:8080/v1",
+            get_models=lambda: [
+                {
+                    "id": "qwen2.5-1.5b-instruct-q4_k_m",
+                    "name": "Qwen2.5 1.5B",
+                    "enabled": True,
+                    "context_window": 16384,
+                }
+            ],
+        ),
+    ]
+
+    resolved = list_resolved_models(providers)
+
+    assert [r["model"] for r in resolved] == ["qwen2.5-1.5b-instruct-q4_k_m"]
+    assert resolved[0]["local_runtime"] is True
+    assert resolved[0]["context_window"] == 16384

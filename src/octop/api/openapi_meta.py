@@ -170,6 +170,10 @@ OPENAPI_TAGS: list[dict[str, str]] = [
         "name": "onnx",
         "description": "Local ONNX / fastembed embedding service: enable, catalog, and download.",
     },
+    {
+        "name": "llama-cpp",
+        "description": "Local llama.cpp engine: service status and model-list sync.",
+    },
 ]
 
 _BEARER_SCHEME = {

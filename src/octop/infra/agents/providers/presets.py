@@ -267,6 +267,22 @@ def load_provider_presets() -> list[dict[str, Any]]:
             len(out),
         )
         out.insert(insert_at, onnx_preset)
+    if not any(p.get("id") == "llama-cpp" for p in out):
+        # Model list stays empty on purpose: the engine's /v1/models is the
+        # source of truth and fills models_json on sync.
+        llama_cpp_preset = {
+            "id": "llama-cpp",
+            "name": "llama.cpp（本地）",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "protocol": "openai",
+            "api_key_prefix": "",
+            "models": [],
+        }
+        insert_at = next(
+            (i + 1 for i, p in enumerate(out) if p.get("id") == "onnx"),
+            len(out),
+        )
+        out.insert(insert_at, llama_cpp_preset)
     for preset in out:
         provider_id = str(preset.get("id") or "")
         if provider_id == "ollama":

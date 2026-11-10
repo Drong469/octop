@@ -173,14 +173,15 @@ export default function ModelsPage() {
           if (!isLocalPreset(p)) return false;
           if (p.id === "onnx") return canOnnx;
           if (p.id === "ollama") return canOllama;
-          return canOllama || canOnnx;
+          if (p.id === "llama-cpp") return canProviders;
+          return canOllama || canOnnx || canProviders;
         }),
       ),
-    [presets, canOllama, canOnnx],
+    [presets, canOllama, canOnnx, canProviders],
   );
   const showCloudTab = canProviders;
   const showLocalTab =
-    (canOllama || canOnnx) &&
+    (canOllama || canOnnx || canProviders) &&
     (localPresets.grouped.length > 0 || localPresets.ungrouped.length > 0);
   const showPresetSection = showCloudTab || showLocalTab;
 

@@ -1370,3 +1370,80 @@
   font-size: 12px;
   color: var(--fn-text-tertiary);
 }
+
+/* ---- llama.cpp card ---- */
+
+.llamaModelList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--fn-text-secondary);
+}
+
+.llamaModelRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.llamaModelName {
+  overflow: hidden;
+  color: var(--fn-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.llamaModelState {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--fn-text-tertiary);
+}
+
+.llamaModelMore {
+  font-size: 12px;
+  color: var(--fn-text-tertiary);
+}
+
+.llamaError {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--fn-color-error, #ff4d4f);
+  word-break: break-word;
+}
+
+.llamaDetails {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--fn-border-secondary);
+}
+
+.llamaDetailRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.llamaDetailLabel {
+  flex-shrink: 0;
+  min-width: 64px;
+  color: var(--fn-text-tertiary);
+}
+
+.llamaDetailValue {
+  overflow: hidden;
+  color: var(--fn-text-secondary);
+  font-family: "SF Mono", "Menlo", "Consolas", monospace;
+  text-overflow: ellipsis;
+}
+
+.llamaDetailModels {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

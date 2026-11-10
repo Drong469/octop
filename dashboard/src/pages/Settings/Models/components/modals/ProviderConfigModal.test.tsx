@@ -42,8 +42,8 @@ function mockOllama(models: unknown[] | Error) {
   });
 }
 
-function renderInline() {
-  const provider: ProviderRow = {
+function ollamaProvider(): ProviderRow {
+  return {
     id: 2,
     name: "Ollama (Local)",
     kind: "openai",
@@ -53,6 +53,9 @@ function renderInline() {
     note: null,
     enabled: true,
   };
+}
+
+function renderInline(provider: ProviderRow = ollamaProvider()) {
   return render(
     <App>
       <ProviderConfigModal
@@ -80,5 +83,24 @@ describe("ProviderConfigModal · 本地运行时在 inline 模式下", () => {
     renderInline();
 
     expect(await screen.findByText("models.ollamaUnavailable")).toBeTruthy();
+  });
+
+  it("llama.cpp 配置页隐藏 API Key，但保留可编辑的 Base URL", () => {
+    requestMock.mockReset();
+    requestMock.mockResolvedValue(null);
+
+    renderInline({
+      id: 5,
+      name: "llama.cpp（本地）",
+      kind: "openai",
+      base_url: "http://127.0.0.1:8080/v1",
+      api_key: "llama-cpp",
+      models: [],
+      note: null,
+      enabled: true,
+    });
+
+    expect(screen.queryByText("API Key")).toBeNull();
+    expect(screen.getByDisplayValue("http://127.0.0.1:8080/v1")).toBeTruthy();
   });
 });

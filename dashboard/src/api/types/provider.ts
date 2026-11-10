@@ -164,6 +164,38 @@ export interface OllamaServiceStatus {
   models_dir: string;
 }
 
+/* ---- llama.cpp engine ---- */
+
+export interface LlamaCppModelInfo {
+  id: string;
+  name: string;
+  /** loaded | unloaded | sleeping | unknown */
+  state: string;
+  size?: number | null;
+  quantization?: string | null;
+  /** Per-slot context reported by the engine, not the model maximum. */
+  context_window?: number | null;
+}
+
+export interface LlamaCppStatus {
+  ok: boolean;
+  running: boolean;
+  base_url: string;
+  build_info?: string | null;
+  engine: string;
+  models: LlamaCppModelInfo[];
+  error?: string | null;
+}
+
+export interface LlamaCppSyncResult {
+  ok: boolean;
+  added: number;
+  removed: number;
+  updated: number;
+  models: LlamaCppModelInfo[];
+  error?: string | null;
+}
+
 export interface OllamaDownloadTaskResponse {
   task_id: string;
   status: "pending" | "downloading" | "completed" | "failed" | "cancelled";

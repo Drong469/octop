@@ -119,7 +119,11 @@ function buildWizardPresetDisplay(presets: ProviderPreset[]): {
   const overseasCloud = presets.filter(
     (p) => !isLocalPreset(asAdmin(p)) && isOverseasPreset(asAdmin(p)),
   );
-  const local = presets.filter((p) => isLocalPreset(asAdmin(p)));
+  // llama.cpp needs a deployed engine and synced models, so it stays in
+  // Settings; the first-run wizard would only offer a dead end.
+  const local = presets.filter(
+    (p) => isLocalPreset(asAdmin(p)) && p.id !== "llama-cpp",
+  );
 
   const toItems = (list: ProviderPreset[]): PresetDisplayItem[] => {
     const { grouped, ungrouped } = groupPresets(list.map(asAdmin));
@@ -531,7 +535,9 @@ export default function ModelStep({ onBack, onSkip, onContinue }: Props) {
     const raw = validatedValues as unknown as Record<string, unknown>;
     const name = String(raw.name ?? "").trim();
     const type =
-      mode === "preset" ? preset?.protocol ?? "openai" : String(raw.kind ?? "").trim();
+      mode === "preset"
+        ? preset?.protocol ?? "openai"
+        : String(raw.kind ?? "").trim();
     const apiKey = String(raw.api_key ?? "").trim();
     const baseUrl = String(raw.base_url ?? "").trim() || undefined;
 

@@ -42,7 +42,11 @@ import {
   setOnnxDownloadProgressHandler,
   watchOnnxDownload,
 } from "../../../../../api/modules/onnxDownloadWatcher";
-import { looksLikeOllamaProvider, isOnnxProviderRow } from "../../presetUtils";
+import {
+  isLlamaCppProviderRow,
+  looksLikeOllamaProvider,
+  isOnnxProviderRow,
+} from "../../presetUtils";
 import { containsMask, maskApiKeyFullLength } from "../../apiKeyMask";
 import { expandOllamaDownloadedIds } from "../../ollamaNames";
 import { ModelListEditor } from "./ModelListEditor";
@@ -124,6 +128,8 @@ export function ProviderConfigModal({
   const [apiKeyRevealed, setApiKeyRevealed] = useState(false);
   const isOllama = looksLikeOllamaProvider(provider);
   const isOnnx = isOnnxProviderRow(provider);
+  const isLlamaCpp = isLlamaCppProviderRow(provider);
+  const isLocalRuntime = isOllama || isOnnx || isLlamaCpp;
   // Drawer (open) or in-page panel (inline): either way the form is on screen.
   const isActive = inline || open;
   const [downloadedIds, setDownloadedIds] = useState<string[]>([]);
@@ -1030,44 +1036,46 @@ export function ProviderConfigModal({
               <Input placeholder="https://api.openai.com/v1" />
             </Form.Item>
 
-            <Form.Item name="api_key" label="API Key" extra={apiKeyExtra}>
-              {maskedApiKey ? (
-                <Input
-                  placeholder={apiKeyPlaceholder}
-                  suffix={
-                    <button
-                      type="button"
-                      onClick={handleToggleApiKey}
-                      aria-label={
-                        apiKeyRevealed
-                          ? t("models.apiKeyHide")
-                          : t("models.apiKeyReveal")
-                      }
-                      style={{
-                        background: "none",
-                        border: "none",
-                        padding: 0,
-                        cursor: "pointer",
-                        color: "inherit",
-                        display: "flex",
-                        alignItems: "center",
-                      }}
-                    >
-                      {apiKeyRevealed ? (
-                        <EyeOff size={15} />
-                      ) : (
-                        <Eye size={15} />
-                      )}
-                    </button>
-                  }
-                />
-              ) : (
-                <Input.Password
-                  placeholder={apiKeyPlaceholder}
-                  visibilityToggle
-                />
-              )}
-            </Form.Item>
+            {!isLocalRuntime && (
+              <Form.Item name="api_key" label="API Key" extra={apiKeyExtra}>
+                {maskedApiKey ? (
+                  <Input
+                    placeholder={apiKeyPlaceholder}
+                    suffix={
+                      <button
+                        type="button"
+                        onClick={handleToggleApiKey}
+                        aria-label={
+                          apiKeyRevealed
+                            ? t("models.apiKeyHide")
+                            : t("models.apiKeyReveal")
+                        }
+                        style={{
+                          background: "none",
+                          border: "none",
+                          padding: 0,
+                          cursor: "pointer",
+                          color: "inherit",
+                          display: "flex",
+                          alignItems: "center",
+                        }}
+                      >
+                        {apiKeyRevealed ? (
+                          <EyeOff size={15} />
+                        ) : (
+                          <Eye size={15} />
+                        )}
+                      </button>
+                    }
+                  />
+                ) : (
+                  <Input.Password
+                    placeholder={apiKeyPlaceholder}
+                    visibilityToggle
+                  />
+                )}
+              </Form.Item>
+            )}
           </>
         )}
 

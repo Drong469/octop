@@ -11,6 +11,11 @@ _ONNX_PRESET_NAMES = frozenset({"onnx", "onnx (local)"})
 # Same pattern for Ollama (placeholder api_key + exact preset names).
 _OLLAMA_PRESET_API_KEY = "ollama"
 _OLLAMA_PRESET_NAMES = frozenset({"ollama", "ollama (local)"})
+# Same pattern for llama.cpp (placeholder api_key = preset id + exact preset names).
+_LLAMACPP_PRESET_API_KEY = "llama-cpp"
+_LLAMACPP_PRESET_NAMES = frozenset(
+    {"llama-cpp", "llama.cpp", "llama.cpp (local)", "llama.cpp（本地）"}
+)
 
 
 def is_onnx_local_provider(
@@ -53,22 +58,51 @@ def is_ollama_local_provider(
     return provider_name.strip().lower() in _OLLAMA_PRESET_NAMES
 
 
+def is_llamacpp_local_provider(
+    provider_name: str | None = None,
+    *,
+    provider_api_key: str | None = None,
+    provider_base_url: str | None = None,
+) -> bool:
+    """True when this row is the onboard llama.cpp runtime.
+
+    Identity only: the placeholder API key written at create time, or an exact
+    preset name. ``provider_base_url`` is ignored so a custom OpenAI-compatible
+    row pointing at the same port stays deletable.
+    """
+    _ = provider_base_url
+    if (
+        provider_api_key is not None
+        and provider_api_key.strip().lower() == _LLAMACPP_PRESET_API_KEY
+    ):
+        return True
+    if not provider_name:
+        return False
+    return provider_name.strip().lower() in _LLAMACPP_PRESET_NAMES
+
+
 def is_local_runtime_provider(
     provider_name: str | None = None,
     *,
     provider_api_key: str | None = None,
     provider_base_url: str | None = None,
 ) -> bool:
-    """True for onboard local runtimes (ONNX / Ollama) that must not be deleted.
+    """True for onboard local runtimes (ONNX / Ollama / llama.cpp) that must not be deleted.
 
     URL is accepted for call-site compatibility and ignored.
     """
-    return is_onnx_local_provider(
-        provider_name, provider_api_key=provider_api_key
-    ) or is_ollama_local_provider(
-        provider_name,
-        provider_api_key=provider_api_key,
-        provider_base_url=provider_base_url,
+    return (
+        is_onnx_local_provider(provider_name, provider_api_key=provider_api_key)
+        or is_ollama_local_provider(
+            provider_name,
+            provider_api_key=provider_api_key,
+            provider_base_url=provider_base_url,
+        )
+        or is_llamacpp_local_provider(
+            provider_name,
+            provider_api_key=provider_api_key,
+            provider_base_url=provider_base_url,
+        )
     )
 
 

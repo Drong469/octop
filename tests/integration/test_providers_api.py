@@ -144,6 +144,71 @@ async def test_admin_cannot_delete_ollama_runtime_by_identity(env):
     assert r.json()["error"]["code"] == "PROVIDER_LOCAL_PROTECTED"
 
 
+async def test_admin_cannot_delete_llamacpp_runtime(env):
+    """The llama.cpp row is a protected local runtime like Ollama / ONNX."""
+    c, _, auth = env
+    r = await c.post(
+        "/api/admin/providers",
+        headers=auth,
+        json={
+            "name": "llama.cpp（本地）",
+            "kind": "openai",
+            "api_key": "llama-cpp",
+            "base_url": "http://127.0.0.1:8080/v1",
+        },
+    )
+    assert r.status_code == 201
+    pid = r.json()["id"]
+
+    r = await c.delete(f"/api/admin/providers/{pid}", headers=auth)
+    assert r.status_code == 409
+    assert r.json()["error"]["code"] == "PROVIDER_LOCAL_PROTECTED"
+
+
+async def test_llamacpp_status_route(env, monkeypatch):
+    """The mounted route resolves the row and serialises the engine payload."""
+    c, _, auth = env
+    r = await c.post(
+        "/api/admin/providers",
+        headers=auth,
+        json={
+            "name": "llama.cpp（本地）",
+            "kind": "openai",
+            "api_key": "llama-cpp",
+            "base_url": "http://127.0.0.1:8080/v1",
+        },
+    )
+    assert r.status_code == 201
+    pid = r.json()["id"]
+
+    async def fake_status(_base_url: str) -> dict:
+        return {
+            "ok": True,
+            "running": True,
+            "models": [
+                {
+                    "id": "qwen2.5-1.5b-instruct-q4_k_m",
+                    "name": "Qwen2.5 1.5B",
+                    "state": "loaded",
+                    "quantization": "Q4_K - Medium",
+                    "context_window": 16384,
+                }
+            ],
+            "build_info": "b12110",
+            "engine": "router",
+            "error": None,
+        }
+
+    monkeypatch.setattr("octop.api.routers.llamacpp_models.fetch_engine_status", fake_status)
+
+    r = await c.get(f"/api/llama-cpp/providers/{pid}/status", headers=auth)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is True
+    assert body["running"] is True
+    assert body["models"][0]["context_window"] == 16384
+
+
 async def test_admin_stream_usage_defaults_and_patch(env):
     """Custom providers default stream_usage off; presets stay on until patched."""
     c, _, auth = env

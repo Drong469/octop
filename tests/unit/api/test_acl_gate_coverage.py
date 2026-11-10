@@ -24,6 +24,7 @@ GATED_FILES = [
     "routers/auth_oidc.py",
     "routers/update.py",
     "routers/search.py",
+    "routers/llamacpp_models.py",
     "routers/ollama_models.py",
     "routers/onnx_models.py",
     "routers/connectors.py",

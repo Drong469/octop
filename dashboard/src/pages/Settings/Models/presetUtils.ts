@@ -65,11 +65,30 @@ export function presetLogoId(preset: ProviderPreset): string {
   return preset.logo_id || preset.id;
 }
 
+/**
+ * A local preset row is identified by its placeholder api_key as well as its
+ * name: names can be localized or reach the DB through an import, and losing
+ * the exact string must not push the row into "custom providers".
+ */
+function providerMatchesPreset(
+  preset: ProviderPreset,
+  provider: ProviderRow,
+): boolean {
+  if (provider.name === preset.name || provider.name === preset.id) {
+    return true;
+  }
+  if (!isLocalNoKeyPresetId(preset.id)) return false;
+  return (
+    (provider.api_key ?? "").trim().toLowerCase() ===
+    preset.id.trim().toLowerCase()
+  );
+}
+
 export function findConfiguredProvider(
   preset: ProviderPreset,
   providers: ProviderRow[],
 ): ProviderRow | undefined {
-  return providers.find((p) => p.name === preset.name || p.name === preset.id);
+  return providers.find((p) => providerMatchesPreset(preset, p));
 }
 
 /**
@@ -129,12 +148,10 @@ export function isPresetProvider(
   provider: ProviderRow,
   presets: ProviderPreset[],
 ): boolean {
-  return presets.some(
-    (preset) => provider.name === preset.name || provider.name === preset.id,
-  );
+  return presets.some((preset) => providerMatchesPreset(preset, provider));
 }
 
-const LOCAL_PRESET_IDS = new Set(["ollama", "onnx"]);
+const LOCAL_PRESET_IDS = new Set(["ollama", "onnx", "llama-cpp"]);
 
 export function isLocalPreset(preset: ProviderPreset): boolean {
   return LOCAL_PRESET_IDS.has(preset.id);
@@ -199,7 +216,9 @@ export function partitionCloudPresets(
 
 /** Local providers that do not require a real API key. */
 export function isLocalNoKeyPresetId(presetId: string): boolean {
-  return presetId === "ollama" || presetId === "onnx";
+  return (
+    presetId === "ollama" || presetId === "onnx" || presetId === "llama-cpp"
+  );
 }
 
 /** Stable placeholder api_key written when creating a local preset row. */
@@ -253,10 +272,29 @@ export function looksLikeOllamaProvider(provider: {
   return isOllamaProviderRow(provider) || isOllamaRuntimeUrl(provider.base_url);
 }
 
+/** llama.cpp preset identity: placeholder api_key or exact preset name. */
+export function isLlamaCppProviderRow(provider: {
+  name: string;
+  api_key?: string | null;
+}): boolean {
+  if (localPresetApiKey(provider) === "llama-cpp") return true;
+  const n = providerNameKey(provider.name);
+  return (
+    n === "llama-cpp" ||
+    n === "llama.cpp" ||
+    n === "llama.cpp (local)" ||
+    n === "llama.cpp（本地）"
+  );
+}
+
 export function isLocalProviderRow(provider: {
   name: string;
   base_url?: string | null;
   api_key?: string | null;
 }): boolean {
-  return isOnnxProviderRow(provider) || isOllamaProviderRow(provider);
+  return (
+    isOnnxProviderRow(provider) ||
+    isOllamaProviderRow(provider) ||
+    isLlamaCppProviderRow(provider)
+  );
 }

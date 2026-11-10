@@ -129,3 +129,17 @@ def test_ollama_preset_ships_no_sample_models() -> None:
     # ONNX 的条目来自可下载目录，不是示例，必须保留。
     onnx = next(p for p in presets if p["id"] == "onnx")
     assert onnx["models"]
+
+
+def test_llamacpp_preset_is_an_empty_local_runtime() -> None:
+    """llama.cpp 的模型清单由引擎接口同步，预设本身不带任何条目。"""
+    presets = load_provider_presets()
+
+    llama = next(p for p in presets if p["id"] == "llama-cpp")
+    assert llama["name"] == "llama.cpp（本地）"
+    assert llama["protocol"] == "openai"
+    assert llama["base_url"] == "http://127.0.0.1:8080/v1"
+    assert llama["models"] == []
+
+    ids = [p["id"] for p in presets]
+    assert ids.index("llama-cpp") > ids.index("onnx")
