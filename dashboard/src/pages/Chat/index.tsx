@@ -27,6 +27,10 @@ import { formatRunUsage, assistantTurnsFromEnd } from "./utils/chatMessages";
 import { useChatSidebarState } from "./hooks/useChatSidebarState";
 import { useChatHistoryRail } from "./hooks/useChatHistoryRail";
 import { useChatDockPanel } from "./hooks/useChatDockPanel";
+import {
+  SHOW_BROWSER_QUICK_ENTRY,
+  SHOW_TERMINAL_QUICK_ENTRY,
+} from "./chatQuickEntries";
 import { useChatSend, type ChatSendOverrides } from "./hooks/useChatSend";
 import {
   useChatMessageQueue,
@@ -492,16 +496,17 @@ function ChatPageInner() {
   }, [ensureChromeThen, openBrowserTab]);
 
   const dockAddTab = useMemo((): ChatDockAddTabHandlers => {
-    const handlers: ChatDockAddTabHandlers = {
-      onOpenBrowser: handleOpenBrowserTab,
-    };
+    const handlers: ChatDockAddTabHandlers = {};
+    if (SHOW_BROWSER_QUICK_ENTRY) {
+      handlers.onOpenBrowser = handleOpenBrowserTab;
+    }
     if (!sharedExpertViewer) {
       handlers.onOpenWorkspace = openWorkspaceTab;
       handlers.workspaceDisabled = !agentChatReady;
       handlers.workspaceDisabledHint = t("workspace.requiresRunning");
       handlers.onOpenFiles = openFileList;
     }
-    if (canTerminal) {
+    if (SHOW_TERMINAL_QUICK_ENTRY && canTerminal) {
       handlers.onOpenTerminal = openTerminalTab;
     }
     return handlers;
@@ -1393,14 +1398,16 @@ function ChatPageInner() {
                     >
                       <FolderOpen size={18} strokeWidth={1.8} />
                     </button>
-                    <button
-                      className={styles.menuBtn}
-                      onClick={() => void handleToggleBrowserPanel()}
-                      title={t("chat.openBrowser")}
-                      aria-label={t("chat.openBrowser")}
-                    >
-                      <Globe size={18} strokeWidth={1.8} />
-                    </button>
+                    {SHOW_BROWSER_QUICK_ENTRY && (
+                      <button
+                        className={styles.menuBtn}
+                        onClick={() => void handleToggleBrowserPanel()}
+                        title={t("chat.openBrowser")}
+                        aria-label={t("chat.openBrowser")}
+                      >
+                        <Globe size={18} strokeWidth={1.8} />
+                      </button>
+                    )}
                     {!sharedExpertViewer && panelFilePaths.length > 0 && (
                       <button
                         className={styles.menuBtn}
@@ -1523,7 +1530,11 @@ function ChatPageInner() {
                     onAcpPermissionSelect={handleAcpPermissionSelect}
                     onHitlDecision={handleHitlDecision}
                     onTurnRailVisibilityChange={setTurnRailVisible}
-                    onOpenBrowser={hasBrowserTool ? openBrowserTab : undefined}
+                    onOpenBrowser={
+                      SHOW_BROWSER_QUICK_ENTRY && hasBrowserTool
+                        ? openBrowserTab
+                        : undefined
+                    }
                     onEditFile={
                       !sharedExpertViewer && panelFilePaths.length > 0
                         ? openFileList
@@ -1613,7 +1624,7 @@ function ChatPageInner() {
                       </span>
                     </Tooltip>
                   )}
-                  {canTerminal && (
+                  {SHOW_TERMINAL_QUICK_ENTRY && canTerminal && (
                     <Tooltip
                       title={t("chat.openTerminal", "打开终端")}
                       mouseEnterDelay={0.35}
@@ -1659,51 +1670,53 @@ function ChatPageInner() {
                       </span>
                     </Tooltip>
                   )}
-                  <Tooltip
-                    title={
-                      browserSessionId
-                        ? t("browserWorkspace.browserStatusActive", {
-                            owner:
-                              browserControlOwner === "agent"
-                                ? t("browserWorkspace.agentControl")
-                                : t("browserWorkspace.userTakeover"),
-                          })
-                        : t("browserWorkspace.browserStatusIdle")
-                    }
-                    mouseEnterDelay={0.35}
-                    placement="left"
-                  >
-                    <span className={styles.chatFloatBtnWrap}>
-                      <button
-                        type="button"
-                        className={[
-                          styles.browserStatusBtn,
-                          browserSessionId ? styles.browserStatusActive : "",
-                          browserSessionId &&
-                          (browserSessionState === "awaiting_user_auth" ||
-                            browserSessionState === "authenticating")
-                            ? styles.browserStatusAuth
-                            : "",
-                          browserSessionId && browserControlOwner === "user"
-                            ? styles.browserStatusTakeover
-                            : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" ")}
-                        onClick={() => void handleToggleBrowserPanel()}
-                        aria-label={t("chat.openBrowser")}
-                      >
-                        <Globe size={20} strokeWidth={2.1} />
-                        {browserSessionId && (
-                          <span
-                            className={`${styles.browserStatusDot} ${
-                              styles[`browserStatus_${browserControlOwner}`]
-                            }`}
-                          />
-                        )}
-                      </button>
-                    </span>
-                  </Tooltip>
+                  {SHOW_BROWSER_QUICK_ENTRY && (
+                    <Tooltip
+                      title={
+                        browserSessionId
+                          ? t("browserWorkspace.browserStatusActive", {
+                              owner:
+                                browserControlOwner === "agent"
+                                  ? t("browserWorkspace.agentControl")
+                                  : t("browserWorkspace.userTakeover"),
+                            })
+                          : t("browserWorkspace.browserStatusIdle")
+                      }
+                      mouseEnterDelay={0.35}
+                      placement="left"
+                    >
+                      <span className={styles.chatFloatBtnWrap}>
+                        <button
+                          type="button"
+                          className={[
+                            styles.browserStatusBtn,
+                            browserSessionId ? styles.browserStatusActive : "",
+                            browserSessionId &&
+                            (browserSessionState === "awaiting_user_auth" ||
+                              browserSessionState === "authenticating")
+                              ? styles.browserStatusAuth
+                              : "",
+                            browserSessionId && browserControlOwner === "user"
+                              ? styles.browserStatusTakeover
+                              : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" ")}
+                          onClick={() => void handleToggleBrowserPanel()}
+                          aria-label={t("chat.openBrowser")}
+                        >
+                          <Globe size={20} strokeWidth={2.1} />
+                          {browserSessionId && (
+                            <span
+                              className={`${styles.browserStatusDot} ${
+                                styles[`browserStatus_${browserControlOwner}`]
+                              }`}
+                            />
+                          )}
+                        </button>
+                      </span>
+                    </Tooltip>
+                  )}
                 </div>
               )}
 
