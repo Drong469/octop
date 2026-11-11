@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { App } from "antd";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProviderCard } from "./ProviderCard";
@@ -67,35 +67,29 @@ beforeEach(() => {
 });
 
 describe("ProviderCard · llama.cpp", () => {
-  it("shows engine state and model names, then syncs once on mount", async () => {
+  it("shows the same summary as Ollama and syncs once on mount", async () => {
     getStatusMock.mockResolvedValue({
       ok: true,
       running: true,
       base_url: provider.base_url,
       build_info: "b12110",
       engine: "router",
-      models: [
-        {
-          id: "qwen2.5-1.5b-instruct-q4_k_m",
-          name: "Qwen2.5 1.5B",
-          state: "loaded",
-          quantization: "Q4_K - Medium",
-          context_window: 16384,
-        },
-      ],
+      models: [],
       error: null,
     });
 
     renderCard();
 
     expect(await screen.findByText("models.llamaCppRunning")).toBeTruthy();
-    expect(screen.getAllByText("Qwen2.5 1.5B").length).toBeGreaterThan(0);
-    expect(screen.getByText("models.llamaCppLoaded")).toBeTruthy();
+    expect(screen.getByText(provider.base_url!)).toBeTruthy();
+    expect(screen.getByText("models.modelsCount")).toBeTruthy();
+    expect(screen.queryByText("models.llamaCppDetails")).toBeNull();
+    expect(screen.queryByDisplayValue(provider.base_url!)).toBeNull();
     await waitFor(() => expect(syncMock).toHaveBeenCalledTimes(1));
     expect(syncMock).toHaveBeenCalledWith(provider.id);
   });
 
-  it("keeps the chat switch independent from the engine state", async () => {
+  it("keeps the chat switch independent and hides the raw connection error", async () => {
     getStatusMock.mockResolvedValue({
       ok: false,
       running: false,
@@ -109,39 +103,8 @@ describe("ProviderCard · llama.cpp", () => {
     renderCard();
 
     expect(await screen.findByText("models.llamaCppNotRunning")).toBeTruthy();
-    expect(screen.getByText("connection refused")).toBeTruthy();
+    expect(screen.queryByText("connection refused")).toBeNull();
     expect(screen.getByText("models.llamaCppChatOn")).toBeTruthy();
     expect(syncMock).not.toHaveBeenCalled();
-  });
-
-  it("shows engine facts without a second Base URL editor", async () => {
-    getStatusMock.mockResolvedValue({
-      ok: true,
-      running: true,
-      base_url: provider.base_url,
-      build_info: "b12110",
-      engine: "router",
-      models: [
-        {
-          id: "qwen2.5-1.5b-instruct-q4_k_m",
-          name: "Qwen2.5 1.5B",
-          state: "loaded",
-          quantization: "Q4_K - Medium",
-          context_window: 16384,
-        },
-      ],
-      error: null,
-    });
-
-    renderCard();
-
-    fireEvent.click(await screen.findByText("models.llamaCppDetails"));
-
-    expect(await screen.findByText("b12110")).toBeTruthy();
-    expect(
-      screen.getByText("Q4_K - Medium · models.llamaCppContext 16384"),
-    ).toBeTruthy();
-    // Editing the service address belongs to the config panel, not the card.
-    expect(screen.queryByDisplayValue(provider.base_url ?? "")).toBeNull();
   });
 });

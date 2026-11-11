@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { App, Button, Card, Switch, Tooltip } from "antd";
 
-import { ChevronDown, Pencil, RefreshCw, Trash2, Zap } from "lucide-react";
+import { Pencil, Trash2, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { request } from "../../../../../api/request";
 import { llamacppModelApi } from "../../../../../api/modules/llamacppModel";
@@ -61,9 +61,6 @@ export function ProviderCard({
   const [serviceRunning, setServiceRunning] = useState(false);
   const [serviceBusy, setServiceBusy] = useState(false);
   const [llamaStatus, setLlamaStatus] = useState<LlamaCppStatus | null>(null);
-  const [llamaError, setLlamaError] = useState<string | null>(null);
-  const [llamaBusy, setLlamaBusy] = useState(false);
-  const [llamaDetailsOpen, setLlamaDetailsOpen] = useState(false);
   const llamaSyncedKey = useRef<string | null>(null);
 
   const isOllama = isOllamaProviderRow(provider);
@@ -80,10 +77,12 @@ export function ProviderCard({
       : t("models.localServiceOn")
     : t("models.localServiceOff");
   const llamaRunning = Boolean(llamaStatus?.running);
+  // The dot and its label must tell the same story: a local runtime that the
+  // user has switched off is "closed" even if its process is still reachable.
   const statusReady = isLlamaCpp
     ? llamaRunning
     : isLocalRuntime
-    ? serviceRunning
+    ? serviceEnabled && serviceRunning
     : hasApiKey;
   const statusLabel = isLlamaCpp
     ? llamaRunning
@@ -252,61 +251,30 @@ export function ProviderCard({
     }
   };
 
-  const refreshLlama = useCallback(
-    async (manual: boolean): Promise<LlamaCppStatus | null> => {
-      setLlamaBusy(true);
-      try {
-        const status = await llamacppModelApi.getStatus(provider.id);
-        setLlamaStatus(status);
-        if (!status.ok || !status.running) {
-          const msg = status.error ?? t("models.llamaCppUnavailable");
-          setLlamaError(msg);
-          if (manual) message.error(msg);
-          return status;
-        }
-        setLlamaError(null);
+  const refreshLlama = useCallback(async (): Promise<void> => {
+    try {
+      const status = await llamacppModelApi.getStatus(provider.id);
+      setLlamaStatus(status);
+      // A missing engine is a normal state for a local runtime, not an error
+      // to shout at the user. The status dot already says "not running".
+      if (!status.ok || !status.running) return;
 
-        const synced = await llamacppModelApi.sync(provider.id);
-        if (!synced.ok) {
-          const msg = synced.error ?? t("models.llamaCppUnavailable");
-          setLlamaError(msg);
-          if (manual) message.error(msg);
-          return status;
-        }
-        if (synced.removed > 0) {
-          message.warning(
-            t("models.llamaCppRemoved", { count: synced.removed }),
-          );
-        } else if (manual) {
-          message.success(t("models.llamaCppSynced"));
-        }
-        if (synced.added + synced.removed + synced.updated > 0) {
-          await onSaved();
-        }
-        return status;
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        setLlamaError(msg);
-        if (manual) message.error(msg);
-        return null;
-      } finally {
-        setLlamaBusy(false);
+      const synced = await llamacppModelApi.sync(provider.id);
+      if (synced.ok && synced.added + synced.removed + synced.updated > 0) {
+        await onSaved();
       }
-    },
-    [message, onSaved, provider.id, t],
-  );
+    } catch {
+      setLlamaStatus(null);
+    }
+  }, [onSaved, provider.id]);
 
   useEffect(() => {
     if (!isLlamaCpp) return;
     const key = `${provider.id}:${provider.base_url ?? ""}`;
     if (llamaSyncedKey.current === key) return;
     llamaSyncedKey.current = key;
-    void refreshLlama(false);
+    void refreshLlama();
   }, [isLlamaCpp, provider.base_url, provider.id, refreshLlama]);
-
-  const engineModelsById = new Map(
-    (llamaStatus?.models ?? []).map((model) => [model.id, model]),
-  );
 
   return (
     <>
@@ -362,83 +330,36 @@ export function ProviderCard({
           </div>
 
           <div className={styles.cardInfo}>
-            {isLlamaCpp ? (
-              <>
-                <div className={styles.llamaModelList}>
-                  {models.length === 0 ? (
-                    <span className={styles.infoEmpty}>
-                      {t("models.llamaCppNoModels")}
-                    </span>
-                  ) : (
-                    models.slice(0, 5).map((model) => (
-                      <div key={model.id} className={styles.llamaModelRow}>
-                        <span
-                          className={styles.llamaModelName}
-                          title={model.name}
-                        >
-                          {model.name}
-                        </span>
-                        {engineModelsById.get(model.id)?.state === "loaded" && (
-                          <span className={styles.llamaModelState}>
-                            {t("models.llamaCppLoaded")}
-                          </span>
-                        )}
-                      </div>
-                    ))
-                  )}
-                  {models.length > 5 && (
-                    <span className={styles.llamaModelMore}>
-                      {t("models.llamaCppMore", { count: models.length - 5 })}
-                    </span>
-                  )}
-                </div>
-                {llamaError && (
-                  <div className={styles.llamaError}>{llamaError}</div>
+            <div className={styles.infoRow}>
+              <span className={styles.infoLabel}>Base URL:</span>
+              {provider.base_url ? (
+                <span className={styles.infoValue} title={provider.base_url}>
+                  {provider.base_url}
+                </span>
+              ) : (
+                <span className={styles.infoEmpty}>{t("models.notSet")}</span>
+              )}
+            </div>
+            {isLocalRuntime ? null : (
+              <div className={styles.infoRow}>
+                <span className={styles.infoLabel}>API Key:</span>
+                {maskedKey ? (
+                  <span className={styles.infoValue}>{maskedKey}</span>
+                ) : (
+                  <span className={styles.infoEmpty}>{t("models.notSet")}</span>
                 )}
-              </>
-            ) : (
-              <>
-                <div className={styles.infoRow}>
-                  <span className={styles.infoLabel}>Base URL:</span>
-                  {provider.base_url ? (
-                    <span
-                      className={styles.infoValue}
-                      title={provider.base_url}
-                    >
-                      {provider.base_url}
-                    </span>
-                  ) : (
-                    <span className={styles.infoEmpty}>
-                      {t("models.notSet")}
-                    </span>
-                  )}
-                </div>
-                {isLocalRuntime ? null : (
-                  <div className={styles.infoRow}>
-                    <span className={styles.infoLabel}>API Key:</span>
-                    {maskedKey ? (
-                      <span className={styles.infoValue}>{maskedKey}</span>
-                    ) : (
-                      <span className={styles.infoEmpty}>
-                        {t("models.notSet")}
-                      </span>
-                    )}
-                  </div>
-                )}
-                <div className={styles.infoRowModels}>
-                  <span className={styles.infoLabel}>{t("models.model")}:</span>
-                  {models.length > 0 ? (
-                    <span className={styles.infoValue}>
-                      {t("models.modelsCount", { count: models.length })}
-                    </span>
-                  ) : (
-                    <span className={styles.infoEmpty}>
-                      {t("models.noModels")}
-                    </span>
-                  )}
-                </div>
-              </>
+              </div>
             )}
+            <div className={styles.infoRowModels}>
+              <span className={styles.infoLabel}>{t("models.model")}:</span>
+              {isLlamaCpp || models.length > 0 ? (
+                <span className={styles.infoValue}>
+                  {t("models.modelsCount", { count: models.length })}
+                </span>
+              ) : (
+                <span className={styles.infoEmpty}>{t("models.noModels")}</span>
+              )}
+            </div>
           </div>
         </div>
 
@@ -539,76 +460,6 @@ export function ProviderCard({
             )}
           </div>
         </div>
-
-        {isLlamaCpp && (
-          <div className={styles.llamaDetails}>
-            <div>
-              <Button
-                type="text"
-                size="small"
-                onClick={() => setLlamaDetailsOpen((open) => !open)}
-                icon={
-                  <ChevronDown
-                    size={14}
-                    style={{
-                      transform: llamaDetailsOpen
-                        ? "rotate(180deg)"
-                        : undefined,
-                      transition: "transform 0.2s ease",
-                    }}
-                  />
-                }
-              >
-                {t("models.llamaCppDetails")}
-              </Button>
-            </div>
-            {llamaDetailsOpen && (
-              <>
-                <div className={styles.llamaDetailRow}>
-                  <span className={styles.llamaDetailLabel}>
-                    {t("models.llamaCppVersion")}
-                  </span>
-                  <span className={styles.llamaDetailValue}>
-                    {llamaStatus?.build_info ??
-                      llamaStatus?.engine ??
-                      t("models.llamaCppUnknownEngine")}
-                  </span>
-                </div>
-                <div className={styles.llamaDetailModels}>
-                  {(llamaStatus?.models ?? []).map((model) => (
-                    <div key={model.id} className={styles.llamaDetailRow}>
-                      <span className={styles.llamaModelName} title={model.id}>
-                        {model.name}
-                      </span>
-                      <span className={styles.llamaDetailValue}>
-                        {[
-                          model.quantization,
-                          model.context_window
-                            ? `${t("models.llamaCppContext")} ${
-                                model.context_window
-                              }`
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                <div>
-                  <Button
-                    size="small"
-                    icon={<RefreshCw size={14} />}
-                    loading={llamaBusy}
-                    onClick={() => void refreshLlama(true)}
-                  >
-                    {t("models.llamaCppRefresh")}
-                  </Button>
-                </div>
-              </>
-            )}
-          </div>
-        )}
       </Card>
 
       {onEdit ? null : (

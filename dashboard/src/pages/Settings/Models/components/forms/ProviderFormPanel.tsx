@@ -21,7 +21,7 @@ import {
 } from "../../providerConnection";
 import { fetchProviderModels, testProviderDraft } from "../../providerApi";
 import { ModelListEditor } from "../modals/ModelListEditor";
-import { buildDraftModel } from "../../modelDraft";
+import { mergeFetchedModels } from "../../modelDraft";
 import { StreamUsageAdvanced } from "../StreamUsageAdvanced";
 import { TestStreamHint } from "../TestStreamHint";
 import styles from "../../index.module.less";
@@ -122,7 +122,8 @@ export function ProviderFormPanel({
         return;
       }
       const kindValue = (values.kind as string) || "openai";
-      const baseUrlValue = (values.base_url as string | undefined)?.trim() || null;
+      const baseUrlValue =
+        (values.base_url as string | undefined)?.trim() || null;
       const modelId =
         models.find((m) => m.enabled !== false)?.id || models[0]?.id;
 
@@ -166,12 +167,10 @@ export function ProviderFormPanel({
       // value here (React runs the updater later), so the count always showed 0.
       let addedCount = 0;
       if (outcome.fetchedModels) {
-        const remote: ProviderModel[] = outcome.fetchedModels.map(buildDraftModel);
-        const existing = new Set(models.map((m) => m.id));
-        const added = remote.filter((m) => !existing.has(m.id));
-        addedCount = added.length;
-        if (added.length > 0) {
-          setModels((prev) => [...prev, ...added]);
+        const merged = mergeFetchedModels(models, outcome.fetchedModels);
+        addedCount = merged.added;
+        if (merged.added > 0 || merged.updated > 0) {
+          setModels(merged.models);
         }
       }
 

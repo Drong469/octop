@@ -50,7 +50,7 @@ import {
 import { containsMask, maskApiKeyFullLength } from "../../apiKeyMask";
 import { expandOllamaDownloadedIds } from "../../ollamaNames";
 import { ModelListEditor } from "./ModelListEditor";
-import { buildDraftModel } from "../../modelDraft";
+import { mergeFetchedModels } from "../../modelDraft";
 import { StreamUsageAdvanced } from "../StreamUsageAdvanced";
 import { TestStreamHint } from "../TestStreamHint";
 import styles from "../../index.module.less";
@@ -938,14 +938,12 @@ export function ProviderConfigModal({
             expandOllamaDownloadedIds([...prev, ...fetched.map((m) => m.id)]),
           );
         }
-        const existingIds = new Set(draftModels.map((m) => m.id));
-        const missing = fetched.filter((m) => !existingIds.has(m.id));
-        if (missing.length > 0) {
-          const added: ProviderModel[] = missing.map(buildDraftModel);
-          setDraftModels((prev) => [...prev, ...added]);
+        const merged = mergeFetchedModels(draftModels, fetched);
+        if (merged.added > 0 || merged.updated > 0) {
+          setDraftModels(merged.models);
           setFormDirty(true);
-          addedCount = added.length;
         }
+        addedCount = merged.added;
       }
 
       const latencyText =

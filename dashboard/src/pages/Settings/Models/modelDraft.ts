@@ -8,6 +8,75 @@
 import type { FetchedProviderModel } from "./providerApi";
 import type { ProviderModel } from "./useProviders";
 
+function hasRichInput(input: string[] | undefined): boolean {
+  return Array.isArray(input) && input.some((item) => item !== "text");
+}
+
+function isBlankNumber(value: number | undefined): boolean {
+  return value == null || value <= 0;
+}
+
+/**
+ * Fill engine metadata into an entry that was already pulled before the
+ * metadata table knew about it. User edits win: only blank/default fields are
+ * filled, so a manually narrowed model is not widened back to multimodal.
+ */
+export function mergeFetchedModel(
+  existing: ProviderModel,
+  fetched: FetchedProviderModel,
+): ProviderModel {
+  const metadata = fetched.metadata;
+  if (!metadata) return existing;
+
+  const next: ProviderModel = { ...existing };
+  if (!hasRichInput(next.input) && hasRichInput(metadata.input)) {
+    next.input = [...(metadata.input ?? [])];
+  }
+  if (isBlankNumber(next.context_window) && metadata.context_window != null) {
+    next.context_window = metadata.context_window;
+  }
+  if (isBlankNumber(next.max_tokens) && metadata.max_tokens != null) {
+    next.max_tokens = metadata.max_tokens;
+  }
+  if (next.reasoning == null && metadata.reasoning === true) {
+    next.reasoning = true;
+  }
+  if (next.reasoning_config == null && metadata.reasoning_config) {
+    next.reasoning_config = metadata.reasoning_config;
+  }
+  return next;
+}
+
+export interface MergedFetchedModels {
+  models: ProviderModel[];
+  added: number;
+  updated: number;
+}
+
+/** Merge a remote pull into the draft without duplicating or clobbering edits. */
+export function mergeFetchedModels(
+  current: ProviderModel[],
+  fetched: FetchedProviderModel[],
+): MergedFetchedModels {
+  const fetchedById = new Map(fetched.map((model) => [model.id, model]));
+  let updated = 0;
+
+  const models = current.map((existing) => {
+    const remote = fetchedById.get(existing.id);
+    if (!remote) return existing;
+    const merged = mergeFetchedModel(existing, remote);
+    if (JSON.stringify(merged) !== JSON.stringify(existing)) updated += 1;
+    return merged;
+  });
+
+  const existingIds = new Set(current.map((model) => model.id));
+  const added = fetched
+    .filter((model) => !existingIds.has(model.id))
+    .map(buildDraftModel);
+
+  return { models: [...models, ...added], added: added.length, updated };
+}
+
 export function buildDraftModel(fetched: FetchedProviderModel): ProviderModel {
   const metadata = fetched.metadata;
   const draft: ProviderModel = {

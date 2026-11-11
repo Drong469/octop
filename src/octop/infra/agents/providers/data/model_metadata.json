@@ -358,6 +358,306 @@
           }
         }
       }
+    },
+    {
+      "hosts": [
+        "dashscope.aliyuncs.com",
+        "dashscope-intl.aliyuncs.com",
+        "dashscope-us.aliyuncs.com",
+        "token-plan.cn-beijing.maas.aliyuncs.com",
+        "token-plan.ap-southeast-1.maas.aliyuncs.com",
+        "coding.dashscope.aliyuncs.com",
+        "coding-intl.dashscope.aliyuncs.com"
+      ],
+      "source_url": "https://www.alibabacloud.com/help/zh/model-studio/core-concepts",
+      "thinking_doc_url": "https://help.aliyun.com/zh/model-studio/deep-thinking",
+      "verified_at": "2026-11-10",
+      "aliases": {},
+      "models": {
+        "qwen3.8-max": {
+          "context_window": 1000000,
+          "max_tokens": 131072,
+          "input": ["text", "image", "video"],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "dashscope",
+            "toggle": true,
+            "default_mode": "auto",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        },
+        "qwen3.7-plus": {
+          "context_window": 1000000,
+          "max_tokens": 131072,
+          "input": ["text", "image", "video"],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "dashscope",
+            "toggle": true,
+            "default_mode": "auto",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        },
+        "qwen3.8-flash": {
+          "context_window": 1000000,
+          "max_tokens": 131072,
+          "input": ["text", "image", "video"],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "dashscope",
+            "toggle": true,
+            "default_mode": "auto",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        },
+        "qwen3-coder-plus": {
+          "context_window": 1000000,
+          "max_tokens": 65536,
+          "input": ["text"],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "dashscope",
+            "toggle": true,
+            "default_mode": "auto",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        },
+        "qwen3-vl-plus": {
+          "context_window": 262144,
+          "max_tokens": 65536,
+          "input": ["text", "image", "video"],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "dashscope",
+            "toggle": true,
+            "default_mode": "auto",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        },
+        "qwen-long": {
+          "context_window": 10000000,
+          "max_tokens": 8192,
+          "input": ["text"]
+        }
+      }
+    },
+    {
+      "hosts": [
+        "ark.cn-beijing.volces.com"
+      ],
+      "source_url": "https://console.volcengine.com/ark/region:cn-beijing/docs/model-list",
+      "thinking_doc_url": "https://www.volcengine.com/docs/82379/1445732",
+      "verified_at": "2026-11-11",
+      "aliases": {},
+      "models": {
+        "doubao-seed-evolving": {
+          "context_window": 1048576,
+          "max_tokens": 262144,
+          "input": [
+            "text",
+            "image",
+            "video"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": true,
+            "default_mode": "enabled",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        },
+        "doubao-seed-2-1-pro-260915": {
+          "context_window": 1048576,
+          "max_tokens": 262144,
+          "input": [
+            "text",
+            "image",
+            "video"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": true,
+            "default_mode": "enabled",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        },
+        "doubao-seed-2-1-lite-260915": {
+          "context_window": 1048576,
+          "max_tokens": 262144,
+          "input": [
+            "text",
+            "image",
+            "video"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": true,
+            "default_mode": "enabled",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        },
+        "doubao-seed-2-1-turbo-260628": {
+          "context_window": 262144,
+          "max_tokens": 262144,
+          "input": [
+            "text",
+            "image",
+            "video"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": true,
+            "default_mode": "enabled",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        },
+        "doubao-seed-2-0-lite-260428": {
+          "context_window": 262144,
+          "max_tokens": 131072,
+          "input": [
+            "text",
+            "image",
+            "video"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": true,
+            "default_mode": "enabled",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        },
+        "doubao-seed-2-0-mini-260428": {
+          "context_window": 262144,
+          "max_tokens": 131072,
+          "input": [
+            "text",
+            "image",
+            "video"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": true,
+            "default_mode": "enabled",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        },
+        "doubao-seed-character-260628": {
+          "context_window": 131072,
+          "max_tokens": 32768,
+          "input": [
+            "text",
+            "image",
+            "video"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": true,
+            "default_mode": "enabled",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        },
+        "doubao-seed-character-251128": {
+          "context_window": 131072,
+          "max_tokens": 32768,
+          "input": [
+            "text"
+          ]
+        },
+        "glm-5-3-flash-260828": {
+          "context_window": 1048576,
+          "max_tokens": 131072,
+          "input": [
+            "text"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": true,
+            "default_mode": "enabled",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        },
+        "deepseek-v4-1-flash-261017": {
+          "context_window": 1048576,
+          "max_tokens": 393216,
+          "input": [
+            "text"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": true,
+            "default_mode": "enabled",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        },
+        "deepseek-v4-pro-ga-260813": {
+          "context_window": 1048576,
+          "max_tokens": 393216,
+          "input": [
+            "text"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": true,
+            "default_mode": "enabled",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        },
+        "kimi-k3-1-pro-261024": {
+          "context_window": 1048576,
+          "max_tokens": 1048576,
+          "input": [
+            "text"
+          ],
+          "reasoning_config": {
+            "supported": true,
+            "adapter": "thinking",
+            "toggle": true,
+            "default_mode": "enabled",
+            "efforts": [],
+            "default_effort": null,
+            "effort_type": "enum"
+          }
+        }
+      }
     }
   ]
 }
