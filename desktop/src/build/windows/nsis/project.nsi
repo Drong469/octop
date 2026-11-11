@@ -96,7 +96,6 @@ LangString ScopeTitle        ${LANG_SIMPCHINESE} "安装范围"
 LangString ScopeSubtitle     ${LANG_SIMPCHINESE} "选择这套程序装给谁。"
 LangString ScopeUser         ${LANG_SIMPCHINESE} "仅为我安装（推荐）"
 LangString ScopeMachine      ${LANG_SIMPCHINESE} "为本机所有用户安装"
-LangString ScopeMachineHint  ${LANG_SIMPCHINESE} "需要管理员权限"
 LangString ElevateCanceled   ${LANG_SIMPCHINESE} "已取消：安装到 Program Files 需要管理员权限。"
 LangString ElevateNotGranted ${LANG_SIMPCHINESE} "没有获得管理员权限，安装无法继续。请检查系统的 UAC 设置或安全软件拦截。"
 LangString UninstallElevateCanceled ${LANG_SIMPCHINESE} "已取消：卸载 Program Files 中的安装需要管理员权限。"
@@ -108,7 +107,6 @@ LangString ScopeTitle        ${LANG_ENGLISH} "Installation scope"
 LangString ScopeSubtitle     ${LANG_ENGLISH} "Choose who this installation is for."
 LangString ScopeUser         ${LANG_ENGLISH} "Install for me only (recommended)"
 LangString ScopeMachine      ${LANG_ENGLISH} "Install for all users"
-LangString ScopeMachineHint  ${LANG_ENGLISH} "Requires administrator rights"
 LangString ElevateCanceled   ${LANG_ENGLISH} "Cancelled: installing to Program Files requires administrator rights."
 LangString ElevateNotGranted ${LANG_ENGLISH} "Administrator rights were not granted, so the installer cannot continue. Check the UAC settings or security software."
 LangString UninstallElevateCanceled ${LANG_ENGLISH} "Cancelled: uninstalling from Program Files requires administrator rights."
@@ -336,8 +334,6 @@ Function ScopePageCreate
     Pop $RadioUser
     ${NSD_CreateRadioButton} 0 26u 100% 12u "$(ScopeMachine)"
     Pop $RadioMachine
-    ${NSD_CreateLabel} 14u 40u 100% 10u "$(ScopeMachineHint)"
-    Pop $R3
 
     ${If} $InstallScope == "machine"
         ${NSD_Check} $RadioMachine
