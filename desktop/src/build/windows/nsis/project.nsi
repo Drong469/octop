@@ -16,13 +16,16 @@
 !include "wails_tools.nsh"
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
+!include "WordFunc.nsh"
 
 Var SkipDirectoryPage
 Var SkipScopePage
 Var SkipWelcomePage
+Var SkipUpgradePrompt
 Var ForceScope
 Var ExistingScope
 Var ExistingDir
+Var ExistingVersion
 Var ElevatedFlag
 Var RadioUser
 Var RadioMachine
@@ -94,6 +97,12 @@ FunctionEnd
 
 LangString ScopeTitle        ${LANG_SIMPCHINESE} "安装范围"
 LangString ScopeSubtitle     ${LANG_SIMPCHINESE} "选择这套程序装给谁。"
+LangString UpgradeFrom       ${LANG_SIMPCHINESE} "当前版本："
+LangString UpgradeTo         ${LANG_SIMPCHINESE} "新版本："
+LangString UpgradeDir        ${LANG_SIMPCHINESE} "安装目录："
+LangString UpgradeHint       ${LANG_SIMPCHINESE} "升级会替换程序文件和运行环境；用户数据保留。"
+LangString UpgradeUnknown    ${LANG_SIMPCHINESE} "未知"
+LangString UpgradeRejected   ${LANG_SIMPCHINESE} "当前已安装版本比这个安装包更新，安装程序不会降级。请使用更新的安装包，或先卸载当前版本。"
 LangString ScopeUser         ${LANG_SIMPCHINESE} "仅为我安装（推荐）"
 LangString ScopeMachine      ${LANG_SIMPCHINESE} "为本机所有用户安装"
 LangString ElevateCanceled   ${LANG_SIMPCHINESE} "已取消：安装到 Program Files 需要管理员权限。"
@@ -105,6 +114,12 @@ LangString DirUnsafe         ${LANG_SIMPCHINESE} "不能把磁盘根目录或系
 
 LangString ScopeTitle        ${LANG_ENGLISH} "Installation scope"
 LangString ScopeSubtitle     ${LANG_ENGLISH} "Choose who this installation is for."
+LangString UpgradeFrom       ${LANG_ENGLISH} "Current version: "
+LangString UpgradeTo         ${LANG_ENGLISH} "New version: "
+LangString UpgradeDir        ${LANG_ENGLISH} "Install folder: "
+LangString UpgradeHint       ${LANG_ENGLISH} "The program files and runtime will be replaced; user data is kept."
+LangString UpgradeUnknown    ${LANG_ENGLISH} "unknown"
+LangString UpgradeRejected   ${LANG_ENGLISH} "The installed version is newer than this package. Downgrades are blocked; use a newer package or uninstall the current version first."
 LangString ScopeUser         ${LANG_ENGLISH} "Install for me only (recommended)"
 LangString ScopeMachine      ${LANG_ENGLISH} "Install for all users"
 LangString ElevateCanceled   ${LANG_ENGLISH} "Cancelled: installing to Program Files requires administrator rights."
@@ -211,13 +226,41 @@ Function RelaunchElevated
     Quit
 FunctionEnd
 
+Function ReadRuntimeVersion
+    ; Prefer the actual runtime stamp over the installer's DisplayVersion.
+    ClearErrors
+    FileOpen $R9 "$PROFILE\.octop\portable\VERSION.txt" r
+    IfErrors runtimeVersionDone
+    runtimeVersionRead:
+        FileRead $R9 $R8
+        IfErrors runtimeVersionClose
+        StrCpy $R7 "$R8" 14
+        ${If} $R7 == "octop_version="
+            StrCpy $ExistingVersion "$R8" "" 14
+            runtimeVersionTrim:
+                StrCpy $R6 "$ExistingVersion" 1 -1
+                ${If} $R6 == "$\r"
+                ${OrIf} $R6 == "$\n"
+                    StrCpy $ExistingVersion "$ExistingVersion" -1
+                    Goto runtimeVersionTrim
+                ${EndIf}
+            Goto runtimeVersionClose
+        ${EndIf}
+        Goto runtimeVersionRead
+    runtimeVersionClose:
+        FileClose $R9
+    runtimeVersionDone:
+FunctionEnd
+
 Function .onInit
     StrCpy $SkipDirectoryPage "0"
     StrCpy $SkipScopePage "0"
     StrCpy $SkipWelcomePage "0"
+    StrCpy $SkipUpgradePrompt "0"
     StrCpy $ForceScope ""
     StrCpy $ExistingScope ""
     StrCpy $ExistingDir ""
+    StrCpy $ExistingVersion ""
     StrCpy $ElevatedFlag "0"
 
     ; 命令行：显式范围优先于探测，探测优先于默认值。
@@ -236,6 +279,7 @@ Function .onInit
     ${GetOptions} "$CMDLINE" "/elevated" $R0
     IfErrors elevatedDone
     StrCpy $SkipWelcomePage "1"
+    StrCpy $SkipUpgradePrompt "1"
     elevatedDone:
 
     ; 带着 /elevated 却没拿到管理员权限（策略、AV、受控文件夹访问都可能拦下
@@ -267,23 +311,61 @@ Function .onInit
     ${EndIf}
 
     ${If} $ExistingScope != ""
-        ; 升级：沿用原范围与目录，两页都不显示。
+        ; 升级：沿用原范围与目录；不显示范围/目录页。
         StrCpy $InstallScope $ExistingScope
         StrCpy $INSTDIR "$ExistingDir"
         StrCpy $SkipScopePage "1"
         StrCpy $SkipDirectoryPage "1"
-        ${If} $ForceScope != ""
-        ${AndIf} $ForceScope != $ExistingScope
-            ${If} $ForceScope == "machine"
-                DetailPrint "Existing $ExistingScope install found; ignoring /allusers switch."
+        ${If} $InstallScope == "machine"
+            ReadRegStr $ExistingVersion HKLM "${UNINST_KEY}" "DisplayVersion"
+        ${Else}
+            ReadRegStr $ExistingVersion HKCU "${UNINST_KEY}" "DisplayVersion"
+        ${EndIf}
+        Call ReadRuntimeVersion
+        ; Only date-build versions are directly comparable. A legacy
+        ; 1.0.2b* install is allowed to migrate to the date-build line.
+        StrCpy $R6 "$ExistingVersion" 2
+        StrCpy $R7 "${INFO_PRODUCTVERSION}" 2
+        ${If} $R6 == "0."
+            ${If} $R7 != "0."
+                MessageBox MB_ICONSTOP "$(UpgradeRejected)"
+                SetErrorLevel 2
+                Quit
+            ${EndIf}
+            ${VersionCompare} "$ExistingVersion" "${INFO_PRODUCTVERSION}" $R8
+            ${If} $R8 == 1
+                MessageBox MB_ICONSTOP "$(UpgradeRejected)"
+                SetErrorLevel 2
+                Quit
+            ${EndIf}
+        ${EndIf}
+        ${If} $SkipUpgradePrompt != "1"
+            ${If} ${Silent}
+                StrCpy $SkipUpgradePrompt "1"
             ${Else}
-                DetailPrint "Existing $ExistingScope install found; ignoring /currentuser switch."
+                StrCpy $R0 "$ExistingVersion"
+                ${If} $R0 == ""
+                    StrCpy $R0 "$(UpgradeUnknown)"
+                ${EndIf}
+                StrCpy $R0 "$(UpgradeFrom)$R0$\r$\n$(UpgradeTo)${INFO_PRODUCTVERSION}$\r$\n$(UpgradeDir)$INSTDIR$\r$\n$\r$\n$(UpgradeHint)"
+                MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$R0" IDYES upgradeConfirmed
+                Quit
+                upgradeConfirmed:
+                StrCpy $SkipUpgradePrompt "1"
             ${EndIf}
         ${EndIf}
         ${If} $InstallScope == "machine"
             Call IsElevated
             ${If} $ElevatedFlag != "1"
                 Call RelaunchElevated
+            ${EndIf}
+        ${EndIf}
+        ${If} $ForceScope != ""
+        ${AndIf} $ForceScope != $ExistingScope
+            ${If} $ForceScope == "machine"
+                DetailPrint "Existing $ExistingScope install found; ignoring /allusers switch."
+            ${Else}
+                DetailPrint "Existing $ExistingScope install found; ignoring /currentuser switch."
             ${EndIf}
         ${EndIf}
         DetailPrint "Upgrading existing $InstallScope install at $INSTDIR"
