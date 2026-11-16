@@ -2505,7 +2505,7 @@ wheels = [
 
 [[package]]
 name = "octop"
-version = "1.0.2b7"
+version = "0.11.1204"
 source = { editable = "." }
 dependencies = [
     { name = "acme" },
@@ -2612,10 +2612,10 @@ requires-dist = [
     { name = "mcp", specifier = ">=1.9,<2" },
     { name = "mss", marker = "extra == 'desktop'", specifier = ">=9.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
-    { name = "octop-browser", specifier = ">=1.0.0" },
-    { name = "octop-gateway", specifier = ">=1.0.0" },
-    { name = "octop-harness", extras = ["all"], specifier = ">=1.0.2" },
-    { name = "octop-memory", specifier = ">=1.0.1" },
+    { name = "octop-browser", specifier = "==1.0.0" },
+    { name = "octop-gateway", specifier = "==1.0.0" },
+    { name = "octop-harness", extras = ["all"], specifier = "==1.0.2" },
+    { name = "octop-memory", specifier = "==1.0.1" },
     { name = "ollama", specifier = ">=0.6.3" },
     { name = "onnxruntime", marker = "extra == 'knowledge-ocr'", specifier = ">=1.17" },
     { name = "openpyxl", specifier = ">=3.1" },

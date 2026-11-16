@@ -343,6 +343,21 @@ assemble_one() {
     exit "$status"
   fi
 
+  # Internal packages are reviewed as a set; do not let a resolver or a cached
+  # wheel silently move the packaged runtime to another harness release.
+  local pkg expected metadata
+  for pkg in octop-harness octop-memory octop-gateway octop-browser; do
+    expected="$(sed -n "s/^${pkg}==//p" "$req_file" | head -1 | tr -d '\r')"
+    if [[ -z "$expected" ]]; then
+      continue
+    fi
+    metadata="${staging}/packages/${pkg//-/_}-${expected}.dist-info/METADATA"
+    if [[ ! -f "$metadata" ]]; then
+      echo "[package] ${plat}: expected ${pkg}==${expected} in green packages" >&2
+      exit 1
+    fi
+  done
+
   cp "${TEMPLATES}/start.sh" "${staging}/start.sh"
   cp "${TEMPLATES}/start.bat" "${staging}/start.bat"
   cp "${TEMPLATES}/launch.py" "${staging}/launch.py"
@@ -380,12 +395,24 @@ assemble_one() {
   prune_vendor_payloads "$plat" "$staging"
   zip_staged_packages "$plat" "$staging"
 
+  local build_id="${OCTOP_BUILD_ID:-}"
+  if [[ -z "${build_id}" && -n "${GITHUB_SHA:-}" ]]; then
+    build_id="${GITHUB_SHA:0:12}"
+  fi
+  if [[ -z "${build_id}" ]]; then
+    build_id="$(git -C "${REPO_ROOT}" rev-parse --short=12 HEAD 2>/dev/null || date -u +%Y%m%d%H%M%S)"
+  fi
+  if [[ -d "${REPO_ROOT}/.git" ]] && ! git -C "${REPO_ROOT}" diff --quiet --ignore-submodules -- 2>/dev/null; then
+    build_id="${build_id}-dirty"
+  fi
+
   {
     echo "platform=${plat}"
     echo "python=${PBS_PY}"
     echo "pbs_tag=${PBS_TAG}"
     sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/octop_version=\1/p' \
       "${REPO_ROOT}/pyproject.toml" | head -1
+    echo "build_id=${build_id}"
   } > "${staging}/VERSION.txt"
 
   rm -f "$zip_path"

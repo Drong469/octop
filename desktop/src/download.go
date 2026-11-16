@@ -35,16 +35,43 @@ func pythonExe(root string) string {
 
 func ensurePortable(locale Locale, status func(string)) error {
 	root := portableDir()
+	forceReplace := false
+	var bundled portableMeta
 	if launchReady(root) {
 		currentVersion := portableVersion(root)
-		bundledVersion, err := bundledPortableVersion()
-		if err != nil || bundledVersion == "" ||
-			(currentVersion != "" && compareVersions(bundledVersion, currentVersion) <= 0) {
+		currentBuildID := portableBuildID(root)
+		var err error
+		bundled, err = bundledPortableMeta()
+		if err != nil || bundled.version == "" {
 			status(desktopText(locale, copyStatusUsingRuntime))
 			return nil
 		}
-		status(desktopText(locale, copyStatusBackupDatabase, bundledVersion))
-		if _, err := backupSQLiteBeforeUpgrade(root, currentVersion, bundledVersion); err != nil {
+		// A version-only comparison cannot distinguish a rebuilt package from
+		// the one already on disk. build_id is the second key: a legacy runtime
+		// has no build_id, so the first package that ships one replaces it.
+		forceReplace = bundled.buildID != "" && bundled.buildID != currentBuildID
+		if currentVersion != "" && isDateBuildVersion(currentVersion) {
+			if !isDateBuildVersion(bundled.version) {
+				return fmt.Errorf("refusing to replace date-build runtime %s with legacy package %s", currentVersion, bundled.version)
+			}
+			if compareVersions(bundled.version, currentVersion) < 0 {
+				return fmt.Errorf("refusing to downgrade portable runtime from %s to %s", currentVersion, bundled.version)
+			}
+			if currentBuildID != "" && bundled.buildID == "" {
+				return fmt.Errorf("refusing package without build_id over %s", currentVersion)
+			}
+		}
+		if forceReplace && currentBuildID != "" && currentVersion != "" &&
+			compareVersions(bundled.version, currentVersion) < 0 {
+			return fmt.Errorf("refusing to downgrade portable runtime from %s to %s", currentVersion, bundled.version)
+		}
+		if !forceReplace && currentVersion != "" &&
+			compareVersions(bundled.version, currentVersion) <= 0 {
+			status(desktopText(locale, copyStatusUsingRuntime))
+			return nil
+		}
+		status(desktopText(locale, copyStatusBackupDatabase, bundled.version))
+		if _, err := backupSQLiteBeforeUpgrade(root, currentVersion, bundled.version); err != nil {
 			return fmt.Errorf("%s: %w", desktopText(locale, copyErrorBackupFailed), err)
 		}
 		status(desktopText(locale, copyStatusUpdatingRuntime))
@@ -53,6 +80,11 @@ func ensurePortable(locale Locale, status func(string)) error {
 	}
 	if err := replacePortable(root); err != nil {
 		if launchReady(root) {
+			// Never report success when a forced replacement failed: the app
+			// would keep running the old runtime and the upgrade would be fake.
+			if forceReplace {
+				return fmt.Errorf("%s: %w", desktopText(locale, copyErrorUpgradeFailed), err)
+			}
 			status(desktopText(locale, copyStatusUpdateFailedKeep))
 			return nil
 		}
@@ -63,6 +95,11 @@ func ensurePortable(locale Locale, status func(string)) error {
 	}
 	if !launchReady(root) {
 		return fmt.Errorf("portable extract missing launch.py or python under %s", root)
+	}
+	if forceReplace {
+		if got := portableBuildID(root); got != bundled.buildID {
+			return fmt.Errorf("portable runtime build mismatch: got %q, want %q", got, bundled.buildID)
+		}
 	}
 	return nil
 }
@@ -173,16 +210,60 @@ func copyTree(src, dst string) error {
 	})
 }
 
+type portableMeta struct {
+	version string
+	buildID string
+}
+
+func portableMetaFromText(text string) portableMeta {
+	return portableMeta{
+		version: versionFromText(text),
+		buildID: buildIDFromText(text),
+	}
+}
+
 func portableVersion(root string) string {
-	version := installedPackageVersion(root)
 	data, err := os.ReadFile(filepath.Join(root, "VERSION.txt"))
 	if err == nil {
-		bundledVersion := versionFromText(string(data))
-		if version == "" || compareVersions(bundledVersion, version) > 0 {
-			version = bundledVersion
+		if meta := portableMetaFromText(string(data)); meta.version != "" {
+			// The date-build scheme is the artifact identity: a green tree may
+			// still hold an older dist-info after an in-app upgrade, and its
+			// version is numerically larger than 0.MM.DDNN. Legacy versions
+			// keep the old max(metadata, VERSION.txt) behavior.
+			if isDateBuildVersion(meta.version) {
+				return meta.version
+			}
+			if installed := installedPackageVersion(root); installed != "" &&
+				compareVersions(installed, meta.version) > 0 {
+				return installed
+			}
+			return meta.version
 		}
 	}
-	return version
+	return installedPackageVersion(root)
+}
+
+func isDateBuildVersion(value string) bool {
+	parts := strings.Split(value, ".")
+	if len(parts) != 3 || parts[0] != "0" || len(parts[1]) != 2 || len(parts[2]) != 4 {
+		return false
+	}
+	for _, part := range parts[1:] {
+		for _, ch := range part {
+			if ch < '0' || ch > '9' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func portableBuildID(root string) string {
+	data, err := os.ReadFile(filepath.Join(root, "VERSION.txt"))
+	if err != nil {
+		return ""
+	}
+	return buildIDFromText(string(data))
 }
 
 func installedPackageVersion(root string) string {
@@ -204,40 +285,78 @@ func installedPackageVersion(root string) string {
 	return version
 }
 
-func bundledPortableVersion() (string, error) {
+func bundledPortableMeta() (portableMeta, error) {
 	if os.Getenv("OCTOP_DESKTOP_PORTABLE_ZIP") == "" && len(embeddedPortable) > 0 {
 		reader, err := zip.NewReader(bytes.NewReader(embeddedPortable), int64(len(embeddedPortable)))
 		if err != nil {
-			return "", err
+			return portableMeta{}, err
 		}
-		return versionFromZip(reader.File)
+		return metaFromZip(reader.File)
 	}
 	zipPath, err := bundledPortableZip()
 	if err != nil {
-		return "", err
+		return portableMeta{}, err
 	}
 	reader, err := zip.OpenReader(zipPath)
 	if err != nil {
-		return "", err
+		return portableMeta{}, err
 	}
 	defer reader.Close()
-	return versionFromZip(reader.File)
+	return metaFromZip(reader.File)
+}
+
+func bundledPortableVersion() (string, error) {
+	meta, err := bundledPortableMeta()
+	return meta.version, err
 }
 
 func versionFromZip(files []*zip.File) (string, error) {
-	fromFile, err := zipEntryVersion(files, func(name string) bool {
+	meta, err := metaFromZip(files)
+	return meta.version, err
+}
+
+func metaFromZip(files []*zip.File) (portableMeta, error) {
+	text, err := zipEntryText(files, func(name string) bool {
 		return filepath.Base(filepath.FromSlash(name)) == "VERSION.txt"
-	}, versionFromText)
+	})
 	if err != nil {
-		return "", err
+		return portableMeta{}, err
 	}
-	if fromFile != "" {
-		return fromFile, nil
+	meta := portableMetaFromText(text)
+	if meta.version != "" {
+		return meta, nil
 	}
-	return zipEntryVersion(files, func(name string) bool {
+	version, err := zipEntryVersion(files, func(name string) bool {
 		rel := filepath.ToSlash(name)
 		return strings.Contains(rel, "/octop-") && strings.HasSuffix(rel, ".dist-info/METADATA")
 	}, metadataVersion)
+	if err != nil {
+		return portableMeta{}, err
+	}
+	meta.version = version
+	return meta, nil
+}
+
+func zipEntryText(files []*zip.File, match func(string) bool) (string, error) {
+	for _, file := range files {
+		if !match(file.Name) {
+			continue
+		}
+		reader, err := file.Open()
+		if err != nil {
+			return "", err
+		}
+		data, readErr := io.ReadAll(reader)
+		closeErr := reader.Close()
+		if readErr != nil {
+			return "", readErr
+		}
+		if closeErr != nil {
+			return "", closeErr
+		}
+		return string(data), nil
+	}
+	return "", nil
 }
 
 func zipEntryVersion(files []*zip.File, match func(string) bool, parse func(string) string) (string, error) {
@@ -272,6 +391,15 @@ func zipEntryVersion(files []*zip.File, match func(string) bool, parse func(stri
 func versionFromText(text string) string {
 	for _, line := range strings.Split(text, "\n") {
 		if value, ok := strings.CutPrefix(strings.TrimSpace(line), "octop_version="); ok {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
+}
+
+func buildIDFromText(text string) string {
+	for _, line := range strings.Split(text, "\n") {
+		if value, ok := strings.CutPrefix(strings.TrimSpace(line), "build_id="); ok {
 			return strings.TrimSpace(value)
 		}
 	}

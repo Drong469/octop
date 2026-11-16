@@ -29,6 +29,7 @@ from octop.infra.setup.self_update import (
     get_editable_path,
     get_local_version,
     green_packages_dir,
+    is_date_build_version,
     is_newer,
     is_prerelease,
     parse_changelog_for_version,
@@ -103,6 +104,11 @@ def _present_status(
     latest_any = cached.get("latest_any") or cached.get("latest_version")
     latest_stable = cached.get("latest_stable")
     latest = _channel_latest(latest_any, latest_stable, include_prerelease=include_prerelease)
+    # 0.MM.DDNN replaced the legacy 1.0.2b* line. Never offer a legacy PyPI
+    # version as an "update": it would downgrade the runtime and reintroduce
+    # the exact failure this scheme fixes.
+    if is_date_build_version(current) and latest and not is_date_build_version(latest):
+        latest = None
     has_update = bool(latest and is_newer(latest, current))
     description = cached.get("description")
     notes = parse_changelog_for_version(description, latest) if has_update and latest else None
@@ -185,6 +191,13 @@ def _resolve_upgrade_target(
     if wanted:
         return wanted
     return _channel_latest(latest_any, latest_stable, include_prerelease=not stable_only)
+
+
+@router.get("/version", summary="Get local Octop version")
+async def local_version() -> dict[str, str]:
+    """Return the installed runtime version without probing PyPI."""
+
+    return {"version": get_local_version()}
 
 
 @router.get("/status")

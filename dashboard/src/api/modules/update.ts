@@ -45,6 +45,8 @@ export interface RestartResponse {
 }
 
 export const updateApi = {
+  getLocalVersion: () =>
+    request<{ version: string }>("/update/version").then((r) => r.version),
   getUpdateStatus: () => request<UpdateStatus>("/update/status"),
   checkForUpdates: () =>
     request<UpdateStatus>("/update/check", { method: "POST" }),

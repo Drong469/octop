@@ -3,9 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import AvatarDropdown from "../components/AvatarDropdown";
-// 品牌防泄露：隐藏版本徽章（元控智能改造，恢复则取消注释）
-// import AppVersionBadge from "../components/AppVersionBadge";
-// import CurrentVersionBadge from "../components/CurrentVersionBadge";
+import CurrentVersionBadge from "../components/CurrentVersionBadge";
 import { ArrowRightLeft, ChevronDown, X } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { useLayoutMode } from "../context/LayoutModeContext";
@@ -512,14 +510,9 @@ export default function Sidebar({
           borderRadius: isRailCollapsed ? 8 : undefined,
         }}
       />
-      {/* 品牌防泄露：隐藏版本徽章（元控智能改造，恢复则取消注释）
       {!isRailCollapsed && !isMobile && (
-        <>
-          <CurrentVersionBadge isMobile={isMobile} />
-          <AppVersionBadge isMobile={isMobile} />
-        </>
+        <CurrentVersionBadge isMobile={isMobile} />
       )}
-      */}
     </>
   );
 

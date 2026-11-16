@@ -140,12 +140,44 @@ def find_uv_executable() -> str:
     return "uv"
 
 
+def is_date_build_version(value: str) -> bool:
+    """True for the 0.MM.DDNN artifact version line."""
+
+    parts = value.strip().split(".")
+    if len(parts) != 3 or parts[0] != "0" or len(parts[1]) != 2 or len(parts[2]) != 4:
+        return False
+    return all(part.isdigit() for part in parts[1:])
+
+
+def _green_version_file_version(packages: Path) -> str | None:
+    """Read the runtime version stamped by package.sh.
+
+    The green tree can contain an older ``octop-*.dist-info`` (the wheel is
+    installed once and reused); ``VERSION.txt`` is the artifact identity and
+    must win over stale package metadata.
+    """
+
+    version_file = packages.parent / "VERSION.txt"
+    try:
+        for line in version_file.read_text(encoding="utf-8").splitlines():
+            if line.strip().startswith("octop_version="):
+                value = line.split("=", 1)[1].strip()
+                return value or None
+    except OSError:
+        return None
+    return None
+
+
 def get_local_version() -> str:
     try:
         from importlib.metadata import version
 
         target = green_packages_dir()
         fpk_target = os.environ.get("OCTOP_FPK_SITE_PACKAGES", "").strip()
+        if target is not None:
+            file_version = _green_version_file_version(target)
+            if file_version:
+                return file_version
         if target is not None or fpk_target:
             return get_version_in_dir(sys.executable, str(target or fpk_target)) or "0.0.0"
         return version(_PACKAGE_NAME)

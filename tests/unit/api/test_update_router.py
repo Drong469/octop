@@ -25,6 +25,15 @@ def _clear_update_status_cache() -> None:
 
 
 @pytest.mark.asyncio
+async def test_local_version_reads_installed_runtime(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(update_router, "get_local_version", lambda: "0.11.1201")
+
+    assert await update_router.local_version() == {"version": "0.11.1201"}
+
+
+@pytest.mark.asyncio
 async def test_update_status_reprobes_after_cache_ttl(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -457,6 +466,20 @@ async def test_status_stable_only_ignores_prerelease(
     assert manual["latest_version"] == "0.9.34b1"
     assert manual["has_update"] is True
     assert manual["latest_is_prerelease"] is True
+
+
+@pytest.mark.asyncio
+async def test_status_ignores_legacy_version_for_date_build(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    info = self_update.PyPIInfo(version="1.0.2b9", latest_stable="1.0.2b9", source="pypi.org")
+    monkeypatch.setattr(update_router, "fetch_pypi_info", lambda: info)
+    monkeypatch.setattr(update_router, "get_local_version", lambda: "0.11.1201")
+
+    result = await update_router.update_status(_=None, server=_settings_server())
+
+    assert result["latest_version"] is None
+    assert result["has_update"] is False
 
 
 @pytest.mark.asyncio

@@ -237,68 +237,27 @@ func TestEnsurePortableKeepsNewerExistingRuntime(t *testing.T) {
 	}
 }
 
-func TestPortableVersionPrefersNewerMetadataOverVersionTxt(t *testing.T) {
+func TestPortableVersionPrefersVersionTxtOverMetadata(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("OCTOP_HOME", home)
 	root := portableDir()
-	b4Zip := filepath.Join(t.TempDir(), "b4.zip")
-	writeTestGreenZip(t, b4Zip, "1.0.2b4")
-	if err := unzipGreen(b4Zip, root); err != nil {
+	zipPath := filepath.Join(t.TempDir(), "green.zip")
+	writeTestGreenZip(t, zipPath, "0.11.1201")
+	if err := unzipGreen(zipPath, root); err != nil {
 		t.Fatal(err)
 	}
 
-	// An in-app upgrade can leave both the old VERSION.txt and old dist-info.
-	metadata := filepath.Join(root, "packages", "octop-1.0.2b5.dist-info", "METADATA")
+	// A stale dist-info must not override the stamped artifact version.
+	metadata := filepath.Join(root, "packages", "octop-1.0.2b24.dist-info", "METADATA")
 	if err := os.MkdirAll(filepath.Dir(metadata), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(metadata, []byte("Name: octop\nVersion: 1.0.2b5\n"), 0o644); err != nil {
+	if err := os.WriteFile(metadata, []byte("Name: octop\nVersion: 1.0.2b24\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := portableVersion(root); got != "1.0.2b5" {
-		t.Fatalf("portable version = %q, want newer package metadata 1.0.2b5", got)
-	}
 
-	preserved := map[string]string{
-		filepath.Join(root, "VERSION.txt"): "octop_version=1.0.2b4\n",
-		filepath.Join(root, "keep.txt"):    "keep",
-		filepath.Join(home, "octop.db"):    "database",
-	}
-	for path, content := range preserved {
-		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	b5Zip := filepath.Join(t.TempDir(), "b5.zip")
-	writeTestGreenZip(t, b5Zip, "1.0.2b5")
-	t.Setenv("OCTOP_DESKTOP_PORTABLE_ZIP", b5Zip)
-	backupCalls := 0
-	previousBackup := runSQLiteBackup
-	runSQLiteBackup = func(_, _, _ string) error {
-		backupCalls++
-		return errors.New("unexpected backup for an already installed version")
-	}
-	t.Cleanup(func() { runSQLiteBackup = previousBackup })
-
-	for startup := 0; startup < 2; startup++ {
-		var statuses []string
-		if err := ensurePortable(LocaleZH, func(status string) { statuses = append(statuses, status) }); err != nil {
-			t.Fatal(err)
-		}
-		if got := portableVersion(root); got != "1.0.2b5" {
-			t.Fatalf("portable version = %q, want preserved 1.0.2b5", got)
-		}
-		for path, want := range preserved {
-			if data, err := os.ReadFile(path); err != nil || string(data) != want {
-				t.Fatalf("startup %d changed %s: %q, %v", startup, path, data, err)
-			}
-		}
-		if len(statuses) != 1 || statuses[0] != desktopText(LocaleZH, copyStatusUsingRuntime) {
-			t.Fatalf("unexpected startup statuses: %v", statuses)
-		}
-		if backupCalls != 0 {
-			t.Fatalf("already installed version triggered %d backups", backupCalls)
-		}
+	if got := portableVersion(root); got != "0.11.1201" {
+		t.Fatalf("portable version = %q, want stamped 0.11.1201", got)
 	}
 }
 
@@ -388,6 +347,9 @@ func TestCompareVersions(t *testing.T) {
 		{"1.0.2b5", "1.0.2b4", 1},
 		{"1.0.2b4", "1.0.2b5", -1},
 		{"1.0.2b10", "1.0.2b9", 1},
+		{"0.11.1201", "0.11.1200", 1},
+		{"0.11.1301", "0.11.1299", 1},
+		{"0.11.1201", "1.0.2b24", -1},
 		{"1.0.2", "1.0.2b5", 1},
 		{"1.0.2b5", "1.0.2", -1},
 		{"1.0.2a2", "1.0.2b1", -1},
@@ -500,6 +462,178 @@ func TestEnsurePortablePrereleaseUpgrade(t *testing.T) {
 	}
 }
 
+func TestEnsurePortableUsesBuildIDWhenVersionIsUnchanged(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("OCTOP_HOME", home)
+	root := portableDir()
+
+	oldZip := filepath.Join(t.TempDir(), "old.zip")
+	writeTestGreenZipWithBuild(t, oldZip, "0.11.1201", "build-old")
+	if err := unzipGreen(oldZip, root); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(root, "keep.txt")
+	if err := os.WriteFile(marker, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	database := filepath.Join(home, "octop.db")
+	if err := os.WriteFile(database, []byte("preserve"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	newZip := filepath.Join(t.TempDir(), "new.zip")
+	writeTestGreenZipWithBuild(t, newZip, "0.11.1201", "build-new")
+	t.Setenv("OCTOP_DESKTOP_PORTABLE_ZIP", newZip)
+
+	backupCalls := 0
+	previousBackup := runSQLiteBackup
+	runSQLiteBackup = func(_, _, destination string) error {
+		backupCalls++
+		return os.WriteFile(destination, []byte("backup"), 0o600)
+	}
+	t.Cleanup(func() { runSQLiteBackup = previousBackup })
+
+	if err := ensurePortable(LocaleZH, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	if got := portableBuildID(root); got != "build-new" {
+		t.Fatalf("portable build id = %q, want build-new", got)
+	}
+	if backupCalls != 1 {
+		t.Fatalf("backup calls = %d, want 1", backupCalls)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("old runtime was not replaced: %v", err)
+	}
+}
+
+func TestEnsurePortableReplacesLegacyVersionWhenBuildIDAppears(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("OCTOP_HOME", home)
+	root := portableDir()
+
+	// Old scheme (1.0.2b24) sorts above 0.11.1201. The first build-id package
+	// must still replace it, otherwise the migration is a version downgrade.
+	oldZip := filepath.Join(t.TempDir(), "old.zip")
+	writeTestGreenZip(t, oldZip, "1.0.2b24")
+	if err := unzipGreen(oldZip, root); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(root, "keep.txt")
+	if err := os.WriteFile(marker, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	database := filepath.Join(home, "octop.db")
+	if err := os.WriteFile(database, []byte("preserve"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	newZip := filepath.Join(t.TempDir(), "new.zip")
+	writeTestGreenZipWithBuild(t, newZip, "0.11.1201", "build-new")
+	t.Setenv("OCTOP_DESKTOP_PORTABLE_ZIP", newZip)
+
+	previousBackup := runSQLiteBackup
+	runSQLiteBackup = func(_, _, destination string) error {
+		return os.WriteFile(destination, []byte("backup"), 0o600)
+	}
+	t.Cleanup(func() { runSQLiteBackup = previousBackup })
+
+	if err := ensurePortable(LocaleZH, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	if got := portableVersion(root); got != "0.11.1201" {
+		t.Fatalf("portable version = %q, want 0.11.1201", got)
+	}
+	if got := portableBuildID(root); got != "build-new" {
+		t.Fatalf("portable build id = %q, want build-new", got)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("legacy runtime was not replaced: %v", err)
+	}
+}
+
+func TestEnsurePortableRefusesDowngradeFromDateBuild(t *testing.T) {
+	cases := []struct {
+		name    string
+		version string
+		buildID string
+	}{
+		{name: "lower date build", version: "0.11.1201", buildID: "build-old"},
+		{name: "lower date without build id", version: "0.11.1201"},
+		{name: "legacy version", version: "1.0.2b24"},
+		{name: "same version without build id", version: "0.11.1202"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("OCTOP_HOME", home)
+			root := portableDir()
+
+			currentZip := filepath.Join(t.TempDir(), "current.zip")
+			writeTestGreenZipWithBuild(t, currentZip, "0.11.1202", "build-current")
+			if err := unzipGreen(currentZip, root); err != nil {
+				t.Fatal(err)
+			}
+			marker := filepath.Join(root, "keep.txt")
+			if err := os.WriteFile(marker, []byte("keep"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			bundle := filepath.Join(t.TempDir(), "bundle.zip")
+			if tc.buildID == "" {
+				writeTestGreenZip(t, bundle, tc.version)
+			} else {
+				writeTestGreenZipWithBuild(t, bundle, tc.version, tc.buildID)
+			}
+			t.Setenv("OCTOP_DESKTOP_PORTABLE_ZIP", bundle)
+
+			previousBackup := runSQLiteBackup
+			runSQLiteBackup = func(_, _, _ string) error {
+				return errors.New("downgrade must not back up the database")
+			}
+			t.Cleanup(func() { runSQLiteBackup = previousBackup })
+
+			if err := ensurePortable(LocaleZH, func(string) {}); err == nil {
+				t.Fatal("downgrade was accepted")
+			}
+			if data, err := os.ReadFile(marker); err != nil || string(data) != "keep" {
+				t.Fatalf("downgrade replaced the runtime: %q, %v", data, err)
+			}
+		})
+	}
+}
+
+func TestEnsurePortableKeepsSameBuildID(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("OCTOP_HOME", home)
+	root := portableDir()
+
+	zipPath := filepath.Join(t.TempDir(), "same.zip")
+	writeTestGreenZipWithBuild(t, zipPath, "0.11.1201", "build-same")
+	if err := unzipGreen(zipPath, root); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(root, "keep.txt")
+	if err := os.WriteFile(marker, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OCTOP_DESKTOP_PORTABLE_ZIP", zipPath)
+
+	previousBackup := runSQLiteBackup
+	runSQLiteBackup = func(_, _, _ string) error {
+		return errors.New("same build must not back up the database")
+	}
+	t.Cleanup(func() { runSQLiteBackup = previousBackup })
+
+	if err := ensurePortable(LocaleZH, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(marker); err != nil || string(data) != "keep" {
+		t.Fatalf("same build runtime was replaced: %q, %v", data, err)
+	}
+}
+
 func TestBundledPortableZipRequiresMatchingPackage(t *testing.T) {
 	t.Setenv("OCTOP_DESKTOP_PORTABLE_ZIP", filepath.Join(t.TempDir(), "missing.zip"))
 	if _, err := bundledPortableZip(); err == nil {
@@ -602,6 +736,11 @@ func TestWaitHealthTimesOutWithFriendlyMessage(t *testing.T) {
 
 func writeTestGreenZip(t *testing.T, path, version string) {
 	t.Helper()
+	writeTestGreenZipWithBuild(t, path, version, "")
+}
+
+func writeTestGreenZipWithBuild(t *testing.T, path, version, buildID string) {
+	t.Helper()
 	f, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
@@ -625,6 +764,9 @@ func writeTestGreenZip(t *testing.T, path, version string) {
 		content := []byte("test executable payload")
 		if strings.HasSuffix(name, "/VERSION.txt") {
 			content = []byte("platform=test\noctop_version=" + version + "\n")
+			if buildID != "" {
+				content = append(content, []byte("build_id="+buildID+"\n")...)
+			}
 		} else if strings.HasSuffix(name, "/METADATA") {
 			content = []byte("Name: octop\nVersion: " + version + "\n")
 		} else if strings.HasSuffix(name, "/python3") {

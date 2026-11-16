@@ -86,6 +86,11 @@ def test_four_part_version_pep440_prerelease() -> None:
     assert stamp_version.four_part_version("1.0.2.dev1") == "1.0.2.0"
 
 
+def test_four_part_version_date_build_scheme() -> None:
+    assert stamp_version.four_part_version("0.11.1201") == "0.11.1201.0"
+    assert stamp_version.four_part_version("0.11.0101") == "0.11.0101.0"
+
+
 def test_stamp_manifest_sets_octop_identity_only(tmp_path: Path) -> None:
     src = (
         Path(__file__).resolve().parents[3]

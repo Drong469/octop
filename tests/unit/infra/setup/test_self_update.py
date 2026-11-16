@@ -461,6 +461,23 @@ def test_run_managed_upgrade_uses_ranked_indexes(
     assert any("fast.example" in err for err in (result.mirror_errors or []))
 
 
+def test_get_local_version_prefers_green_version_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.infra.setup import self_update
+
+    packages = tmp_path / "portable" / "packages"
+    packages.mkdir(parents=True)
+    (packages.parent / "VERSION.txt").write_text(
+        "platform=test\noctop_version=0.11.1201\nbuild_id=abc\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(self_update, "green_packages_dir", lambda: packages)
+    monkeypatch.setattr(self_update, "get_version_in_dir", lambda *args, **kwargs: "1.0.2b7")
+
+    assert self_update.get_local_version() == "0.11.1201"
+
+
 @pytest.mark.parametrize("has_metadata", [True, False])
 def test_get_version_in_dir_does_not_use_other_installs(tmp_path: Path, has_metadata: bool) -> None:
     from octop.infra.setup import self_update
