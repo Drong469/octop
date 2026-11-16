@@ -1,6 +1,6 @@
 # 005 · 知识库嵌入模型内置（免下载）
 
-**状态：** 已实现，待出包验证（2026-11-06）
+**状态：** 已实现并出包；amd64 已验证，arm64 人工验证中（2026-11-12 更新）
 **关联：** ADR 008（`plan/adr/008-embedding-model-bundled.md`）；台账 R29
 
 ## 1. 背景
@@ -126,9 +126,9 @@
 
 arm64 的人工验收由领导在自己的机器上完成，不作为本项目的验收项（开发机是 amd64，本机无法验证 arm64）。
 
-## 5. 实现记录
+## 4. 实现记录
 
-### 5.1 落地位置
+### 4.1 落地位置
 
 | 层 | 改动 |
 |---|---|
@@ -140,12 +140,12 @@ arm64 的人工验收由领导在自己的机器上完成，不作为本项目�
 | CI | 矩阵加 `embedding` 字段；`windows-arm64` 增加 Rust 工具链步骤；`Smoke bundled embedding model` 步骤跑 `verify_embedding.py`；缓存 `desktop/portable/.cache/embedding` |
 | 前端 | `pages/KnowledgeBases/embeddingModelState.ts`（三态、默认选中、失败归因三个纯函数）+ 抽屉接线 + 11 条文案 |
 
-### 5.2 与方案不同的两处
+### 4.2 与方案不同的两处
 
 1. **离线加载不用 `HF_HUB_OFFLINE`**：计划写的是「加载期间临时置环境变量 + 加锁」，实际改为给 `TextEmbedding` 传 `local_files_only=True`。原因：`huggingface_hub` 在 import 时就把该环境变量读进常量，之后设置不生效；且它是进程级全局状态，有污染风险。参数形式语义等价、无全局副作用。
 2. **依赖进包用环境变量按平台控制**，而不是「所有平台一律内置」：`GREEN_LOCAL_EMBEDDING` 未设时只对 `windows-*` 生效，未交付平台保持原状。
 
-### 5.3 实测与验证
+### 4.3 实测与验证
 
 | 项 | 结果 |
 |---|---|
@@ -162,10 +162,10 @@ arm64 的人工验收由领导在自己的机器上完成，不作为本项目�
 | 自校验 | `missing []`、`lark False`、`embedding_onnx 1`、`fastembed/onnxruntime True`、`octop_version=1.0.2b24` |
 | 装机验收（amd64，2026-11-06） | 通过：内置模型行显示就绪、无下载按钮，启用与保存一次成功，检索正常。按反馈把状态行文案从「内置，开箱即用」改为「内置模型」，重打 b24 覆盖同名 |
 | 脱网用例（amd64，2026-11-06） | 通过：断网状态下建库 → 上传 md → 提问能召回，说明实际走的是内置目录而不是网络下载 |
-| arm64 CI 出包（2026-11-06） | 绿 254MB / 安装器 261MB（均 ≤400MB）；`py-rust-stemmers` 在 `windows-11-arm` 上从 sdist 编译成功；`Smoke bundled embedding model` 输出 `verify_embedding: ok (BAAI/bge-small-zh-v1.5, 512 dims)`（2s） |
-| 未验证 | 领导那台 arm64 机器上的人工验收；arm64 覆盖安装的版本号问题（CI 用 `pyproject` 的 `1.0.2b9`，低于本机手工 b24，已装旧版时不会替换运行时，需先卸载） |
+| arm64 CI 出包（2026-11-06 / 2026-11-11） | 绿包约 263MB / 安装器 261MB（均 ≤400MB）；`py-rust-stemmers` 在 `windows-11-arm` 上从 sdist 编译成功；`Smoke bundled embedding model` 输出 `verify_embedding: ok (BAAI/bge-small-zh-v1.5, 512 dims)`（2s） |
+| arm64 人工验收 | 已发现旧 `portable/` 未替换：CI 的 `1.0.2b9` 与旧包同版本，启动器按版本比较直接跳过。新规则改为递增版本 + `build_id`，并要求首次迁移先删除旧 `portable` |
 
-### 5.4 两轴评审后的修复（2026-11-06）
+### 4.4 两轴评审后的修复（2026-11-06）
 
 评审发现 4 处行为与规格冲突、2 处质量问题，均已修复：
 
@@ -180,7 +180,7 @@ arm64 的人工验收由领导在自己的机器上完成，不作为本项目�
 
 回归：后端 903 passed / 6 skipped（新增 5 条用例：不改写内置 refs、`has_user_cache_copy`、`local_models` 过滤、父目录不可读、内置模型不 heal）；前端 `tsc -b` 通过、`embeddingModelState.test.ts` 13 passed、eslint 0 error。
 
-评审没有覆盖到的三处（对照方案稿 `plan.md` 补查）：
+评审没有覆盖到的三处（对照本方案 §3 补查）：
 
 | 方案稿要求 | 实际 | 处置 |
 |---|---|---|
@@ -188,11 +188,11 @@ arm64 的人工验收由领导在自己的机器上完成，不作为本项目�
 | 新建页面级 `pages/KnowledgeBases/index.test.tsx`（三态渲染、默认选中、失败原因） | 改为纯函数测试 `embeddingModelState.test.ts`（13 条） | 接受：页面 3000+ 行、依赖多个接口，挂载成本高于收益；三态与归因逻辑已被纯函数覆盖 |
 | 接口名 `model_cache_root()` | 实现为 `model_location()`，返回 `ModelLocation(root, source)` | 接受：返回结构比「根 + 字符串来源」更清楚，命名不变更 |
 
-### 5.5 依赖可用性（arm64 的关键约束）
+### 4.5 依赖可用性（arm64 的关键约束）
 
 `onnxruntime`、`tokenizers`、`numpy`、`pillow`、`mmh3`、`flatbuffers` 都有 `win_arm64` wheel；**`py-rust-stemmers` 全版本没有**（PyPI 实测，只有 macOS arm64），而它是 fastembed 的导入期硬依赖（`fastembed/__init__.py` → `fastembed.sparse` → `bm25`），不能用平台 override 排除。因此 arm64 只能在 CI 的 `windows-11-arm` runner 上从 sdist 编译。
 
-## 6. 遗留风险
+## 5. 遗留风险
 
 - 内置模型随绿包解压，**卸载即删**；重装会重新解压。符合预期，但要在文档里说明。
 - 打包时间会增加：NSIS `SetCompressor /SOLID lzma` 压约 350MB exe，预计多几分钟（一次性）。

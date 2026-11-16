@@ -64,6 +64,7 @@
 | R31 | 后端 | ONNX 内置嵌入模型在模型编辑器里被判「未下载」，启用开关与测试连接被拦；知识库页同一个模型显示「内置」 | `infra/agents/providers/onnx_service.py`、`tests/unit/agents/test_onnx_bundled_model.py` | `status_payload.local_models` 去掉 `has_user_cache_copy` 过滤，改为返回所有可用模型（含内置） | ✅ 2026-11-09 |
 | R32 | 后端 | Ollama 预置自带 `llama3` / `mistral` 两个示例模型，落库后永久「未下载」，「测试连接」按第一条探测必然 404 | `infra/agents/providers/presets.py`、`tests/unit/test_provider_preset_expansion.py` | 注入预置时把 ollama 的 `models` 清空；ONNX 预置不动 | ✅ 2026-11-09 |
 | R33 | 前端 | 本地模型列表请求失败被静默吞掉（只对含 `503` / `connect` 的错误给提示），异常时界面与「没有模型」无法区分 | `ProviderConfigModal.tsx`、`locales/{zh,en}.json` | 任何失败都置不可用状态；文案改为「无法读取本机模型列表，请确认 Ollama 已安装并正在运行。」 | ✅ 2026-11-09 |
+| R34 | 跨端 + 打包 | 版本号与运行时替换不一致：同版本重打、arm64 旧 b9 覆盖安装都会“装完仍跑旧代码” | `pyproject.toml`、`desktop/src/download.go`、`desktop/portable/package.sh`、`desktop/src/build/windows/nsis/project.nsi`、`desktop/src/build/stamp_version.py`、`dashboard/src/components/CurrentVersionBadge` | 改用 `0.MM.DDNN` 单一版本源；`VERSION.txt` 增加 `build_id`；安装器检测旧版后弹框确认覆盖，选否则退出，并拒绝日期版本降级；内部包精确 pin，`PORTABLE_ZIP` 与 `VERSION` 交叉校验。见 ADR 009，规则 `.codebuddy/rules/版本号规则.mdc` | ✅ 2026-11-12 |
 
 ## 3. 决策记录
 

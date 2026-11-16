@@ -1,4 +1,4 @@
-# 出 Windows amd64 安装包（实操记录）
+﻿# 出 Windows amd64 安装包（实操记录）
 
 > 本文只写我在本机实际执行过、看过输出的步骤。没亲自跑过的都放在 §7，不混进流程里。
 > 最近一次完整执行：2026-11-03，出 b22 包（v0.1c），全程 OK。
@@ -14,14 +14,23 @@
 | 用开发版壳测启动耗时 | **不要** | 未签名新构建会让它拉起的子进程一并被防护罚，数字失真 |
 | 安装器多范围的完整验收 | **半自动** | 「所有用户」安装、UAC 取消、机器级卸载都必须人工点 UAC；静默项（`/S /currentuser`、升级、卸载、双份检测）可以脚本化 |
 
-## 1. 两个版本号（搞混会白打一次包）
+## 1. 版本号只有一个来源
 
-| 名字 | 在哪 | 作用 | 不递增的后果 |
-|---|---|---|---|
-| `octop_version` | `release\Octop-windows-amd64\VERSION.txt`，如 `1.0.2b21` | 壳据此判断要不要替换已解压的运行时 | **覆盖安装不换绿包**，装完还是旧代码 |
-| `VERSION` | `wails3 task package VERSION=0.1.0` | 安装器资源/卸载项里的版本 | 只影响显示，不影响替换 |
+规则见 `.codebuddy/rules/版本号规则.mdc`。
 
-## 2. 出包流程（b21 就是这么做的，按顺序执行）
+| 项 | 来源 |
+|---|---|
+| 主版本 | `pyproject.toml` 的 `version`，例如 `0.11.1204` |
+| 绿包 `octop_version` | `package.sh` 从 `pyproject.toml` 生成 |
+| 绿包 `build_id` | `package.sh` 从 `GITHUB_SHA` / git commit 生成；本地脏工作区带 `-dirty` |
+| 安装器 `INFO_PRODUCTVERSION` | `stamp_version.py nsis-defines` 生成 |
+| 安装器 `INFO_FILEVERSION` | 同上，映射为 `0.11.1204.0` |
+| 文件名 | 从同一个版本号生成 |
+
+不要手改 `VERSION.txt` 或 `version_defines.nsh`。
+`wails3 task package` 在没有传 `VERSION` 时会因 `dev` 默认值直接失败，这是故意的。
+
+## 2. 出包流程（按顺序执行）
 
 ```powershell
 cd d:\workspace\Octop
@@ -206,17 +215,20 @@ b24 起额外看 `embedding_onnx 1`——为 0 说明模型没进包（第 2b �
 ### 第 9 步：出安装器
 
 ```powershell
-cd ..\..\src
+cd d:\workspace\Octop
+$VERSION = (Select-String -Path pyproject.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+cd desktop\src
 $env:Path = 'C:\Users\Admin\go\bin;C:\Program Files (x86)\NSIS;' + $env:Path
-wails3 task package ARCH=amd64 VERSION=0.1.0 `
-  "PORTABLE_ZIP=../portable/release/Octop-portable-windows-amd64-1.0.2b24.zip"
+wails3 task package ARCH=amd64 VERSION=$VERSION `
+  "PORTABLE_ZIP=../portable/release/Octop-portable-windows-amd64-$VERSION.zip"
 ```
 
-实测：b21 135.5s；b23 约 150s；**b24（含内置模型）125.3s，exit 0，产物 295.3MB**。文件名 `desktop\src\bin\元控智能-desktop-windows-amd64-0.1.0.exe`。
+实测：b21 135.5s；b23 约 150s；b24（含内置模型）125.3s。
+新版本号示例：安装器产物为 `desktop\src\bin\元控智能-desktop-windows-amd64-0.11.1204.exe`。
 
 **只改安装器时可以抄近路**：跳过第 0–8 步，直接拿现成绿包的 zip 跑这一条命令即可；`PORTABLE_ZIP` 是相对 `desktop\src` 的路径。
 
-**代号规则**：文件名后缀（`b21`/`b22`/`b23`/`b24`）由外部约定，重出包**覆盖同名**，不因为重打就递增。当前批次用 b24。
+**版本规则**：每次打包按 `.codebuddy/rules/版本号规则.mdc` 递增，文件名带完整版本号；不要再用 `b21`/`b24` 这种批次号，也不要覆盖同名旧包。
 
 **安装器行为（b23 起）**：
 
@@ -225,7 +237,8 @@ wails3 task package ARCH=amd64 VERSION=0.1.0 `
 | 默认范围 | 「仅为我安装（推荐）」→ `%LOCALAPPDATA%\Programs\MetaControl`，不需要管理员 |
 | 「所有用户」 | 装到 `%PROGRAMFILES64%\MetaControl`，未提权时 `runas` 自我重启，用户取消 UAC 则退出 |
 | 登记 | 卸载键里多一个 `InstallScope`（`user` / `machine`），卸载器据此决定要不要提权 |
-| 升级 | 沿用原范围与原目录，不显示范围页与目录页 |
+| 升级 | 沿用原范围与原目录，弹出覆盖升级确认框（旧版本 → 新版本、目录）；选“否”退出，选“是”继续；日期版本低于已安装版本时拒绝降级。不显示范围/目录选择页 |
+| zip 校验 | `stage:portable` 会用 `check_portable_zip.py` 校验 `PORTABLE_ZIP` 的 `octop_version` 必须等于 `VERSION` |
 | 静默 | `/S` 默认机器级；`/currentuser`、`/allusers` 覆盖；已有安装时冲突参数被忽略 |
 
 ### 第 10 步：归档 + 收尾

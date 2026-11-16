@@ -9,7 +9,7 @@
 |---|---|
 | 仓库写权限 | 能在 Actions 上 `workflow_dispatch` `.github/workflows/octop-desktop.yml` |
 | 浏览器 | 装包、验包用；不需要在本机装 `gh` |
-| 目标版本 | `pyproject.toml` 的 `version`（CI 用它做安装器版本，当前 `1.0.2b9`） |
+| 目标版本 | `pyproject.toml` 的 `version`（CI 用它做安装器版本，当前 `0.11.1204`） |
 | 验包机器 | 一台 Windows arm64，可选（下产物本身不需要） |
 
 ## b24 起的变化（内置嵌入模型）
@@ -116,4 +116,4 @@ gh run download <run-id> -n Octop-portable-windows-arm64-<version>.zip -D out   
 | 下载下来是个目录 | 说明该 artifact 是 `archive: true` 上传（会包一层 zip）。本 workflow 已改 `archive: false`；若看到目录，先确认跑的是最新分支的 workflow |
 | runner 被误判成 amd64 | `x64 Git Bash` 在 `windows-11-arm` 上会把 host 认成 `windows-amd64`。`package.sh` 里有 `RUNNER_ARCH=ARM64` / python 架构的兜底覆盖，不要删 |
 | `GREEN_HOST_PLAT` | workflow 按 matrix 注入，用于压住上面的误判；本地手跑没有它，所以别本地跑 |
-| 版本号来源 | CI 的安装器版本取 `pyproject.toml`（当前 `1.0.2b9`），本机脚本固定 `0.1.0`，两边 exe 文件名前缀不同，对比时注意 |
+| 版本号来源 | CI 的安装器版本取 `pyproject.toml`（当前 `0.11.1204`）；本机出包也必须从同一字段读取，不再固定 `0.1.0` |
