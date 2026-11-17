@@ -31,6 +31,10 @@ Var RadioUser
 Var RadioMachine
 Var UninstallArgs
 Var DirUnsafe
+Var DeleteUserData
+Var DeleteUserDataCheckbox
+Var UserDataRoot
+Var DataDeleteFailed
 
 SetCompressor /SOLID lzma
 
@@ -89,11 +93,17 @@ Function DivertWelcomePage
     ${EndIf}
 FunctionEnd
 
+UninstPage custom un.OptionsPageCreate un.OptionsPageLeave
 !insertmacro MUI_UNPAGE_INSTFILES
 
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_RESERVEFILE_LANGDLL
+
+; MUI2 renders $(^Branding) in the installer/uninstaller footer. Override the
+; NSIS default "Nullsoft Install System" text after loading both languages.
+LangString ^Branding ${LANG_SIMPCHINESE} "MetaControl AI"
+LangString ^Branding ${LANG_ENGLISH} "MetaControl AI"
 
 LangString ScopeTitle        ${LANG_SIMPCHINESE} "安装范围"
 LangString ScopeSubtitle     ${LANG_SIMPCHINESE} "选择这套程序装给谁。"
@@ -111,6 +121,11 @@ LangString UninstallElevateCanceled ${LANG_SIMPCHINESE} "已取消：卸载 Prog
 LangString DualInstall       ${LANG_SIMPCHINESE} "检测到两份安装（当前用户与本机）。请先卸载其中一个，再重新运行安装程序。"
 LangString DirNotWritable    ${LANG_SIMPCHINESE} "该目录不可写。请换一个目录，或返回上一步选择「为本机所有用户安装」。"
 LangString DirUnsafe         ${LANG_SIMPCHINESE} "不能把磁盘根目录或系统目录作为安装位置（卸载时会递归删除该目录）。请选择它下面的子目录，例如 D:\Apps\MetaControl。"
+LangString UninstallOptionsTitle    ${LANG_SIMPCHINESE} "卸载选项"
+LangString UninstallOptionsSubtitle ${LANG_SIMPCHINESE} "用户数据默认保留"
+LangString DeleteUserDataLabel      ${LANG_SIMPCHINESE} "同时删除用户数据，将删除数据库、会话、智能体、配置、日志和备份。"
+LangString DeleteUserDataWarning    ${LANG_SIMPCHINESE} "此操作不可恢复。"
+LangString DeleteUserDataFailed     ${LANG_SIMPCHINESE} "用户数据未完全删除，请检查目录："
 
 LangString ScopeTitle        ${LANG_ENGLISH} "Installation scope"
 LangString ScopeSubtitle     ${LANG_ENGLISH} "Choose who this installation is for."
@@ -128,6 +143,11 @@ LangString UninstallElevateCanceled ${LANG_ENGLISH} "Cancelled: uninstalling fro
 LangString DualInstall       ${LANG_ENGLISH} "Two installations found (current user and all users). Uninstall one of them, then run the installer again."
 LangString DirNotWritable    ${LANG_ENGLISH} "This folder is not writable. Pick another folder, or go back and choose Install for all users."
 LangString DirUnsafe         ${LANG_ENGLISH} "A drive root or system folder cannot be used as the install location (uninstall would delete it recursively). Pick a subfolder such as D:\Apps\MetaControl."
+LangString UninstallOptionsTitle    ${LANG_ENGLISH} "Uninstall options"
+LangString UninstallOptionsSubtitle ${LANG_ENGLISH} "User data is kept by default"
+LangString DeleteUserDataLabel      ${LANG_ENGLISH} "Also delete user data, including databases, conversations, agents, settings, logs, and backups."
+LangString DeleteUserDataWarning    ${LANG_ENGLISH} "This cannot be undone."
+LangString DeleteUserDataFailed     ${LANG_ENGLISH} "User data was not fully removed. Check the folder: "
 
 Name "${INFO_PRODUCTNAME}"
 !ifndef INSTALLER_OUTFILE
@@ -518,7 +538,121 @@ SectionEnd
 ; 卸载器与安装器同源编译（RequestExecutionLevel user），机器级卸载必须先提权，
 ; 否则删不掉 Program Files。范围以卸载键里的 InstallScope 为准，旧版本没有
 ; 该值时按「键在 HKLM」推断。
+Function un.ResolveUserDataRoot
+    ReadEnvStr $UserDataRoot "OCTOP_HOME"
+    ${If} $UserDataRoot == ""
+        StrCpy $UserDataRoot "$PROFILE\.octop"
+    ${EndIf}
+
+    ; Normalize trailing separators; a drive root is still rejected below.
+    dataRootTrim:
+        StrCpy $R0 "$UserDataRoot" 1 -1
+        ${If} $R0 == "\"
+        ${OrIf} $R0 == "/"
+            StrCpy $UserDataRoot "$UserDataRoot" -1
+            Goto dataRootTrim
+        ${EndIf}
+FunctionEnd
+
+; Returns 1 in $R9 only when the data directory is a safe Octop data root.
+Function un.IsSafeDataRoot
+    StrCpy $R9 "0"
+
+    ${If} $UserDataRoot == ""
+        Return
+    ${EndIf}
+
+    ${GetRoot} "$UserDataRoot" $R8
+    ${If} $R8 == "$UserDataRoot"
+        Return
+    ${EndIf}
+
+    ${If} $UserDataRoot == "$INSTDIR"
+    ${OrIf} $UserDataRoot == "$WINDIR"
+    ${OrIf} $UserDataRoot == "$SYSDIR"
+    ${OrIf} $UserDataRoot == "$PROGRAMFILES64"
+    ${OrIf} $UserDataRoot == "$PROGRAMFILES32"
+    ${OrIf} $UserDataRoot == "$PROFILE"
+    ${OrIf} $UserDataRoot == "$DESKTOP"
+    ${OrIf} $UserDataRoot == "$DOCUMENTS"
+    ${OrIf} $UserDataRoot == "$TEMP"
+        Return
+    ${EndIf}
+
+    ; Require an Octop data marker before deleting the whole root. This avoids
+    ; turning a stale OCTOP_HOME into a recursive delete of an unrelated folder.
+    IfFileExists "$UserDataRoot\octop.db" dataRootMarker
+    IfFileExists "$UserDataRoot\config.json" dataRootMarker
+    Return
+
+    dataRootMarker:
+        ; Never recurse through a junction/symlink data root.
+        System::Call 'kernel32::GetFileAttributesW(w "$UserDataRoot") i .R8'
+        ${If} $R8 == -1
+            Return
+        ${EndIf}
+        IntOp $R8 $R8 & 0x400
+        ${If} $R8 != 0
+            Return
+        ${EndIf}
+
+    StrCpy $R9 "1"
+FunctionEnd
+
+Function un.DeleteUserData
+    Call un.ResolveUserDataRoot
+    IfFileExists "$UserDataRoot\*.*" dataRootPresent
+        DetailPrint "User data directory is missing or empty: $UserDataRoot"
+        Return
+
+    dataRootPresent:
+        Call un.IsSafeDataRoot
+        ${If} $R9 != "1"
+            DetailPrint "User data directory skipped: $UserDataRoot"
+            StrCpy $DataDeleteFailed "1"
+            Return
+        ${EndIf}
+
+    RMDir /r "$UserDataRoot"
+    IfFileExists "$UserDataRoot\*.*" 0 dataDeleted
+        DetailPrint "User data was not fully removed: $UserDataRoot"
+        StrCpy $DataDeleteFailed "1"
+        Return
+
+    dataDeleted:
+        DetailPrint "User data removed: $UserDataRoot"
+FunctionEnd
+
+Function un.OptionsPageCreate
+    ${If} ${Silent}
+        Abort
+    ${EndIf}
+
+    !insertmacro MUI_HEADER_TEXT "$(UninstallOptionsTitle)" "$(UninstallOptionsSubtitle)"
+    nsDialogs::Create 1018
+    Pop $0
+    ${If} $0 == error
+        Abort
+    ${EndIf}
+
+    ; Checkbox defaults to unchecked: user data is kept unless explicitly opted in.
+    ${NSD_CreateCheckbox} 0 0 100% 30u "$(DeleteUserDataLabel)"
+    Pop $DeleteUserDataCheckbox
+    ${NSD_CreateLabel} 12u 38u 100% 18u "$(DeleteUserDataWarning)"
+    Pop $0
+
+    nsDialogs::Show
+FunctionEnd
+
+Function un.OptionsPageLeave
+    ${NSD_GetState} $DeleteUserDataCheckbox $0
+    StrCpy $DeleteUserData "$0"
+FunctionEnd
+
 Function un.onInit
+    StrCpy $DeleteUserData "0"
+    StrCpy $DataDeleteFailed "0"
+
     ; 卸载器没有语言选择框：从注册表恢复安装时选过的语言（宏只能放在函数里）。
     !insertmacro MUI_UNGETLANGUAGE
     SetRegView 64
@@ -595,12 +729,12 @@ Section "uninstall"
     Sleep 800
 
     ; The portable runtime is a program asset (not user data), remove it too.
-    ; Everything else under .octop (agents, DB, backups) is kept by design.
-    ReadEnvStr $0 "OCTOP_HOME"
-    ${If} $0 == ""
-        StrCpy $0 "$PROFILE\.octop"
+    ; Everything else under .octop (agents, DB, backups) is kept by default.
+    Call un.ResolveUserDataRoot
+    RMDir /r "$UserDataRoot\portable"
+    ${If} $DeleteUserData == "1"
+        Call un.DeleteUserData
     ${EndIf}
-    RMDir /r "$0\portable"
 
     ; 用户级安装可能把 exe 副本放在漫游目录；机器级下 $AppData 指向 ProgramData，
     ; 那里不该由卸载器动。
@@ -627,6 +761,14 @@ Section "uninstall"
     SetRegView 64
     DeleteRegKey HKCU "Software\MetaControl\${INFO_PRODUCTNAME}"
     DeleteRegKey /ifempty HKCU "Software\MetaControl"
+
+    ${If} $DeleteUserData == "1"
+    ${AndIf} $DataDeleteFailed == "1"
+        IfSilent dataDeleteFailedSilent
+            MessageBox MB_ICONEXCLAMATION "$(DeleteUserDataFailed)$UserDataRoot"
+        dataDeleteFailedSilent:
+            SetErrorLevel 1
+    ${EndIf}
 
     !insertmacro wails.deleteUninstaller
 SectionEnd

@@ -20,11 +20,11 @@
 
 | 项 | 来源 |
 |---|---|
-| 主版本 | `pyproject.toml` 的 `version`，例如 `0.11.1206` |
+| 主版本 | `pyproject.toml` 的 `version`，例如 `0.11.1209` |
 | 绿包 `octop_version` | `package.sh` 从 `pyproject.toml` 生成 |
 | 绿包 `build_id` | `package.sh` 从 `GITHUB_SHA` / git commit 生成；本地脏工作区带 `-dirty` |
 | 安装器 `INFO_PRODUCTVERSION` | `stamp_version.py nsis-defines` 生成 |
-| 安装器 `INFO_FILEVERSION` | 同上，映射为 `0.11.1206.0` |
+| 安装器 `INFO_FILEVERSION` | 同上，映射为 `0.11.1209.0` |
 | 文件名 | 从同一个版本号生成 |
 
 不要手改 `VERSION.txt` 或 `version_defines.nsh`。
@@ -224,7 +224,7 @@ wails3 task package ARCH=amd64 VERSION=$VERSION `
 ```
 
 实测：b21 135.5s；b23 约 150s；b24（含内置模型）125.3s。
-新版本号示例：安装器产物为 `desktop\src\bin\元控智能-desktop-windows-amd64-0.11.1206.exe`。
+新版本号示例：安装器产物为 `desktop\src\bin\元控智能-desktop-windows-amd64-0.11.1209.exe`。
 
 **只改安装器时可以抄近路**：跳过第 0–8 步，直接拿现成绿包的 zip 跑这一条命令即可；`PORTABLE_ZIP` 是相对 `desktop\src` 的路径。
 
@@ -238,6 +238,7 @@ wails3 task package ARCH=amd64 VERSION=$VERSION `
 | 「所有用户」 | 装到 `%PROGRAMFILES64%\MetaControl`，未提权时 `runas` 自我重启，用户取消 UAC 则退出 |
 | 登记 | 卸载键里多一个 `InstallScope`（`user` / `machine`），卸载器据此决定要不要提权 |
 | 升级 | 沿用原范围与原目录，弹出覆盖升级确认框（旧版本 → 新版本、目录）；选“否”退出，选“是”继续；日期版本低于已安装版本时拒绝降级。不显示范围/目录选择页 |
+| 卸载选项 | 交互卸载显示“卸载选项”页；默认不勾选，勾选后删除 `.octop` 用户数据，不勾选只删除 `portable`；静默 `/S` 默认保留数据 |
 | zip 校验 | `stage:portable` 会用 `check_portable_zip.py` 校验 `PORTABLE_ZIP` 的 `octop_version` 必须等于 `VERSION` |
 | 静默 | `/S` 默认机器级；`/currentuser`、`/allusers` 覆盖；已有安装时冲突参数被忽略 |
 
@@ -279,7 +280,10 @@ git checkout -- desktop/src/go.mod
 | 默认安装范围 | 全新机器双击：范围页默认选中「仅为我安装（推荐）」，装完落在 `%LOCALAPPDATA%\Programs\MetaControl`，HKCU 有 `InstallScope=user`，个人开始菜单 + 桌面有快捷方式，`Program Files` 无目录 |
 | 「所有用户」安装 | 弹一次 UAC；落在 `C:\Program Files\MetaControl`，HKLM 有 `InstallScope=machine`，公共桌面 + 所有用户开始菜单有快捷方式，个人侧没有 |
 | 双份检测 | 人为造出 HKCU + HKLM 两份**指向不同目录**的登记 → 安装器提示并退出（静默退出码 66），不改动任何一份 |
-| 卸载清理 | 卸载后安装目录、对应范围的快捷方式与注册表键清空；`%USERPROFILE%\.octop` 的数据保留，`portable` 删除 |
+| 卸载清理（不勾选） | 卸载后安装目录、对应范围的快捷方式与注册表键清空；`%USERPROFILE%\.octop` 的数据保留，`portable` 删除 |
+| 卸载清理（勾选） | 交互卸载勾选“同时删除用户数据”后，`.octop` 数据根目录删除；安装目录、快捷方式、注册表同样清空 |
+| 卸载安全边界 | `OCTOP_HOME` 指向盘符根/系统目录/`$INSTDIR`、缺少 `octop.db`/`config.json`、reparse point 时拒绝删除数据并保留；程序卸载继续，退出码为 1 |
+| 静默卸载 | `/S` 不显示卸载选项页，默认保留用户数据；只删除 `portable` 和程序文件 |
 
 ## 5. 归档规矩（有血的教训）
 
