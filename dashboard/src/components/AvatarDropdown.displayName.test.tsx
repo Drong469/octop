@@ -14,11 +14,8 @@ vi.mock("react-router-dom", () => ({
   useNavigate: () => navigateMock,
 }));
 
-vi.mock("../hooks/useUserRole", () => ({
-  useUserRole: () => "user",
-}));
-
 vi.mock("./ThemeSwitcher", () => ({ default: () => null }));
+vi.mock("./CurrentVersionBadge", () => ({ default: () => null }));
 
 vi.mock("../pages/Admin/Users/ProfileAvatar", () => ({
   ProfileAvatar: () => <span data-testid="profile-avatar" />,
@@ -45,7 +42,8 @@ describe("AvatarDropdown menu (008)", () => {
     await view.click(screen.getByRole("button", { name: /Ada/ }));
 
     expect(screen.getByText("@ada")).toBeInTheDocument();
-    expect(screen.getByText("account.roleUser")).toBeInTheDocument();
+    expect(screen.queryByText("account.roleUser")).toBeNull();
+    expect(screen.queryByText("account.roleAdmin")).toBeNull();
   });
 
   it("opens the settings center instead of the old account drawer", async () => {

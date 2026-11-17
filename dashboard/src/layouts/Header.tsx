@@ -1,7 +1,6 @@
 import { Layout } from "antd";
 import { Menu as MenuIcon } from "lucide-react";
 import PwaInstallPrompt from "../components/PwaInstallPrompt";
-import CurrentVersionBadge from "../components/CurrentVersionBadge";
 import { useTheme } from "../context/ThemeContext";
 import { typeSize } from "../utils/mobileTypeScale";
 
@@ -88,17 +87,6 @@ export default function Header({ onToggle, isMobile }: HeaderProps) {
             display: "block",
           }}
         />
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 4,
-            minWidth: 0,
-            flexShrink: 1,
-          }}
-        >
-          <CurrentVersionBadge isMobile />
-        </div>
       </div>
 
       <div

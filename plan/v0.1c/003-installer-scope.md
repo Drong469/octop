@@ -1,6 +1,6 @@
-# 003 · 安装包安装范围（仅为我安装 / 本机所有用户）
+﻿# 003 · 安装包安装范围（仅为我安装 / 本机所有用户）
 
-**状态：** 已实施；0.11.1204 安装器已构建，待实机验证；arm64 升级路径待验证（2026-11-12 更新）
+**状态：** 已实施；0.11.1206 安装器已构建，待实机验证；arm64 升级路径待验证（2026-11-12 更新）
 **关联：** R21；ADR 009（版本号与升级语义）；脚本 `desktop/src/build/windows/nsis/project.nsi`、`wails_tools.nsh`
 
 ## 背景
@@ -98,9 +98,9 @@
 - **两个脚本必须是 UTF-8 BOM**：`Unicode true` 下无 BOM 会报 `Bad text encoding: project.nsi:N`，用工具改完文件要确认 BOM 还在。
 - **`wails3 task package` 会改写 `desktop/src/go.mod`**：出包后 `git checkout -- desktop/src/go.mod`。
 - **版本号按 `.codebuddy/rules/版本号规则.mdc` 递增**：安装器与绿包使用同一个 `0.MM.DDNN` 版本，不再使用 b23/b24 批次覆盖同名。
-- **绿包已重打（2026-11-05）**：b23 历史记录保留。当前新规则从 `0.11.1201` 开始，当前包为 `0.11.1204`；`VERSION.txt` 同时写 `build_id`，同版本重打也必须更换 build_id。
+- **绿包已重打（2026-11-05）**：b23 历史记录保留。当前新规则从 `0.11.1201` 开始，当前包为 `0.11.1206`；`VERSION.txt` 同时写 `build_id`，同版本重打也必须更换 build_id。
 
 ## 参考资料
 
 - 现有安装流程：`plan/runbooks/build-windows-amd64.md`
-- 历史产物归档：`desktop/src/bin/new/v0.1c/元控智能-desktop-windows-amd64-0.1.0-b23.exe`；新规则产物使用 `0.11.1204`。
+- 历史产物归档：`desktop/src/bin/new/v0.1c/元控智能-desktop-windows-amd64-0.1.0-b23.exe`；新规则产物使用 `0.11.1206`。

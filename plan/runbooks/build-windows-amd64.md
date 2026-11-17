@@ -20,11 +20,11 @@
 
 | 项 | 来源 |
 |---|---|
-| 主版本 | `pyproject.toml` 的 `version`，例如 `0.11.1204` |
+| 主版本 | `pyproject.toml` 的 `version`，例如 `0.11.1206` |
 | 绿包 `octop_version` | `package.sh` 从 `pyproject.toml` 生成 |
 | 绿包 `build_id` | `package.sh` 从 `GITHUB_SHA` / git commit 生成；本地脏工作区带 `-dirty` |
 | 安装器 `INFO_PRODUCTVERSION` | `stamp_version.py nsis-defines` 生成 |
-| 安装器 `INFO_FILEVERSION` | 同上，映射为 `0.11.1204.0` |
+| 安装器 `INFO_FILEVERSION` | 同上，映射为 `0.11.1206.0` |
 | 文件名 | 从同一个版本号生成 |
 
 不要手改 `VERSION.txt` 或 `version_defines.nsh`。
@@ -224,7 +224,7 @@ wails3 task package ARCH=amd64 VERSION=$VERSION `
 ```
 
 实测：b21 135.5s；b23 约 150s；b24（含内置模型）125.3s。
-新版本号示例：安装器产物为 `desktop\src\bin\元控智能-desktop-windows-amd64-0.11.1204.exe`。
+新版本号示例：安装器产物为 `desktop\src\bin\元控智能-desktop-windows-amd64-0.11.1206.exe`。
 
 **只改安装器时可以抄近路**：跳过第 0–8 步，直接拿现成绿包的 zip 跑这一条命令即可；`PORTABLE_ZIP` 是相对 `desktop\src` 的路径。
 

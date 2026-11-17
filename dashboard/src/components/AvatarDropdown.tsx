@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { Tag, Divider, Tooltip, Popover } from "antd";
+import { Divider, Tooltip, Popover } from "antd";
 
 import {
   ChevronDown,
@@ -12,17 +12,14 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { useUserRole } from "../hooks/useUserRole";
 import ThemeSwitcher from "./ThemeSwitcher";
+import CurrentVersionBadge from "./CurrentVersionBadge";
 import type { OctopUser } from "../api/modules/auth";
 // 008: layout picker retired — imports kept for the commented section above.
 // import { useLayoutMode } from "../context/LayoutModeContext";
 // import type { LayoutMode } from "../layouts/layoutModeStorage";
 // import { userCan } from "../utils/permissions"; // 品牌防泄露：随检查更新入口一起注释（恢复则取消注释）
-import {
-  buildSettingsNav,
-  canAccessSettings,
-} from "../layouts/settingsNav";
+import { buildSettingsNav, canAccessSettings } from "../layouts/settingsNav";
 import { ProfileAvatar } from "../pages/Admin/Users/ProfileAvatar";
 import styles from "./AvatarDropdown.module.less";
 
@@ -51,13 +48,9 @@ export default function AvatarDropdown({
 }: AvatarDropdownProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const role = useUserRole();
   // 008: layout picker retired (see the commented section in settingsBody).
   // const { layoutMode, setLayoutMode } = useLayoutMode();
   const [menuOpen, setMenuOpen] = useState(false);
-
-  const roleLabel =
-    role === "admin" ? t("account.roleAdmin") : t("account.roleUser");
 
   const displayName = user?.display_name || user?.username || "—";
 
@@ -91,12 +84,6 @@ export default function AvatarDropdown({
       <div className={styles.menuHeader}>
         <div className={styles.menuHeaderTop}>
           <span className={styles.menuDisplayName}>{displayName}</span>
-          <Tag
-            color={role === "admin" ? "blue" : "default"}
-            className={styles.roleTag}
-          >
-            {roleLabel}
-          </Tag>
         </div>
         {user?.username && (
           <span className={styles.menuHandle}>@{user.username}</span>
@@ -145,6 +132,8 @@ export default function AvatarDropdown({
         <Settings2 size={16} strokeWidth={1.8} />
         <span>{t("settingsCenter.title")}</span>
       </button>
+
+      <CurrentVersionBadge />
 
       {/* Setups here are single-account per machine: the password is generated
           at install time and auto-login handles the session, so exposing
@@ -207,7 +196,6 @@ export default function AvatarDropdown({
         </span>
       </Tooltip>
     );
-
 
   return (
     <Popover
