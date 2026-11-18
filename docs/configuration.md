@@ -1,12 +1,12 @@
 # Configuration
 
-Octop stores all of its state under `~/.octop/`. The directory is created
+Octop stores all of its state under `~/.metactl/`. The directory is created
 on first server start (or by `octop init` / `octop run`).
 
 ## Filesystem layout
 
 ```
-~/.octop/
+~/.metactl/
 ├── config.json              # process-level settings (host, port, CORS, DB, TLS, …)
 ├── env                      # optional dotenv (OCTOP_DATABASE_*, API keys, …); loaded at server start
 ├── octop.db                 # SQLite — users, agents, providers, sessions, audit
@@ -37,7 +37,7 @@ file are left alone). Every running agent inherits those keys:
   injects `OCTOP_AGENT_ID`, `OCTOP_AUTH_DIR` (under `{workspace}/.octop/auth`
   for new agents; legacy agents keep `{workspace}/.octop-auth`),
   and `OCTOP_HOME` into shell/sandbox env.
-- **Docker sandbox** — re-reads `~/.octop/env` on execute, plus workspace `.env`
+- **Docker sandbox** — re-reads `~/.metactl/env` on execute, plus workspace `.env`
   and a minimal `PATH` (not the full host environment). Admin `PATH`/`HOME`
   cannot override the container toolchain; workspace `.env` may set `PATH`.
 - **Web search tools** (Tavily, Brave, …) register at agent start from process
@@ -121,7 +121,7 @@ Notes:
   `client_max_body_size`). Agent workspace file upload, plugin ZIPs,
   and backup archives use separate limits and are not this setting.
 - `plugins.<id>.enabled` is the **global** plugin switch (Dashboard Admin →
-  Plugins). Bundled plugins are copied into `~/.octop/plugins/` on init and
+  Plugins). Bundled plugins are copied into `~/.metactl/plugins/` on init and
   server start with `enabled: false`. `bundled_plugins_seeded` lists ids
   already offered so uninstall does not come back on the next start.
 
@@ -132,7 +132,7 @@ Each variable, when set, takes precedence over the matching key in
 
 | Variable | Type | Default | Effect |
 |----------|------|---------|--------|
-| `OCTOP_HOME` | path | `~/.octop` | Install root (DB, secrets, workspaces, plugins) |
+| `OCTOP_HOME` | path | `~/.metactl` | Install root (DB, secrets, workspaces, plugins) |
 | `OCTOP_BIND_HOST` | string | `127.0.0.1` | Listen address (use `0.0.0.0` for LAN access) |
 | `OCTOP_PORT` | int | `8088` | Listen port (`0`–`65535`; `0` asks the OS for a free port) |
 | `OCTOP_LOG_LEVEL` | string | `info` | One of `debug` `info` `warning` `error` |
@@ -178,7 +178,7 @@ configured backend at boot.
 **Docker Compose:** put `OCTOP_DATABASE_*` in `docker/.env` *and* ensure
 they are listed under `environment:` in `docker/docker-compose.yml`
 (Compose uses `.env` for interpolation only; unset keys do not enter the
-container). Writing the same keys to the mounted `~/.octop/env` also works.
+container). Writing the same keys to the mounted `~/.metactl/env` also works.
 
 ### Agent memory vs control plane
 
@@ -232,7 +232,7 @@ runs the same migrations + admin creation without the HTTP wizard.
 ## Secrets
 
 The JWT secret is generated on first start and stored in
-`~/.octop/secrets/jwt_secret`. Rotate it with:
+`~/.metactl/secrets/jwt_secret`. Rotate it with:
 
 ```bash
 octop admin rotate-jwt-secret

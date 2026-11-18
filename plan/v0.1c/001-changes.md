@@ -13,6 +13,8 @@
 | `005-knowledge-embedding-bundled.md` | 嵌入模型与依赖随 Windows 绿包内置：查找顺序、离线加载、失败归因、打包与 CI 接线 |
 | `006-local-model-panel-bugs.md` | 本地模型面板四处缺陷：inline 判定、`local_models` 语义、预设示例模型、失败静默 |
 | `007-llamacpp.md` | 本地推理引擎 llama.cpp 接入：router 模式实测、上下文下限、方案决策与交付边界 |
+| `008-uninstall-user-data-option.md` | Windows 卸载器“可选删除用户数据”：方案、边界与验收矩阵 |
+| `009-brand-path-rename.md` | 数据根目录去 Octop 品牌：`~/.octop` → `~/.metactl`、首次启动迁移、卸载器双根、文件名与前端路径标记 |
 
 ## 1. 使用规则
 

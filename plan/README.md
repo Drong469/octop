@@ -13,6 +13,7 @@
 - 想知道某个方案为什么被否 → `adr/`
 - 想发版 → `runbooks/`
 - 想看本期在做什么 → `v0.1c/`
+- 想知道某个上游包的坑和要不要升级 → `upstream/`
 
 ## 新增文档放哪
 
@@ -22,6 +23,7 @@
 | 某块现在怎么工作 | `architecture/` | `startup.md` 的启动链路与实测 |
 | 怎么打包、怎么测、怎么发 | `runbooks/` | `build-windows-arm64.md` |
 | 本版本的过程记录（会过期） | 当前版本目录，如 `v0.1c/` | `001-xxx.md` |
+| 上游依赖的缺陷与升级评估 | `upstream/` | `2026-11-18-harness-console-decode.md` |
 
 四条硬规则：
 

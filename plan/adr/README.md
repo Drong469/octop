@@ -13,6 +13,7 @@
 | [007](007-model-param-metadata.md) | 模型参数由本地元数据表预填，不从远程取也不推断 | Accepted | 2026-11-04 |
 | [008](008-embedding-model-bundled.md) | 嵌入模型与运行时随包内置，不再要求用户下载 | Accepted | 2026-11-06 |
 | [009](009-versioning-and-upgrade.md) | 版本号用日期构建号 + build_id，安装器显示升级确认并强制替换运行时 | Accepted | 2026-11-12 |
+| [010](010-brand-path-rename.md) | 用户可见数据目录改为 `~/.metactl`，老数据在首次启动时整体改名迁移 | Accepted | 2026-11-18 |
 
 ## 怎么写
 

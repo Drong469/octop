@@ -14,6 +14,7 @@
 - 模型设置新增 llama.cpp 本地运行时：卡片展示服务状态与模型数量，打开卡片时从引擎同步模型；服务地址在配置页编辑，本地运行时不再显示占位 API Key
 
 ### 变更
+- 数据目录去 Octop 品牌：`~/.octop` → `~/.metactl`，库与日志改 `metactl.db` / `metactl.log`；旧版首次启动自动迁移（目录改名，失败则复制并保留旧目录），`~/.octop-browser` 一并善后；卸载器同时处理新旧两个根
 - 阿里云百炼收敛为「阿里云百炼 API」与「阿里云百炼 Token 套餐」两个站点，移除国际站与 Coding 站点；预置 Qwen3.8 Max / Qwen3.7 Plus / Qwen3.8 Flash / Qwen3 Coder Plus / Qwen3 VL Plus，API 站额外保留 Qwen Long
 - 火山方舟 API 预置更新为当前在用模型（Doubao Seed 2.1 / 2.0 LTS、GLM-5.3 Flash、DeepSeek V4.1、Kimi K3.1），移除已下线或不存在的旧 ID；拉取模型时补齐上下文、输出、模态与思考参数
 - 聊天界面隐藏终端与浏览器快捷入口（桌面悬浮栏、移动端工具栏、Dock 菜单、消息提示），可通过 `chatQuickEntries.ts` 恢复
