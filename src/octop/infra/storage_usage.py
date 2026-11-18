@@ -23,7 +23,7 @@ _DIR_BUCKETS: tuple[tuple[str, str], ...] = (
     ("plugins", "plugins"),
     ("logs", "logs"),
 )
-_DB_PREFIX = "octop.db"
+_DB_PREFIX = "metactl.db"
 
 BUCKET_KEYS: tuple[str, ...] = tuple(key for _, key in _DIR_BUCKETS) + (
     "database",

@@ -180,6 +180,10 @@ func (a *App) boot() {
 		return
 	}
 	a.setStatus(desktopText(locale, copyStatusCheckingRuntime))
+	if err := migrateHome(locale, a.setStatus); err != nil {
+		a.setStatus(err.Error())
+		return
+	}
 	if err := ensurePortable(locale, a.setStatus); err != nil {
 		a.setStatus(err.Error())
 		return
@@ -375,6 +379,12 @@ func (a *App) requestQuit() {
 }
 
 func main() {
+	// Migrate before the settings file is read: desktop-settings.json moves with
+	// the data root, and loading first would fall back to defaults and later
+	// overwrite the migrated values. boot() retries with a status line if this
+	// best-effort pass fails.
+	_ = migrateHome(LocaleEN, nil)
+
 	store := &settingsStore{cur: loadSettings()}
 	api := &App{
 		store: store,

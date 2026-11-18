@@ -130,7 +130,7 @@ def delaycompress_rotated_logs(
         return
     plains = [
         entry
-        for entry in log_dir.glob("octop.log.*")
+        for entry in log_dir.glob("metactl.log.*")
         if entry.is_file() and not entry.name.endswith(".gz")
     ]
     if not plains:
@@ -180,7 +180,7 @@ def _build_log_handler(
         max_bytes=max_bytes,
         compress_rotated=compress_rotated,
     )
-    # Rotated files get a date suffix, e.g. octop.log.2026-07-16
+    # Rotated files get a date suffix, e.g. metactl.log.2026-07-16
     handler.suffix = "%Y-%m-%d"
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)-5s %(name)s — %(message)s"))
     return handler
@@ -196,7 +196,7 @@ def _purge_stale_logs(log_dir: Path, retention_days: int) -> None:
     if retention_days <= 0:
         return
     cutoff = time.time() - retention_days * 86400
-    for entry in log_dir.glob("octop.log.*"):
+    for entry in log_dir.glob("metactl.log.*"):
         if entry.is_file() and entry.stat().st_mtime < cutoff:
             with suppress(OSError):
                 entry.unlink()
@@ -678,7 +678,7 @@ class OctopServer:
         log_dir.mkdir(parents=True, exist_ok=True)
         log_path = self.paths.log
 
-        # Migrate the legacy single-file log (~/.octop/octop.log) into the new logs dir.
+        # Migrate the legacy single-file log (~/.metactl/octop.log) into the new logs dir.
         legacy = self.paths.root / "octop.log"
         if legacy.exists() and not log_path.exists():
             with suppress(OSError):

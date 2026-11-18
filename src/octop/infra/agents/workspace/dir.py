@@ -35,6 +35,7 @@ from octop.infra.utils.paths import PathLayout
 
 DEFAULT_SYSTEM_FILES_PATH = ".octop"
 SCOPED_WORKSPACE_DIRNAME = "workspaces"
+LEGACY_HOME_DIRNAME = ".octop"
 
 _WINDOWS_HOST_PATH_RE = re.compile(r"^(?:[A-Za-z]:[/\\]|\\\\|//)")
 # Drive-letter root (C:/, C:\, D:) — Windows counterpart of POSIX ``/``.
@@ -577,6 +578,36 @@ def skills_discovery_roots(workspace_dir: Path) -> list[Path]:
     return [workspace_dir / DEFAULT_SYSTEM_FILES_PATH / "skills", workspace_dir / "skills"]
 
 
+def normalize_legacy_workspace_dir(cfg: dict[str, Any] | None, *, paths: PathLayout) -> bool:
+    """Point a persisted ``workspace_dir`` at the renamed data root.
+
+    Builds before the data-root rename stored ``<home>/.octop/agents/<id>``.
+    That path is gone afterwards, and anything that mkdirs it (start, seeding,
+    memory) would quietly resurrect the old directory, so the value is rewritten
+    once and the caller persists it. Returns True when the value changed.
+    """
+    if not isinstance(cfg, dict):
+        return False
+    raw = cfg.get("workspace_dir")
+    if not isinstance(raw, str) or not raw.strip():
+        return False
+    remainder = _legacy_root_remainder(raw.strip(), Path.home() / LEGACY_HOME_DIRNAME)
+    if remainder is None:
+        return False
+    cfg["workspace_dir"] = str(paths.root / remainder) if remainder else str(paths.root)
+    return True
+
+
+def _legacy_root_remainder(text: str, legacy_root: Path) -> str | None:
+    """Return the part of *text* below *legacy_root*, or None when not under it."""
+    norm_text = os.path.normcase(os.path.abspath(text))
+    norm_root = os.path.normcase(os.path.abspath(legacy_root))
+    prefix = norm_root + os.sep
+    if not norm_text.startswith(prefix):
+        return None
+    return text[len(prefix) :]
+
+
 def workspace_dir_from_config_json(
     config_json: str | None,
     *,
@@ -589,6 +620,9 @@ def workspace_dir_from_config_json(
     except (json.JSONDecodeError, TypeError):
         parsed = {}
     cfg = parsed if isinstance(parsed, dict) else {}
+    # Read-only callers (backup, CLI, cleanup) have no repo handle to persist the
+    # fix, so normalize in memory: nothing here may mkdir the pre-rename root.
+    normalize_legacy_workspace_dir(cfg, paths=paths)
     return workspace_dir_from_config(cfg, paths=paths, agent_id=agent_id, ensure=ensure)
 
 

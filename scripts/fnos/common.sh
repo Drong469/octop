@@ -444,7 +444,7 @@ octop_env_set() {
 #
 # 旧 FPK 把 compose 绑到 /var/apps/octop/share/octop/data（单数 share，且
 # 不是 @appshare）。应用中心重启 / 重建容器后该目录被清空或未挂载，
-# entrypoint 看不到 octop.db 就再次 init，表现为「每次重启都要重新配置」。
+# entrypoint 看不到 metactl.db 就再次 init，表现为「每次重启都要重新配置」。
 # 官方 docker-project 在 compose up 时注入 TRIM_DATA_SHARE_PATHS
 # （一般为 /volX/@appshare/octop/data）；本地版回调也读同一变量。
 # ---------------------------------------------------------------------------
@@ -490,21 +490,30 @@ octop_data_share_dir() {
     printf '%s' "/var/apps/${app}/shares/${share_name}"
 }
 
-# 旧绑定目录里若有 octop.db / config.json，迁到 share/.octop（不覆盖已有库）。
+# 旧绑定目录里若有 metactl.db / octop.db / config.json，迁到 share/.metactl（不覆盖已有库）。
 octop_migrate_legacy_docker_data() {
-    local dest="$1" src home
+    local dest="$1" src home sfx
     src="$(octop_legacy_docker_data_dir)"
     [ -n "$dest" ] || return 0
-    home="${dest}/.octop"
+    home="${dest}/.metactl"
     mkdir -p "$home"
     [ -d "$src" ] || return 0
     [ "$src" = "$home" ] && return 0
     [ "$src" = "$dest" ] && return 0
-    if [ -f "${home}/octop.db" ]; then
+    if [ -f "${home}/metactl.db" ] || [ -f "${home}/octop.db" ]; then
         return 0
     fi
-    if [ -f "${src}/octop.db" ] || [ -f "${src}/config.json" ]; then
+    if [ -f "${src}/metactl.db" ] || [ -f "${src}/octop.db" ] || [ -f "${src}/config.json" ]; then
         cp -a "${src}/." "${home}/" 2>/dev/null || true
+        # 旧目录里的库叫 octop.db，新版本只认 metactl.db；三件套一起改名。
+        if [ ! -f "${home}/metactl.db" ] && [ -f "${home}/octop.db" ]; then
+            for sfx in "" "-wal" "-shm"; do
+                mv -f "${home}/octop.db${sfx}" "${home}/metactl.db${sfx}" 2>/dev/null || true
+            done
+            if [ -f "${home}/config.json" ]; then
+                sed -i 's/"sqlite_path"[[:space:]]*:[[:space:]]*"octop\.db"/"sqlite_path": "metactl.db"/' "${home}/config.json" 2>/dev/null || true
+            fi
+        fi
         echo "[octop] 已将旧数据目录 ${src} 迁移到 ${home}" > "${TRIM_TEMP_LOGFILE:-/dev/null}" 2>/dev/null || true
     fi
 }
@@ -526,7 +535,7 @@ octop_sync_fnos_compose() {
     local compose="$1" data_dir="$2" env_file="${3:-}" bind tmp line in_env_file=0
     [ -f "$compose" ] || return 0
     [ -n "$data_dir" ] || return 0
-    bind="${data_dir}/.octop"
+    bind="${data_dir}/.metactl"
     mkdir -p "$bind"
     tmp="${compose}.tmp.$$"
     : > "$tmp"
@@ -548,8 +557,8 @@ octop_sync_fnos_compose() {
             esac
         fi
         case "$line" in
-            *":/data/.octop"*)
-                printf '      - "%s:/data/.octop"\n' "$bind" >> "$tmp"
+            *":/data/.metactl"*)
+                printf '      - "%s:/data/.metactl"\n' "$bind" >> "$tmp"
                 ;;
             *"/fnos-boot.sh:"*)
                 printf '      - "%s/fnos-boot.sh:/usr/local/bin/fnos-boot.sh:ro"\n' "$data_dir" >> "$tmp"
@@ -611,17 +620,17 @@ octop_restore_docker_env() {
 octop_mark_fnos_passwd_pending() {
     local data_dir="$1"
     [ -n "$data_dir" ] || return 0
-    mkdir -p "${data_dir}/.octop"
-    : > "${data_dir}/.octop/.fnos-apply-wizard-password"
+    mkdir -p "${data_dir}/.metactl"
+    : > "${data_dir}/.metactl/.fnos-apply-wizard-password"
 }
 
-# 向导凭据落到 data-share（不进 .octop，避免 published init 因目录非空失败）。
+# 向导凭据落到 data-share（不进 .metactl，避免 published init 因目录非空失败）。
 # 容器用 fnos-boot.sh 读取后 init；仅待处理标记或首次遗留同步时才 passwd。
 octop_write_fnos_bootstrap() {
     local data_dir="$1" username="${2:-admin}" password="$3" display="${4:-}" email="${5:-}"
     [ -n "$data_dir" ] || return 0
     [ -n "$password" ] || return 0
-    mkdir -p "$data_dir" "${data_dir}/.octop"
+    mkdir -p "$data_dir" "${data_dir}/.metactl"
     cat > "${data_dir}/fnos-admin.env" << EOF
 OCTOP_ADMIN_USERNAME=${username}
 OCTOP_DEFAULT_PASSWORD=${password}
@@ -633,7 +642,7 @@ EOF
 #!/bin/bash
 set -euo pipefail
 export HOME="${HOME:-/data}"
-export OCTOP_HOME="${OCTOP_HOME:-${HOME}/.octop}"
+export OCTOP_HOME="${OCTOP_HOME:-${HOME}/.metactl}"
 PORT="${OCTOP_PORT:-8088}"
 USER_NAME="${OCTOP_ADMIN_USERNAME:-admin}"
 PASSWORD="${OCTOP_DEFAULT_PASSWORD:-}"
@@ -656,7 +665,7 @@ fi
 mkdir -p "$OCTOP_HOME"
 PENDING="${OCTOP_HOME}/.fnos-apply-wizard-password"
 APPLIED="${OCTOP_HOME}/.fnos-wizard-password-applied"
-if [ ! -f "${OCTOP_HOME}/octop.db" ]; then
+if [ ! -f "${OCTOP_HOME}/metactl.db" ]; then
     echo "[fnos-boot] 首次初始化，使用安装向导密码 ..."
     if [ -n "$DISPLAY_NAME" ]; then
         octop init --yes \
@@ -668,7 +677,7 @@ if [ ! -f "${OCTOP_HOME}/octop.db" ]; then
             --admin-username "$USER_NAME" \
             --admin-password "$PASSWORD"
     fi
-    if [ ! -f "${OCTOP_HOME}/octop.db" ]; then
+    if [ ! -f "${OCTOP_HOME}/metactl.db" ]; then
         echo "[fnos-boot] 初始化失败，未创建数据库。请查看上方日志后重启应用。" >&2
         exit 1
     fi
@@ -716,7 +725,7 @@ octop_prepare_docker_persist() {
     local env_file="$1" data_dir compose
     octop_restore_docker_env "$env_file"
     data_dir="$(octop_data_share_dir octop/data)"
-    mkdir -p "${data_dir}/.octop"
+    mkdir -p "${data_dir}/.metactl"
     octop_migrate_legacy_docker_data "$data_dir"
     octop_env_set "$env_file" TRIM_DATA_SHARE_PATHS "$data_dir"
     octop_env_set "$env_file" OCTOP_DATA "$data_dir"

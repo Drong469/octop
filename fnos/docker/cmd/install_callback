@@ -61,7 +61,7 @@ chmod 600 "$ENV_FILE"
 octop_persist_docker_env "$ENV_FILE"
 octop_write_fnos_bootstrap "$DATA_DIR" "$ADMIN_USER" "$ADMIN_PASS" "$ADMIN_DISPLAY" "$ADMIN_EMAIL"
 octop_distribute_docker_env "$ENV_FILE" "$DATA_DIR"
-if [ -f "${DATA_DIR}/.octop/octop.db" ]; then
+if [ -f "${DATA_DIR}/.metactl/metactl.db" ]; then
     octop_mark_fnos_passwd_pending "$DATA_DIR"
 fi
 echo "[octop] 已写入配置: $ENV_FILE（data-share=${DATA_DIR}）" > "${TRIM_TEMP_LOGFILE:-/dev/null}" 2>/dev/null || true

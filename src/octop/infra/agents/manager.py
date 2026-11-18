@@ -1217,7 +1217,35 @@ class AgentManager:
         row = self._repos.agent_repo.get(agent_id)
         if row is None:
             return {}
+        if self._migrate_legacy_workspace_dir(row):
+            row = self._repos.agent_repo.get(agent_id)
+            if row is None:
+                return {}
         return self._agent_config_dict(row)
+
+    def _migrate_legacy_workspace_dir(self, row: AgentRow) -> bool:
+        """Rewrite a ``workspace_dir`` still pointing at the pre-rename ~/.octop.
+
+        Runs before any host mkdir so the stale path is never recreated. The
+        original ``config_json`` keys are preserved — only the one value changes.
+        """
+        from octop.infra.agents.workspace.dir import (  # noqa: PLC0415
+            normalize_legacy_workspace_dir,
+        )
+
+        raw = parse_config_json(row.config_json)
+        if not normalize_legacy_workspace_dir(raw, paths=self._paths):
+            return False
+        self._repos.agent_repo.update_config(
+            row.agent_id,
+            config_json=json.dumps(raw, ensure_ascii=False),
+        )
+        logger.info(
+            "Agent %s workspace_dir follows the data root move: %s",
+            row.agent_id,
+            raw.get("workspace_dir"),
+        )
+        return True
 
     def persist_harness_config(self, agent_id: str, cfg: dict[str, Any], **extra: Any) -> None:
         """Write harness keys to ``config_json`` and lift leftover profile fields.
@@ -3433,6 +3461,7 @@ class AgentManager:
         from octop.infra.utils.browser_media import (  # noqa: PLC0415
             agent_outbound_screenshots_dir,
             configure_browser_profiles_dir,
+            configure_browser_record_replay_dir,
             configure_browser_screenshots_dir,
             octop_browser_profiles_dir,
         )
@@ -3442,6 +3471,7 @@ class AgentManager:
         )
         # Shared across agents — not under a single agent workspace.
         configure_browser_profiles_dir(octop_browser_profiles_dir(self._paths))
+        configure_browser_record_replay_dir(self._paths.root)
         user_display = "User"
         if row.user_id is not None:
             owner = self._repos.user_repo.get(row.user_id)

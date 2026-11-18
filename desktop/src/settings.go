@@ -27,7 +27,7 @@ const settingsSchemaVersion = 2
 // lock. Keep it stable: changing it lets an old build run alongside a new one.
 const desktopSingleInstanceID = "com.yuankong.octop.desktop"
 
-// Settings is persisted at ~/.octop/desktop-settings.json
+// Settings is persisted at ~/.metactl/desktop-settings.json
 type Settings struct {
 	SchemaVersion  int    `json:"schemaVersion,omitempty"`
 	Locale         Locale `json:"locale"`
@@ -59,9 +59,9 @@ func octopHome() string {
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return ".octop"
+		return ".metactl"
 	}
-	return filepath.Join(home, ".octop")
+	return filepath.Join(home, ".metactl")
 }
 
 func portableDir() string {

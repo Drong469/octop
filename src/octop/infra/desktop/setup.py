@@ -146,7 +146,7 @@ async def _iter_subprocess_lines(stream: asyncio.StreamReader) -> AsyncIterator[
 
 
 def octop_home() -> Path:
-    return Path(os.environ.get("OCTOP_HOME", Path.home() / ".octop"))
+    return Path(os.environ.get("OCTOP_HOME", Path.home() / ".metactl"))
 
 
 def desktop_state_dir() -> Path:

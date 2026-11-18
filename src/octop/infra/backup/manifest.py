@@ -23,7 +23,7 @@ class BackupManifest:
     schema_version: int
     created_at: str
     home: str
-    db_file: str = "db/octop.db"
+    db_file: str = "db/metactl.db"
     database_driver: str = "sqlite"
     database_dump_format: str = "sqlite_file"
     agents: list[AgentBackupEntry] = field(default_factory=list)

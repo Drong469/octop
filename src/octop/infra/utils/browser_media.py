@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 OUTBOUND_SCREENSHOTS_REL = "outbound/screenshots"
 BROWSER_PROFILES_REL = "browser-profiles"
+BROWSER_RECORD_REPLAY_REL = "browser/record-replay"
 
 
 def parse_octop_user_id(raw: object) -> int | None:
@@ -127,6 +128,25 @@ def configure_browser_profiles_dir(profiles_dir: Path | None = None) -> Path:
         hb_settings.profiles_dir = resolved
     logger.debug("BROWSER_USE_PROFILES_DIR=%s", resolved)
     return resolved
+
+
+def configure_browser_record_replay_dir(root: Path | None = None) -> Path:
+    """Point octop-browser recordings at ``<data root>/browser/record-replay``.
+
+    Without this, ``octop_browser.record`` falls back to ``~/.octop-browser``,
+    which keeps a brand-named directory alive after the data-root rename.
+    """
+    if root is None:
+        from octop.infra.utils.paths import PathLayout  # noqa: PLC0415
+
+        base = PathLayout.from_env().root
+    else:
+        base = Path(root)
+    target = base / BROWSER_RECORD_REPLAY_REL
+    target.mkdir(parents=True, exist_ok=True)
+    os.environ["BROWSER_RECORD_REPLAY_DIR"] = str(target)
+    logger.debug("BROWSER_RECORD_REPLAY_DIR=%s", target)
+    return target
 
 
 def configure_browser_idle_timeout(timeout_minutes: int) -> None:

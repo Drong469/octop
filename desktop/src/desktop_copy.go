@@ -14,6 +14,8 @@ const (
 	copyStatusFirstExtract     = "status.first_extract"
 	copyStatusUpdateFailedKeep = "status.update_failed_keep"
 	copyStatusUsingExisting    = "status.using_existing"
+	copyStatusMigrating        = "status.migrating"
+	copyStatusMigratedKeepOld  = "status.migrated_keep_old"
 	copyErrorBackupFailed      = "error.backup_failed"
 	copyErrorUpgradeFailed     = "error.upgrade_failed"
 	copyErrorNoFreePort        = "error.no_free_port"
@@ -40,6 +42,8 @@ var desktopCopy = map[Locale]map[string]string{
 		copyStatusFirstExtract:     "First launch: unpacking the bundled runtime…",
 		copyStatusUpdateFailedKeep: "Runtime update failed; using the existing runtime…",
 		copyStatusUsingExisting:    "MetaControl AI is already running. Opening it…",
+		copyStatusMigrating:        "Moving your data to the new location…",
+		copyStatusMigratedKeepOld:  "Copied your data to the new location; the old folder was kept.",
 		copyErrorBackupFailed:      "Database backup failed before upgrade; the current version was preserved",
 		copyErrorUpgradeFailed:     "Desktop runtime upgrade failed; the current version was preserved",
 		copyErrorNoFreePort:        "No free port from %d to %d. Close the program using these ports and try again.",
@@ -64,6 +68,8 @@ var desktopCopy = map[Locale]map[string]string{
 		copyStatusFirstExtract:     "首次启动，正在解压内置运行环境…",
 		copyStatusUpdateFailedKeep: "更新内置运行环境失败，继续使用已有运行环境…",
 		copyStatusUsingExisting:    "元控智能已在运行，正在打开…",
+		copyStatusMigrating:        "正在把数据迁移到新位置…",
+		copyStatusMigratedKeepOld:  "已把数据复制到新位置，原目录已保留。",
 		copyErrorBackupFailed:      "升级前数据库备份失败，已保留当前版本",
 		copyErrorUpgradeFailed:     "客户端运行环境升级失败，已保留当前版本",
 		copyErrorNoFreePort:        "从 %d 到 %d 没有空闲端口，请关闭占用这些端口的程序后再试。",

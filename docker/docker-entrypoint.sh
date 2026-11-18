@@ -3,7 +3,7 @@
 # Octop 容器入口脚本
 #
 # 环境变量:
-#   HOME                      — 必须为 /data，使 ~/.octop 映射到数据卷
+#   HOME                      — 必须为 /data，使 ~/.metactl 映射到数据卷
 #   OCTOP_DEFAULT_PASSWORD    — 首次管理员密码（须 ≥8 位且含字母和数字）。
 #                               合格则 octop init 建账号；未设置或未通过
 #                               策略则不建管理员，启动后走 Web 设置向导。
@@ -13,14 +13,14 @@
 #
 # 首次引导（issue #502）：容器不得因弱默认密码重启循环。未设置或不合格
 # 的 OCTOP_DEFAULT_PASSWORD 不再静默换成随机管理员密码，而是把向导口令
-# 写到数据卷（/data/.octop/login.txt），打开页面走设置向导。
+# 写到数据卷（/data/.metactl/login.txt），打开页面走设置向导。
 # =============================================================================
 set -euo pipefail
 
 export HOME="${HOME:-/data}"
-OCTOP_HOME="${OCTOP_HOME:-${HOME}/.octop}"
+OCTOP_HOME="${OCTOP_HOME:-${HOME}/.metactl}"
 export OCTOP_HOME
-DB_FILE="${OCTOP_HOME}/octop.db"
+DB_FILE="${OCTOP_HOME}/metactl.db"
 CREDENTIAL_FILE="${OCTOP_HOME}/credential.txt"
 WIZARD_FILE="${OCTOP_HOME}/login.txt"
 ADMIN_USERNAME="${OCTOP_ADMIN_USERNAME:-admin}"
@@ -171,7 +171,7 @@ octop_entrypoint_main() {
             else
                 cat "$init_log" >&2 || true
                 rm -f "$init_log"
-                echo "[entrypoint] 初始化失败（不是密码策略问题）。若数据目录已有文件但没有 octop.db，请检查卷挂载。" >&2
+                echo "[entrypoint] 初始化失败（不是密码策略问题）。若数据目录已有文件但没有 metactl.db，请检查卷挂载。" >&2
                 exit 1
             fi
         else

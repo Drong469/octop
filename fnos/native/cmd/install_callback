@@ -75,7 +75,7 @@ echo "[octop-native] 已写入配置: $ENV_FILE" > "${TRIM_TEMP_LOGFILE:-/dev/nu
 # 忘记密码时从数据目录的 login.txt 找回；设置窗口不再明文展示密码。
 # ---------------------------------------------------------------------------
 octop_write_login_file "$DATA_DIR" "$ADMIN_USER" "$ADMIN_PASS" 8089
-if [ -f "${DATA_DIR}/.octop/octop.db" ]; then
+if [ -f "${DATA_DIR}/.metactl/metactl.db" ]; then
     octop_mark_fnos_passwd_pending "$DATA_DIR"
 fi
 

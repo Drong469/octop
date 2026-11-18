@@ -169,7 +169,13 @@ func replacePortable(root string) error {
 
 // copyTree duplicates src into dst tree-wise. Used when the portable tree
 // cannot be renamed because the freshly written files are still held open.
-func copyTree(src, dst string) error {
+// Top-level entries named in skip are ignored (the data-root migration leaves
+// the bundled runtime behind on purpose).
+func copyTree(src, dst string, skip ...string) error {
+	skipTop := make(map[string]bool, len(skip))
+	for _, name := range skip {
+		skipTop[name] = true
+	}
 	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
@@ -177,6 +183,12 @@ func copyTree(src, dst string) error {
 		rel, err := filepath.Rel(src, path)
 		if err != nil {
 			return err
+		}
+		if skipTop[rel] {
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		target := filepath.Join(dst, rel)
 		if info.IsDir() {

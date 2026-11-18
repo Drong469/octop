@@ -34,6 +34,9 @@ Var DirUnsafe
 Var DeleteUserData
 Var DeleteUserDataCheckbox
 Var UserDataRoot
+Var LegacyDataRoot
+Var TargetDataRoot
+Var FailedDataRoot
 Var DataDeleteFailed
 
 SetCompressor /SOLID lzma
@@ -216,12 +219,12 @@ FunctionEnd
 Function IsElevated
     StrCpy $ElevatedFlag "0"
     ClearErrors
-    FileOpen $R0 "$PROGRAMFILES64\.octop-install-probe" w
+    FileOpen $R0 "$PROGRAMFILES64\.metactl-install-probe" w
     ${If} ${Errors}
         Return
     ${EndIf}
     FileClose $R0
-    Delete "$PROGRAMFILES64\.octop-install-probe"
+    Delete "$PROGRAMFILES64\.metactl-install-probe"
     StrCpy $ElevatedFlag "1"
 FunctionEnd
 
@@ -249,7 +252,7 @@ FunctionEnd
 Function ReadRuntimeVersion
     ; Prefer the actual runtime stamp over the installer's DisplayVersion.
     ClearErrors
-    FileOpen $R9 "$PROFILE\.octop\portable\VERSION.txt" r
+    FileOpen $R9 "$PROFILE\.metactl\portable\VERSION.txt" r
     IfErrors runtimeVersionDone
     runtimeVersionRead:
         FileRead $R9 $R8
@@ -541,7 +544,7 @@ SectionEnd
 Function un.ResolveUserDataRoot
     ReadEnvStr $UserDataRoot "OCTOP_HOME"
     ${If} $UserDataRoot == ""
-        StrCpy $UserDataRoot "$PROFILE\.octop"
+        StrCpy $UserDataRoot "$PROFILE\.metactl"
     ${EndIf}
 
     ; Normalize trailing separators; a drive root is still rejected below.
@@ -554,40 +557,48 @@ Function un.ResolveUserDataRoot
         ${EndIf}
 FunctionEnd
 
-; Returns 1 in $R9 only when the data directory is a safe Octop data root.
+; Legacy data root: builds before the brand rename wrote $PROFILE\.octop.
+Function un.ResolveLegacyDataRoot
+    StrCpy $LegacyDataRoot "$PROFILE\.octop"
+FunctionEnd
+
+; Returns 1 in $R9 only when $TargetDataRoot is a safe MetaControl data root.
 Function un.IsSafeDataRoot
     StrCpy $R9 "0"
 
-    ${If} $UserDataRoot == ""
+    ${If} $TargetDataRoot == ""
         Return
     ${EndIf}
 
-    ${GetRoot} "$UserDataRoot" $R8
-    ${If} $R8 == "$UserDataRoot"
+    ${GetRoot} "$TargetDataRoot" $R8
+    ${If} $R8 == "$TargetDataRoot"
         Return
     ${EndIf}
 
-    ${If} $UserDataRoot == "$INSTDIR"
-    ${OrIf} $UserDataRoot == "$WINDIR"
-    ${OrIf} $UserDataRoot == "$SYSDIR"
-    ${OrIf} $UserDataRoot == "$PROGRAMFILES64"
-    ${OrIf} $UserDataRoot == "$PROGRAMFILES32"
-    ${OrIf} $UserDataRoot == "$PROFILE"
-    ${OrIf} $UserDataRoot == "$DESKTOP"
-    ${OrIf} $UserDataRoot == "$DOCUMENTS"
-    ${OrIf} $UserDataRoot == "$TEMP"
+    ${If} $TargetDataRoot == "$INSTDIR"
+    ${OrIf} $TargetDataRoot == "$WINDIR"
+    ${OrIf} $TargetDataRoot == "$SYSDIR"
+    ${OrIf} $TargetDataRoot == "$PROGRAMFILES64"
+    ${OrIf} $TargetDataRoot == "$PROGRAMFILES32"
+    ${OrIf} $TargetDataRoot == "$PROFILE"
+    ${OrIf} $TargetDataRoot == "$DESKTOP"
+    ${OrIf} $TargetDataRoot == "$DOCUMENTS"
+    ${OrIf} $TargetDataRoot == "$TEMP"
         Return
     ${EndIf}
 
-    ; Require an Octop data marker before deleting the whole root. This avoids
-    ; turning a stale OCTOP_HOME into a recursive delete of an unrelated folder.
-    IfFileExists "$UserDataRoot\octop.db" dataRootMarker
-    IfFileExists "$UserDataRoot\config.json" dataRootMarker
+    ; Require a MetaControl data marker before deleting the whole root. This
+    ; avoids turning a stale OCTOP_HOME into a recursive delete of an unrelated
+    ; folder. metactl.db is the current name; octop.db covers roots written by
+    ; builds before the rename.
+    IfFileExists "$TargetDataRoot\metactl.db" dataRootMarker
+    IfFileExists "$TargetDataRoot\octop.db" dataRootMarker
+    IfFileExists "$TargetDataRoot\config.json" dataRootMarker
     Return
 
     dataRootMarker:
         ; Never recurse through a junction/symlink data root.
-        System::Call 'kernel32::GetFileAttributesW(w "$UserDataRoot") i .R8'
+        System::Call 'kernel32::GetFileAttributesW(w "$TargetDataRoot") i .R8'
         ${If} $R8 == -1
             Return
         ${EndIf}
@@ -599,28 +610,38 @@ Function un.IsSafeDataRoot
     StrCpy $R9 "1"
 FunctionEnd
 
+; The portable runtime is a program asset, not user data: drop it even when the
+; user keeps their data. Applies to whichever root $TargetDataRoot points at.
+Function un.RemovePortable
+    IfFileExists "$TargetDataRoot\portable\*.*" 0 portableMissing
+        RMDir /r "$TargetDataRoot\portable"
+
+    portableMissing:
+FunctionEnd
+
 Function un.DeleteUserData
-    Call un.ResolveUserDataRoot
-    IfFileExists "$UserDataRoot\*.*" dataRootPresent
-        DetailPrint "User data directory is missing or empty: $UserDataRoot"
+    IfFileExists "$TargetDataRoot\*.*" dataRootPresent
+        DetailPrint "User data directory is missing or empty: $TargetDataRoot"
         Return
 
     dataRootPresent:
         Call un.IsSafeDataRoot
         ${If} $R9 != "1"
-            DetailPrint "User data directory skipped: $UserDataRoot"
+            DetailPrint "User data directory skipped: $TargetDataRoot"
             StrCpy $DataDeleteFailed "1"
+            StrCpy $FailedDataRoot "$TargetDataRoot"
             Return
         ${EndIf}
 
-    RMDir /r "$UserDataRoot"
-    IfFileExists "$UserDataRoot\*.*" 0 dataDeleted
-        DetailPrint "User data was not fully removed: $UserDataRoot"
+    RMDir /r "$TargetDataRoot"
+    IfFileExists "$TargetDataRoot\*.*" 0 dataDeleted
+        DetailPrint "User data was not fully removed: $TargetDataRoot"
         StrCpy $DataDeleteFailed "1"
+        StrCpy $FailedDataRoot "$TargetDataRoot"
         Return
 
     dataDeleted:
-        DetailPrint "User data removed: $UserDataRoot"
+        DetailPrint "User data removed: $TargetDataRoot"
 FunctionEnd
 
 Function un.OptionsPageCreate
@@ -652,6 +673,7 @@ FunctionEnd
 Function un.onInit
     StrCpy $DeleteUserData "0"
     StrCpy $DataDeleteFailed "0"
+    StrCpy $FailedDataRoot ""
 
     ; 卸载器没有语言选择框：从注册表恢复安装时选过的语言（宏只能放在函数里）。
     !insertmacro MUI_UNGETLANGUAGE
@@ -708,12 +730,12 @@ FunctionEnd
 Function un.IsElevated
     StrCpy $ElevatedFlag "0"
     ClearErrors
-    FileOpen $R0 "$PROGRAMFILES64\.octop-uninstall-probe" w
+    FileOpen $R0 "$PROGRAMFILES64\.metactl-uninstall-probe" w
     ${If} ${Errors}
         Return
     ${EndIf}
     FileClose $R0
-    Delete "$PROGRAMFILES64\.octop-uninstall-probe"
+    Delete "$PROGRAMFILES64\.metactl-uninstall-probe"
     StrCpy $ElevatedFlag "1"
 FunctionEnd
 
@@ -728,12 +750,26 @@ Section "uninstall"
     Pop $0
     Sleep 800
 
-    ; The portable runtime is a program asset (not user data), remove it too.
-    ; Everything else under .octop (agents, DB, backups) is kept by default.
+    ; The portable runtime is a program asset (not user data), so it is removed
+    ; from both roots regardless of the checkbox; everything else (agents, DB,
+    ; backups) is kept unless the user opted in.
     Call un.ResolveUserDataRoot
-    RMDir /r "$UserDataRoot\portable"
+    Call un.ResolveLegacyDataRoot
+
+    StrCpy $TargetDataRoot "$UserDataRoot"
+    Call un.RemovePortable
     ${If} $DeleteUserData == "1"
         Call un.DeleteUserData
+    ${EndIf}
+
+    ; A copy-migration leaves $PROFILE\.octop behind, and users who upgraded from
+    ; a pre-rename build may still have it. Clean that root the same way.
+    ${If} $LegacyDataRoot != $UserDataRoot
+        StrCpy $TargetDataRoot "$LegacyDataRoot"
+        Call un.RemovePortable
+        ${If} $DeleteUserData == "1"
+            Call un.DeleteUserData
+        ${EndIf}
     ${EndIf}
 
     ; 用户级安装可能把 exe 副本放在漫游目录；机器级下 $AppData 指向 ProgramData，
@@ -765,7 +801,7 @@ Section "uninstall"
     ${If} $DeleteUserData == "1"
     ${AndIf} $DataDeleteFailed == "1"
         IfSilent dataDeleteFailedSilent
-            MessageBox MB_ICONEXCLAMATION "$(DeleteUserDataFailed)$UserDataRoot"
+            MessageBox MB_ICONEXCLAMATION "$(DeleteUserDataFailed)$FailedDataRoot"
         dataDeleteFailedSilent:
             SetErrorLevel 1
     ${EndIf}

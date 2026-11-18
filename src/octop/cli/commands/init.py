@@ -62,7 +62,7 @@ def init(
 
     # Sidecar files (login.txt, NAS share metadata) must not block first
     # bootstrap. Only an existing control-plane DB counts as an install.
-    has_db = (home / "octop.db").is_file()
+    has_db = paths.db.is_file()
     if home.exists() and any(home.iterdir()):
         if has_db and not force:
             click.echo(
