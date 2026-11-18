@@ -1,7 +1,7 @@
 """ONNX local embedding service: config, cache, and download lifecycle.
 
 This is **not** a chat Provider. It prepares local ONNX / fastembed embedding
-models under ``~/.octop/embedding_models`` for the Models admin local tab.
+models under ``~/.metactl/embedding_models`` for the Models admin local tab.
 """
 
 from __future__ import annotations
@@ -12,8 +12,10 @@ import logging
 import os
 import re
 import shutil
+import sys
 import threading
 import time
+import traceback
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -38,6 +40,10 @@ from octop.infra.utils.runtime_packages import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Bound the on-device probe so a stalled native load surfaces as an error rather
+# than an endless spinner. Override with OCTOP_EMBEDDING_PROBE_TIMEOUT.
+_PROBE_TIMEOUT_SECONDS = 90.0
 
 _SETTINGS_KEY = "onnx_local_service"
 _DEFAULT_MODEL = ONNX_PRESET_MODEL_IDS[0]
@@ -605,12 +611,38 @@ def embed_texts(model: str, texts: Sequence[str]) -> list[list[float]]:
     return out
 
 
+def _probe_timeout_seconds() -> float:
+    """How long the on-device probe may run before it is reported as stalled."""
+    raw = os.environ.get("OCTOP_EMBEDDING_PROBE_TIMEOUT", "").strip()
+    try:
+        value = float(raw)
+    except ValueError:
+        return _PROBE_TIMEOUT_SECONDS
+    return value if value > 0 else _PROBE_TIMEOUT_SECONDS
+
+
+def _dump_thread_stacks() -> None:
+    """Log every thread's Python stack, so a native stall is still traceable."""
+    frames = sys._current_frames()
+    for thread in threading.enumerate():
+        frame = frames.get(thread.ident or -1)
+        if frame is None:
+            continue
+        stack = "".join(traceback.format_stack(frame))
+        logger.warning("embedding probe stalled thread %s:\n%s", thread.name, stack)
+
+
 async def probe_local_model(model: str) -> dict[str, Any]:
     """Time a tiny local embedding and report the vector width.
 
     Shared by the ONNX admin test endpoint and the generic provider probe so
     the local service is never mistaken for a remote OpenAI-compatible API.
     Runs entirely on-device: it must not issue any network request.
+
+    The load/encode steps are bounded by ``OCTOP_EMBEDDING_PROBE_TIMEOUT``
+    (90s default) and every stage is logged. A stalled loader therefore ends as
+    an explicit error naming the stage instead of an endless spinner, and the
+    thread dump points at the blocking call.
     """
     if not model:
         return {"ok": False, "error": "no ONNX model selected"}
@@ -622,18 +654,56 @@ async def probe_local_model(model: str) -> dict[str, Any]:
     if not is_model_downloaded(model):
         return {"ok": False, "error": "model is not downloaded yet; download it before testing"}
 
+    location = model_location(model)
+    where = f"{location.source}:{location.root}" if location is not None else "missing"
+    logger.info(
+        "embedding probe start: model=%s location=%s deps=%s timeout=%.0fs",
+        model,
+        where,
+        local_embedding_deps_available(),
+        _probe_timeout_seconds(),
+    )
+    stage = ["resolve"]
+
     def _run() -> int:
-        vectors = embed_texts(model, [_LOCAL_PROBE_TEXT])
+        stage[0] = "load"
+        logger.info("embedding probe: loading model from %s", where)
+        embedding = _build_text_embedding(model)
+        stage[0] = "encode"
+        logger.info("embedding probe: model loaded, encoding")
+        vectors = [[float(x) for x in vec] for vec in embedding.embed([_LOCAL_PROBE_TEXT])]
         if not vectors:
             raise RuntimeError("embedding returned no vectors")
         return len(vectors[0])
 
     started = time.perf_counter()
+    timeout = _probe_timeout_seconds()
     try:
         loop = asyncio.get_running_loop()
-        dim = await loop.run_in_executor(None, _run)
+        dim = await asyncio.wait_for(loop.run_in_executor(None, _run), timeout=timeout)
+    except TimeoutError:
+        logger.warning(
+            "embedding probe timed out after %.0fs at stage=%s (model=%s, %s)",
+            timeout,
+            stage[0],
+            model,
+            where,
+        )
+        _dump_thread_stacks()
+        return {
+            "ok": False,
+            "error": (
+                f"local embedding timed out after {timeout:.0f}s while {stage[0]}ing "
+                f"({where}); see the server log for the stalled thread dump"
+            ),
+            "stage": stage[0],
+        }
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        logger.warning("embedding probe failed at stage=%s: %s", stage[0], exc)
+        return {"ok": False, "error": str(exc), "stage": stage[0]}
+    logger.info(
+        "embedding probe ok: dim=%d in %.0fms", dim, (time.perf_counter() - started) * 1000.0
+    )
     return {"ok": True, "latency_ms": (time.perf_counter() - started) * 1000.0, "dim": dim}
 
 

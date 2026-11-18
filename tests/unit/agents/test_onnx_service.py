@@ -441,3 +441,36 @@ async def test_provider_probe_never_leaves_the_host_for_local_onnx(monkeypatch) 
     )
     assert explicit["ok"] is True
     assert explicit["model"] == "BAAI/bge-small-zh-v1.5"
+
+
+async def test_probe_local_model_reports_stall_instead_of_hanging(monkeypatch) -> None:
+    """A native load that never returns must surface as an error, not a spinner.
+
+    Windows arm64 reported "components installed + bundled weights" and then the
+    detect button spun forever: the load blocked inside fastembed/onnxruntime and
+    nothing bounded the wait. The probe now times out per stage.
+    """
+    import time as time_module
+
+    from octop.infra.agents.providers import onnx_service
+
+    async def deps_ready(**_kwargs):
+        return "ready"
+
+    monkeypatch.setattr(onnx_service, "ensure_local_embedding_deps_async", deps_ready)
+    monkeypatch.setattr(onnx_service, "is_model_downloaded", lambda _m: True)
+    monkeypatch.setattr(onnx_service, "model_location", lambda _m: None)
+    monkeypatch.setattr(onnx_service, "_PROBE_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.delenv("OCTOP_EMBEDDING_PROBE_TIMEOUT", raising=False)
+
+    def stuck(_model: str):
+        time_module.sleep(1.5)  # stands in for the native session build
+        raise AssertionError("timeout should have fired first")
+
+    monkeypatch.setattr(onnx_service, "_build_text_embedding", stuck)
+
+    result = await onnx_service.probe_local_model(ONNX_PRESET_MODEL_IDS[0])
+
+    assert result["ok"] is False
+    assert result["stage"] == "load"
+    assert "timed out" in result["error"]
