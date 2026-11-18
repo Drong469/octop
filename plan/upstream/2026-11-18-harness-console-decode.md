@@ -82,6 +82,21 @@ return data.decode("utf-8", errors="replace")
 3. `uv.lock` 变化是否只有 harness 相关几行（`UV_DEFAULT_INDEX` 必须指向 `pypi.org`，否则会把全仓库下载地址换成镜像）。
 4. 升级后确认 `decode_child_output` 真的在我们的运行时里生效（`packages\octop_harness\backends\local_shell.py` 搜函数名），而不是被旧 dist-info 覆盖。
 
+## 落地：harness 1.0.5 + memory 1.0.2（0.11.1803）
+
+选了「升级 pin 到 1.0.5」，但**不能只升一个包**：上游从 1.0.5 起把 `octop-memory` 的下限提到 `>=1.0.2`（1.0.11 提到 `>=1.0.5`），而 `octop-memory` 对 harness/gateway/browser 没有反向约束，是叶子包。
+
+两者是配套的，不是巧合：harness 1.0.5 的 `middleware/model_retry.py` 在重试耗尽时给消息打 `response_metadata["octop_runtime_error"] = True`，memory 1.0.2 新增的 `domain/retention.py::is_runtime_error` 才认这个标记，以此拒绝把「模型调用失败」的合成回复抽取成长期记忆（用户手动保存或批准的候选按 provenance 豁免）。只升其一，标记与消费者对不上。
+
+为什么不上 1.0.11：修复内容与 1.0.5 逐行一致，却要多带 memory 到 1.0.5、多跨 6 个小版本，对这个问题没有额外收益。「追平上游」是另一件事。
+
+落地时的实测结论：
+
+- **API 层是纯增量**：逐模块 AST 对比 1.0.2 → 1.0.5，无删除模块、无删除公开名，只新增 `decision/*`、`middleware/{model_retry,mcp_tool_error,decision}.py`、`mcp_client.py`、`memory/policy.py`、三个 `web_search` provider。我们 60 处 `octop_harness` 导入一个都没改。
+- **行为变化三处**：shell 输出解码（即本修复）；MCP 工具错误改由 `McpToolErrorMiddleware` 无条件包装（报错变成工具消息而非中断）；harness 的模型重试默认 `model_retry_enabled=True`，但 `infra/agents/manager.py` 里会显式置 False 并挂自己的 `ModelRetryMiddleware`，因此不会双重重试。
+- **memory 1.0.2 的主要改动**：`locked_sqlite_operation` 把整段 SQL 操作串行化并在失败时回滚（并发稳定性）；retention 三件套（运行时错误不入库、`USER.md`/`MEMORY.md` 对账）；Postgres 连接池独立成模块。**无 DDL 变更**，既有知识库不需要迁移。
+- **回归守卫**：`tests/unit/test_harness_child_output.py` 直接断言 `decode_child_output` 对 UTF-8 / GBK / 混合 / 不可解字节的行为。1.0.2 里没有这个函数，用例会直接失败，所以将来误降版本不会静默通过。
+
 ## 关联
 
 - 当期发布：`plan/v0.1c/009-brand-path-rename.md`（数据根改名）。发现该问题时正在验收 009，两者无因果关系。
