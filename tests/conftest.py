@@ -95,7 +95,7 @@ def _isolated_user_home(
 
 @pytest.fixture
 def tmp_octop_home(_isolated_user_home: Path) -> Iterator[Path]:
-    """Redirect ``~/.octop`` under the autouse isolated HOME."""
-    octop = _isolated_user_home / ".octop"
+    """Redirect ``~/.metactl`` under the autouse isolated HOME."""
+    octop = _isolated_user_home / ".metactl"
     octop.mkdir(exist_ok=True)
     yield octop

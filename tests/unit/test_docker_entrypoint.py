@@ -105,7 +105,7 @@ def test_entrypoint_rejects_passwords_that_miss_policy(password: str) -> None:
 @posix_only
 def test_seed_wizard_password_writes_volume_and_home_link(tmp_path: Path) -> None:
     home = tmp_path / "data"
-    octop_home = home / ".octop"
+    octop_home = home / ".metactl"
     home.mkdir()
     script = _source_helpers() + "\noctop_seed_wizard_password\noctop_write_setup_hint\n"
     result = _bash(
@@ -144,7 +144,7 @@ def _run_first_boot(
     args: str = "true",
 ) -> tuple[subprocess.CompletedProcess[str], Path]:
     home = tmp_path / "data"
-    octop_home = home / ".octop"
+    octop_home = home / ".metactl"
     home.mkdir(exist_ok=True)
     stub = (
         run_init
@@ -249,9 +249,9 @@ octop_run_init() {
 @posix_only
 def test_existing_db_skips_password_init(tmp_path: Path) -> None:
     home = tmp_path / "data"
-    octop_home = home / ".octop"
+    octop_home = home / ".metactl"
     octop_home.mkdir(parents=True)
-    (octop_home / "octop.db").write_text("stub", encoding="utf-8")
+    (octop_home / "metactl.db").write_text("stub", encoding="utf-8")
     result, _ = _run_first_boot(tmp_path, password="GoodPass1")
     assert result.returncode == 0, result.stderr + result.stdout
     assert not (octop_home / "init-password.txt").exists()

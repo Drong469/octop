@@ -39,7 +39,7 @@ def test_init_non_interactive_creates_admin(fake_home: Path) -> None:
     )
     assert result.exit_code == 0, result.output
     assert (fake_home / ".octop").is_dir()
-    assert (fake_home / ".octop" / "octop.db").is_file()
+    assert (fake_home / ".octop" / "metactl.db").is_file()
     # New catalog plugins are installed via the marketplace, not auto-seeded.
     weather = fake_home / ".octop" / "plugins" / "weather" / "plugin.yaml"
     assert not weather.is_file()
@@ -75,7 +75,7 @@ def test_init_allows_sidecar_files_without_database(fake_home: Path) -> None:
         ],
     )
     assert result.exit_code == 0, result.output
-    assert (home / "octop.db").is_file()
+    assert (home / "metactl.db").is_file()
     assert (home / "login.txt").read_text(encoding="utf-8") == "placeholder\n"
 
 

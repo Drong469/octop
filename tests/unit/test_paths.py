@@ -10,18 +10,18 @@ from octop.infra.utils.paths import PathLayout
 def test_root_paths(tmp_path: Path):
     p = PathLayout(tmp_path / ".octop")
     assert p.root == tmp_path / ".octop"
-    assert p.db == tmp_path / ".octop" / "octop.db"
+    assert p.db == tmp_path / ".octop" / "metactl.db"
     assert p.logs_dir == tmp_path / ".octop" / "logs"
-    assert p.log == tmp_path / ".octop" / "logs" / "octop.log"
+    assert p.log == tmp_path / ".octop" / "logs" / "metactl.log"
     assert p.config == tmp_path / ".octop" / "config.json"
 
 
 def test_log_dir_creation(tmp_path: Path):
     p = PathLayout(tmp_path / ".octop")
     assert not (tmp_path / ".octop" / "logs").exists()
-    assert p.ensure_log() == tmp_path / ".octop" / "logs" / "octop.log"
+    assert p.ensure_log() == tmp_path / ".octop" / "logs" / "metactl.log"
     assert (tmp_path / ".octop" / "logs").is_dir()
-    assert p.log == tmp_path / ".octop" / "logs" / "octop.log"
+    assert p.log == tmp_path / ".octop" / "logs" / "metactl.log"
 
 
 def test_user_dir_uses_username(tmp_path: Path):
@@ -60,9 +60,9 @@ def test_knowledge_dir(tmp_path: Path) -> None:
     assert p.knowledge_dir == tmp_path / ".octop" / "knowledge"
 
 
-def test_path_layout_from_env_defaults_to_dot_octop(monkeypatch) -> None:
+def test_path_layout_from_env_defaults_to_dot_metactl(monkeypatch) -> None:
     monkeypatch.delenv("OCTOP_HOME", raising=False)
-    assert PathLayout.from_env().root == Path.home() / ".octop"
+    assert PathLayout.from_env().root == Path.home() / ".metactl"
 
 
 def test_path_layout_from_env_honors_octop_home(monkeypatch, tmp_path: Path) -> None:

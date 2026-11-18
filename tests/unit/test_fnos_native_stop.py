@@ -220,8 +220,8 @@ def test_native_main_stop_frees_port_after_wrapper_start(tmp_path: Path) -> None
     cmd = tmp_path / "cmd"
     bindir.mkdir(parents=True)
     pkgvar.mkdir()
-    (data / ".octop").mkdir(parents=True)
-    (data / ".octop" / "octop.db").write_text("", encoding="utf-8")
+    (data / ".metactl").mkdir(parents=True)
+    (data / ".metactl" / "metactl.db").write_text("", encoding="utf-8")
     cmd.mkdir()
     shutil.copy(FNOS_NATIVE / "cmd" / "main", cmd / "main")
     shutil.copy(COMMON_SH, cmd / "common.sh")

@@ -14,9 +14,9 @@ def _write(path: Path, size: int) -> None:
 
 def _sample_home(root: Path) -> Path:
     _write(root / "agents" / "a1" / "file.bin", 1000)
-    _write(root / "logs" / "octop.log", 500)
-    _write(root / "octop.db", 200)
-    _write(root / "octop.db-wal", 100)
+    _write(root / "logs" / "metactl.log", 500)
+    _write(root / "metactl.db", 200)
+    _write(root / "metactl.db-wal", 100)
     _write(root / "skill-packages" / "s" / "SKILL.md", 50)
     _write(root / "notes.txt", 10)
     return root

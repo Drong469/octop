@@ -167,7 +167,7 @@ def test_extract_prefers_args_over_result_text(tmp_path: Path) -> None:
 
 def test_extract_screenshot_from_tool_result_text(tmp_path: Path) -> None:
     ws = _ws(tmp_path)
-    abs_path = "/Users/me/.octop/agents/A1/outbound/screenshots/harness.png"
+    abs_path = "/Users/me/.metactl/agents/A1/outbound/screenshots/harness.png"
     paths = extract_artifact_paths(
         tool_name="desktop_screenshot",
         args={},

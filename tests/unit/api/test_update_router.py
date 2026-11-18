@@ -396,12 +396,12 @@ def _settings_server(stable_only: bool | None = None) -> Any:
 
 
 def test_build_status_success_reports_source(monkeypatch: pytest.MonkeyPatch) -> None:
-    info = self_update.PyPIInfo(version="1.2.3", description="desc", source="mirrors.aliyun.com")
+    info = self_update.PyPIInfo(version="0.12.0101", description="desc", source="mirrors.aliyun.com")
     monkeypatch.setattr(update_router, "fetch_pypi_info", lambda: info)
 
     payload = update_router._build_status()
 
-    assert payload["latest_version"] == "1.2.3"
+    assert payload["latest_version"] == "0.12.0101"
     assert payload["error"] is None
     assert payload["error_code"] is None
     assert payload["source"] == "mirrors.aliyun.com"
@@ -436,12 +436,12 @@ async def test_check_endpoint_reports_error_code_when_pypi_unreachable(
 async def test_check_endpoint_success_passes_source(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    info = self_update.PyPIInfo(version="1.2.3", source="pypi.org")
+    info = self_update.PyPIInfo(version="0.12.0101", source="pypi.org")
     monkeypatch.setattr(update_router, "fetch_pypi_info", lambda: info)
 
     result = await update_router.check_for_updates(_=None, server=_settings_server())
 
-    assert result["latest_version"] == "1.2.3"
+    assert result["latest_version"] == "0.12.0101"
     assert result["source"] == "pypi.org"
     assert result["error"] is None
     assert result["stable_only"] is True

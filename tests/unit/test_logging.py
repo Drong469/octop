@@ -72,8 +72,8 @@ def test_build_log_handler_uses_daily_rotation_and_retention(tmp_path: Path):
 def test_purge_stale_logs_removes_only_old_files(tmp_path: Path):
     log_dir = tmp_path / "logs"
     log_dir.mkdir()
-    old = _stale_path(log_dir, "octop.log.2020-01-01", age_days=100)
-    new = _stale_path(log_dir, "octop.log.2026-07-16", age_days=1)
+    old = _stale_path(log_dir, "metactl.log.2020-01-01", age_days=100)
+    new = _stale_path(log_dir, "metactl.log.2026-07-16", age_days=1)
 
     _purge_stale_logs(log_dir, retention_days=14)
 
@@ -84,7 +84,7 @@ def test_purge_stale_logs_removes_only_old_files(tmp_path: Path):
 def test_purge_stale_logs_skipped_when_retention_non_positive(tmp_path: Path):
     log_dir = tmp_path / "logs"
     log_dir.mkdir()
-    old = _stale_path(log_dir, "octop.log.2020-01-01", age_days=100)
+    old = _stale_path(log_dir, "metactl.log.2020-01-01", age_days=100)
 
     _purge_stale_logs(log_dir, retention_days=0)
 
@@ -202,7 +202,7 @@ def test_parse_log_max_bytes_defaults_and_env(monkeypatch):
 
 
 def test_log_handler_rotates_when_max_bytes_exceeded(tmp_path: Path):
-    log_path = tmp_path / "octop.log"
+    log_path = tmp_path / "metactl.log"
     handler = _build_log_handler(log_path, retention_days=3, max_bytes=256)
     test_logger = logging.getLogger("test.octop.log.size_roll")
     test_logger.handlers = []
@@ -213,7 +213,7 @@ def test_log_handler_rotates_when_max_bytes_exceeded(tmp_path: Path):
         for _ in range(40):
             test_logger.info("x" * 40)
         handler.flush()
-        backups = [p for p in tmp_path.glob("octop.log*") if p != log_path]
+        backups = [p for p in tmp_path.glob("metactl.log*") if p != log_path]
         assert len(backups) >= 1
         # delaycompress: newest rotated file stays plain; older ones may be .gz
         plains = [p for p in backups if not p.name.endswith(".gz")]
@@ -242,27 +242,27 @@ def test_gzip_rotated_log_replaces_plain_file(tmp_path: Path):
 def test_delaycompress_keeps_newest_plain_on_startup(tmp_path: Path):
     log_dir = tmp_path / "logs"
     log_dir.mkdir()
-    older = log_dir / "octop.log.2026-08-28"
-    newer = log_dir / "octop.log.2026-08-29"
+    older = log_dir / "metactl.log.2026-08-28"
+    newer = log_dir / "metactl.log.2026-08-29"
     older.write_text("older\n", encoding="utf-8")
     newer.write_text("newer\n", encoding="utf-8")
     past = time.time() - 86400
     os.utime(older, (past, past))
     delaycompress_rotated_logs(log_dir, enabled=True)
     assert not older.exists()
-    assert (log_dir / "octop.log.2026-08-28.gz").exists()
+    assert (log_dir / "metactl.log.2026-08-28.gz").exists()
     assert newer.exists()
-    assert not (log_dir / "octop.log.2026-08-29.gz").exists()
+    assert not (log_dir / "metactl.log.2026-08-29.gz").exists()
 
 
 def test_delaycompress_single_plain_stays_uncompressed(tmp_path: Path):
     log_dir = tmp_path / "logs"
     log_dir.mkdir()
-    plain = log_dir / "octop.log.2026-08-29"
+    plain = log_dir / "metactl.log.2026-08-29"
     plain.write_text("only\n", encoding="utf-8")
     delaycompress_rotated_logs(log_dir, enabled=True)
     assert plain.exists()
-    assert not (log_dir / "octop.log.2026-08-29.gz").exists()
+    assert not (log_dir / "metactl.log.2026-08-29.gz").exists()
 
 
 def test_parse_log_compress_env(monkeypatch):
@@ -275,8 +275,8 @@ def test_parse_log_compress_env(monkeypatch):
 def test_purge_stale_logs_removes_old_gz_files(tmp_path: Path):
     log_dir = tmp_path / "logs"
     log_dir.mkdir()
-    old = _stale_path(log_dir, "octop.log.2020-01-01.gz", age_days=100)
-    new = _stale_path(log_dir, "octop.log.2026-07-16.gz", age_days=1)
+    old = _stale_path(log_dir, "metactl.log.2020-01-01.gz", age_days=100)
+    new = _stale_path(log_dir, "metactl.log.2026-07-16.gz", age_days=1)
     _purge_stale_logs(log_dir, retention_days=14)
     assert not old.exists()
     assert new.exists()

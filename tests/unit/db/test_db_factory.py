@@ -36,7 +36,7 @@ def test_should_not_defer_when_sqlite_exists(tmp_path: Path):
     root = tmp_path / ".octop"
     root.mkdir()
     (root / "config.json").write_text(json.dumps({"port": 8088}))
-    (root / "octop.db").write_bytes(b"")
+    (root / "metactl.db").write_bytes(b"")
     paths = PathLayout(root)
     cfg = load_config(paths.config)
     assert should_defer_control_plane_db(cfg, paths) is False

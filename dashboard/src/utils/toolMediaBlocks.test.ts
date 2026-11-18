@@ -61,15 +61,30 @@ describe("toMediaPreviewSource", () => {
 
   it("keeps agent-home host abs as file:// for chat/tools (virtual failback)", () => {
     expect(
-      toMediaPreviewSource("/Users/me/.octop/agents/ED7N8B/octop-logo.png", {
+      toMediaPreviewSource("/Users/me/.metactl/agents/ED7N8B/octop-logo.png", {
         agentId: "ED7N8B",
       }),
-    ).toBe("file:///Users/me/.octop/agents/ED7N8B/octop-logo.png");
+    ).toBe("file:///Users/me/.metactl/agents/ED7N8B/octop-logo.png");
     expect(
       toMediaPreviewSource("file:///tmp/x/outbound/chart.png", {
         agentId: "main",
       }),
     ).toBe("outbound/chart.png");
+  });
+
+  it("collapses host-absolute agent paths to workspace keys in workspace mode", () => {
+    expect(
+      toMediaPreviewSource("/Users/me/.metactl/agents/ED7N8B/generated/a.png", {
+        fromWorkspace: true,
+        agentId: "ED7N8B",
+      }),
+    ).toBe("generated/a.png");
+    expect(
+      toMediaPreviewSource("C:\\Users\\me\\.metactl\\agents\\ED7N8B\\outbound\\b.png", {
+        fromWorkspace: true,
+        agentId: "ED7N8B",
+      }),
+    ).toBe("outbound/b.png");
   });
 
   it("keeps real host temps as file:// when not inside agent home", () => {
@@ -81,7 +96,7 @@ describe("toMediaPreviewSource", () => {
   it("feeds agentMediaPreviewUrl file:// for agent-home pngs from chat", () => {
     const url = agentMediaPreviewUrl(
       "ED7N8B",
-      "/Users/me/.octop/agents/ED7N8B/octop-logo.png",
+      "/Users/me/.metactl/agents/ED7N8B/octop-logo.png",
       "image/png",
     );
     expect(url).toContain("source=file");
