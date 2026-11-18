@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "octop"
-version = "0.11.1802"
+version = "0.11.1803"
 description = "Smarter self-hosted AI assistant for multiple users and agents, built on octop-harness"
 readme = "README.md"
 license = { text = "MIT" }
@@ -23,8 +23,8 @@ dependencies = [
     "pyjwt>=2.8",
     # Internal runtime packages are pinned on purpose: the desktop bundle must
     # not drift to an unreviewed upstream release (especially octop-harness).
-    "octop-harness[all]==1.0.2",
-    "octop-memory==1.0.1",
+    "octop-harness[all]==1.0.5",
+    "octop-memory==1.0.2",
     "lark-oapi>=1.7.3",
     "octop-gateway==1.0.0",
     "cryptography>=41",

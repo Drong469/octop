@@ -2505,7 +2505,7 @@ wheels = [
 
 [[package]]
 name = "octop"
-version = "0.11.1802"
+version = "0.11.1803"
 source = { editable = "." }
 dependencies = [
     { name = "acme" },
@@ -2614,8 +2614,8 @@ requires-dist = [
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
     { name = "octop-browser", specifier = "==1.0.0" },
     { name = "octop-gateway", specifier = "==1.0.0" },
-    { name = "octop-harness", extras = ["all"], specifier = "==1.0.2" },
-    { name = "octop-memory", specifier = "==1.0.1" },
+    { name = "octop-harness", extras = ["all"], specifier = "==1.0.5" },
+    { name = "octop-memory", specifier = "==1.0.2" },
     { name = "ollama", specifier = ">=0.6.3" },
     { name = "onnxruntime", marker = "extra == 'knowledge-ocr'", specifier = ">=1.17" },
     { name = "openpyxl", specifier = ">=3.1" },
@@ -2705,7 +2705,7 @@ wheels = [
 
 [[package]]
 name = "octop-harness"
-version = "1.0.2"
+version = "1.0.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "deepagents" },
@@ -2723,9 +2723,9 @@ dependencies = [
     { name = "octop-memory" },
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/92/70/83c43eb4d0949c6e656075d9036d41425d2f128cf2c2898c16b696050f75/octop_harness-1.0.2.tar.gz", hash = "sha256:6a6287541bc7d7331ce4a6ad484de581ac46666355e7bb97906672e3b7a830cd", size = 949560, upload-time = "2026-10-10T02:22:14.664Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9d/8b/65507f27e1c45c7feab5e9bfca06732e8b494a7cfb8f3c6699c104dc4ed7/octop_harness-1.0.5.tar.gz", hash = "sha256:100c9cf9624b722c6ea2873a294df2ef9f2bea7efe02b23238cf4ee5e3733547", size = 991842, upload-time = "2026-10-24T12:31:02.333Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c7/ea/216ed5b31077ecf3b3dc7e88527020957b5a4c5db6c560c8fba0a79aabfe/octop_harness-1.0.2-py3-none-any.whl", hash = "sha256:5ffaed80f61d1b8f4ba04efcc57962ab6aab9671dbcb8e9d879bcfde32ae11ef", size = 1152741, upload-time = "2026-10-10T02:22:12.649Z" },
+    { url = "https://files.pythonhosted.org/packages/56/c9/7be50f102fd9b09afb95ac3d5abc7771d9ba5275098b7ccf7d9ca1712f8c/octop_harness-1.0.5-py3-none-any.whl", hash = "sha256:40a27c3ba62eb7cb6e555ed73f8e888b668cfbf447fc7ed4229e200f780ae1b4", size = 1191847, upload-time = "2026-10-24T12:31:00.67Z" },
 ]
 
 [package.optional-dependencies]
@@ -2750,11 +2750,11 @@ all = [
 
 [[package]]
 name = "octop-memory"
-version = "1.0.1"
+version = "1.0.2"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/44/56/04f1f5ba2b099ac0243f425beea61ee483feb090633ad1140c2c2336cd05/octop_memory-1.0.1.tar.gz", hash = "sha256:8750dee56dbbb43bbb41ff868d85a6e5efcf4aad20f140e0675213647cd52c22", size = 581647, upload-time = "2026-10-09T13:28:34.804Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9b/e5/c0c9d2fcf6271bcd0711899b0d3cde1a5eceb8b2272e3a5e434ae5b49405/octop_memory-1.0.2.tar.gz", hash = "sha256:6234797fff4ea340cad2fc51b73f1e4e9931a8680ed448c1fe95d37c1e8ae961", size = 596906, upload-time = "2026-10-16T09:21:05.605Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/90/97/6caca9107a003db4373f83390d2bb3f0ff6756b150df0b5f489b9cd2a0cb/octop_memory-1.0.1-py3-none-any.whl", hash = "sha256:e8d1a2394ebdef1544b873d6f9adecf478756b8b540185369595d119bffdb82e", size = 376410, upload-time = "2026-10-09T13:28:33.484Z" },
+    { url = "https://files.pythonhosted.org/packages/91/ec/f51f5f91c1396d3f9dbdc9d4c5376fa102165c74b03df4b2f32ffbe6c601/octop_memory-1.0.2-py3-none-any.whl", hash = "sha256:e0b661883007f091c97cab4730031de87593d7bb11c94ec3d214ec37cbd71d71", size = 384679, upload-time = "2026-10-16T09:21:04.259Z" },
 ]
 
 [[package]]

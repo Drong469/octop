@@ -388,9 +388,9 @@ octop-browser==1.0.0
     #   octop-harness
 octop-gateway==1.0.0
     # via octop
-octop-harness==1.0.2
+octop-harness==1.0.5
     # via octop
-octop-memory==1.0.1
+octop-memory==1.0.2
     # via
     #   octop
     #   octop-harness
