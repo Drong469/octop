@@ -14,10 +14,13 @@ def test_load_defaults_when_missing() -> None:
     repo.get.return_value = None
     store = SecuritySettingsStore(settings_repo=repo)
     policy = store.load()
-    assert policy.hitl.enabled is False
+    # Human approval ships on: the high-risk tools pause before running.
+    assert policy.hitl.enabled is True
     assert policy.tool_guard.enabled is True
     assert policy.tool_guard.mode == "warn"
-    assert policy.resolve_interrupt_on() is None
+    interrupt_on = policy.resolve_interrupt_on()
+    assert interrupt_on is not None
+    assert {"bash", "execute", "write_file", "edit_file", "delete"} <= set(interrupt_on)
 
 
 def test_save_round_trip() -> None:
@@ -48,3 +51,11 @@ def test_tool_execution_may_pause() -> None:
         )
         is False
     )
+
+
+def test_saved_policy_wins_over_new_default() -> None:
+    """An explicit "off" survives the default flip (existing deployments)."""
+    repo = MagicMock()
+    repo.get.return_value = '{"hitl": {"enabled": false}}'
+    store = SecuritySettingsStore(settings_repo=repo)
+    assert store.load().hitl.enabled is False

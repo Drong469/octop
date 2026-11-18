@@ -16,9 +16,15 @@ _SETTINGS_KEY = "security_policy"
 
 
 def _default_policy() -> SecurityPolicy:
-    """Octop defaults when no ``security_policy`` row exists in settings."""
+    """Octop defaults when no ``security_policy`` row exists in settings.
+
+    Human approval for tools ships **on**: ``DEFAULT_HITL_TOOLS`` (shell, edit,
+    execute, write, delete) pause for approval before they run. Deployments that
+    want the old behaviour turn the switch off once, which persists an explicit
+    ``false`` in this row and is honoured from then on.
+    """
     data = SecurityPolicy.defaults().to_dict()
-    data["hitl"]["enabled"] = False
+    data["hitl"]["enabled"] = True
     data["tool_guard"] = {"enabled": True, "mode": "warn"}
     return SecurityPolicy.from_dict(data)
 

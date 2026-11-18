@@ -85,10 +85,11 @@ async def test_settings_hitl_is_readable_by_regular_user(
 
     r = await client.get("/api/settings/hitl", headers=alice_auth)
     assert r.status_code == 200, r.text
+    # Human approval now ships enabled, so a fresh install shows the UI.
     assert r.json() == {
-        "enabled": False,
+        "enabled": True,
         "tool_guard_require_approval": False,
-        "show_approval_ui": False,
+        "show_approval_ui": True,
     }
 
     forbidden = await client.get("/api/admin/security", headers=alice_auth)
