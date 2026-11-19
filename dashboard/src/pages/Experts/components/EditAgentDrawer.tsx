@@ -246,6 +246,11 @@ function EditAgentDrawerBody({
     () => parseStoredColor(agent.color) ?? DEFAULT_PALETTE,
   );
   const [iconUrl, setIconUrl] = useState<string | null>(agent.icon_url);
+  const [presetName, setPresetName] = useState<string | null>(
+    agent.icon_name ?? null,
+  );
+  // Picking a preset is a preview until the user hits 保存.
+  const [presetTouched, setPresetTouched] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [filesLoading, setFilesLoading] = useState(false);
@@ -477,6 +482,20 @@ function EditAgentDrawerBody({
       }
 
       const stored = form.getFieldsValue(true) as EditFormValues;
+      // A stored icon_url (uploaded photo *or* the template's bundled SVG, e.g.
+      // /experts/avatars/default.svg) outranks the preset, so both the file and
+      // the column have to go before the preset becomes visible.
+      const hasUploadedPhoto = Boolean(iconUrl?.includes("/avatar"));
+      if (presetTouched && presetName && hasUploadedPhoto) {
+        try {
+          await octopAgentsApi.deleteAvatar(agent.agent_id);
+        } catch (avatarErr) {
+          message.warning(
+            apiErrorMessage(avatarErr, t("experts.avatarRemoveFailed"), t),
+          );
+        }
+        setIconUrl(null);
+      }
       await request(`/agents/${agent.agent_id}`, {
         method: "PATCH",
         body: JSON.stringify({
@@ -485,6 +504,14 @@ function EditAgentDrawerBody({
           is_shared: values.is_shared ?? false,
           default_model: defaultModelFromForm(values.default_model),
           color: nextColor,
+          ...(presetTouched
+            ? {
+                icon_name: presetName,
+                // Choosing a preset must also drop the template/uploaded URL,
+                // otherwise it keeps winning the render order.
+                ...(presetName ? { icon_url: null } : {}),
+              }
+            : {}),
           config: nextConfig,
           welcome_message: stored.welcome_message ?? "",
           knowledge_base_ids: stored.knowledge_base_ids ?? [],
@@ -533,6 +560,8 @@ function EditAgentDrawerBody({
     colorPalette,
     form,
     iconUrl,
+    presetName,
+    presetTouched,
     onClose,
     onSaved,
     pathMappings,
@@ -751,8 +780,8 @@ function EditAgentDrawerBody({
               </Form.Item>
               <Form.Item label={t("experts.avatar")}>
                 <ExpertAvatarPicker
-                  iconUrl={iconUrl}
-                  iconName={agent.icon_name}
+                  iconUrl={presetTouched ? null : iconUrl}
+                  iconName={presetTouched ? presetName : agent.icon_name}
                   color={
                     isCuratedPalette(colorPalette)
                       ? expertPaletteColor(colorPalette)
@@ -768,6 +797,8 @@ function EditAgentDrawerBody({
                           file,
                         );
                         setIconUrl(result.icon_url);
+                        // The photo now outranks any preset preview.
+                        setPresetTouched(false);
                         await refresh({ silent: true });
                       } catch (err) {
                         message.error(
@@ -782,6 +813,12 @@ function EditAgentDrawerBody({
                         setAvatarBusy(false);
                       }
                     })();
+                  }}
+                  onSelectPreset={(presetId) => {
+                    // Local until 保存, like the color palette: previewing a
+                    // preset must not overwrite the stored avatar.
+                    setPresetTouched(true);
+                    setPresetName(presetId);
                   }}
                   onRemove={() => {
                     void (async () => {

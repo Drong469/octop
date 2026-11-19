@@ -38,6 +38,7 @@ import { useIsMobile } from "../../../hooks/useIsMobile";
 import MbtiPersonaTag from "../../../components/MbtiPersonaTag";
 import MbtiCatalogDrawer from "./MbtiCatalogDrawer";
 import { ExpertIcon } from "./iconForName";
+import { hasExpertPortrait } from "./expertAvatarPresets";
 import {
   isAgentChatReady,
   formatAgentState,
@@ -307,7 +308,7 @@ export default function AgentExpertsTable({
             <ExpertIcon
               iconUrl={row.icon_url}
               iconName={row.icon_name}
-              size={row.icon_url ? 28 : 16}
+              size={hasExpertPortrait(row.icon_url, row.icon_name) ? 28 : 16}
             />
           </span>
           <span className={styles.tableNameText}>{name}</span>

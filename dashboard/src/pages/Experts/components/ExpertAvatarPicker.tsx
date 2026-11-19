@@ -6,6 +6,7 @@ import { message } from "@/utils/antdMessage";
 
 import ExpertAgentAvatar from "../../Chat/components/ExpertAgentAvatar";
 import styles from "../index.module.less";
+import { EXPERT_AVATAR_PRESETS } from "./expertAvatarPresets";
 
 export const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 const AVATAR_ACCEPT = "image/png,image/jpeg,image/webp,image/gif";
@@ -51,6 +52,8 @@ interface ExpertAvatarPickerProps {
   disabled?: boolean;
   onPick: (file: File) => void | Promise<void>;
   onRemove?: () => void | Promise<void>;
+  /** Supplying this renders the bundled preset gallery; null clears the preset. */
+  onSelectPreset?: (presetId: string | null) => void | Promise<void>;
 }
 
 export default function ExpertAvatarPicker({
@@ -60,6 +63,7 @@ export default function ExpertAvatarPicker({
   disabled = false,
   onPick,
   onRemove,
+  onSelectPreset,
 }: ExpertAvatarPickerProps) {
   const { t } = useTranslation();
   const [localPreview, setLocalPreview] = useState<string | null>(null);
@@ -157,6 +161,42 @@ export default function ExpertAvatarPicker({
         <span className={styles.avatarPickerHint}>
           {t("experts.avatarHint")}
         </span>
+        {onSelectPreset ? (
+          <div className={styles.avatarPresetGrid}>
+            {EXPERT_AVATAR_PRESETS.map((preset) => {
+              const active = !hasPhoto && iconName === preset.id;
+              const label = t(preset.labelKey);
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  aria-pressed={active}
+                  aria-label={label}
+                  title={label}
+                  disabled={disabled}
+                  className={[
+                    styles.avatarPresetItem,
+                    active ? styles.avatarPresetItemActive : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  onClick={() => {
+                    replaceLocalPreview(null);
+                    void Promise.resolve(
+                      onSelectPreset(active ? null : preset.id),
+                    ).catch(() => undefined);
+                  }}
+                >
+                  <img
+                    src={preset.src}
+                    alt=""
+                    className={styles.avatarPresetImg}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
     </div>
   );

@@ -29,6 +29,7 @@ import type { OctopAgent } from "../../../context/AgentContext";
 import { useAgent } from "../../../context/AgentContext";
 import MbtiPersonaTag from "../../../components/MbtiPersonaTag";
 import { ExpertIcon } from "./iconForName";
+import { hasExpertPortrait } from "./expertAvatarPresets";
 import {
   formatAgentError,
   formatAgentState,
@@ -306,7 +307,7 @@ export const AgentCard = memo(function AgentCard({
             <ExpertIcon
               iconUrl={iconUrl ?? agent.icon_url}
               iconName={iconName ?? agent.icon_name}
-              size={iconUrl ?? agent.icon_url ? 42 : 22}
+              size={hasExpertPortrait(iconUrl ?? agent.icon_url, iconName ?? agent.icon_name) ? 42 : 22}
             />
           </div>
 

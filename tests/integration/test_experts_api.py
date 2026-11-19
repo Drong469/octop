@@ -388,8 +388,28 @@ async def test_create_from_expert_stores_icon_color(env: Any) -> None:
     agent_id = r.json()["id"]
     rows = (await c.get("/api/agents", headers=auth)).json()
     agent = next(a for a in rows if a["id"] == agent_id)
-    assert agent["icon_name"] == expert.get("icon_name")
+    # The blank template is the self-created path: it starts on the bundled
+    # default portrait rather than the template's line glyph.
+    assert expert.get("icon_name") != "preset-developer"
+    assert agent["icon_name"] == "preset-developer"
+    assert agent["icon_url"] is None
     assert agent["color"] == expert.get("color")
+
+
+async def test_create_from_expert_honours_explicit_icon_name(env: Any) -> None:
+    """An explicitly chosen preset wins over the template portrait."""
+    c, _srv, auth = env
+    r = await c.post(
+        "/api/agents/from-expert/default",
+        headers=auth,
+        json={"name": "preset-agent", "icon_name": "preset-chef"},
+    )
+    assert r.status_code == 201
+    agent_id = r.json()["id"]
+    rows = (await c.get("/api/agents", headers=auth)).json()
+    agent = next(a for a in rows if a["id"] == agent_id)
+    assert agent["icon_name"] == "preset-chef"
+    assert agent["icon_url"] is None
 
 
 async def test_create_from_expert_stores_default_model(env: Any) -> None:

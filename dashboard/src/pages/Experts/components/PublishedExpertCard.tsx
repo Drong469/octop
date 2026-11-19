@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { App, Dropdown } from "antd";
 import { MoreHorizontal } from "lucide-react";
 import { ExpertIcon } from "./iconForName";
+import { hasExpertPortrait } from "./expertAvatarPresets";
 import {
   publishedExpertsApi,
   type PublishedExpert,
@@ -65,7 +66,7 @@ export const PublishedExpertCard = memo(function PublishedExpertCard({
           <ExpertIcon
             iconUrl={expert.icon_url}
             iconName={expert.icon_name}
-            size={expert.icon_url ? 28 : 20}
+            size={hasExpertPortrait(expert.icon_url, expert.icon_name) ? 28 : 20}
           />
         </div>
         <div className={styles.agentCardTitleBlock}>

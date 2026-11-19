@@ -59,6 +59,7 @@ import {
 } from "lucide-react";
 import { useAuthImageSrc } from "../../../hooks/useAuthImageSrc";
 import { needsAuthBlobFetch } from "../../../utils/toolMediaBlocks";
+import { expertAvatarPreset } from "./expertAvatarPresets";
 
 const iconMap: Record<string, (size: number) => ReactNode> = {
   sparkles: (size) => <Sparkles size={size} />,
@@ -138,6 +139,19 @@ export function ExpertIcon({
         iconName={iconName}
         size={size}
         className={className}
+      />
+    );
+  }
+  // A bundled preset is stored in ``icon_name`` as ``preset-<slug>``; an
+  // uploaded photo above always wins, and removing the photo reveals it again.
+  const preset = expertAvatarPreset(iconName);
+  if (preset) {
+    return (
+      <img
+        src={preset.src}
+        alt=""
+        className={className}
+        style={{ width: size, height: size, objectFit: "cover" }}
       />
     );
   }

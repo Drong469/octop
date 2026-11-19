@@ -38,6 +38,10 @@ _WORKSPACE_MANIFEST_READ_PATHS = (WORKSPACE_MANIFEST_PATH, MANIFEST_FILENAME)
 # Bundled illustrated portraits live in the dashboard public assets tree.
 _BUILTIN_AVATAR_URL_TEMPLATE = "/experts/avatars/{expert_id}.svg"
 
+# Portrait a self-created expert starts with (matches the dashboard's
+# ``expertAvatarPresets.ts``; it is stored verbatim in ``icon_name``).
+DEFAULT_EXPERT_AVATAR_PRESET = "preset-developer"
+
 # Fallback when the dashboard avatars directory is not on disk (packaged installs).
 _FALLBACK_BUNDLED_AVATAR_IDS = frozenset(
     {
@@ -950,7 +954,13 @@ def build_create_spec_from_expert(
         icon=icon,
         template_name=expert_id,
         icon_name=icon_name or extra_icon_name or expert.summary.icon_name,
-        icon_url=icon_url or extra_icon_url or expert.summary.icon_url,
+        # An explicit caller choice (e.g. a bundled avatar preset) outranks the
+        # template portrait; otherwise the inherited SVG would keep rendering.
+        icon_url=(
+            icon_url
+            if icon_url
+            else (None if icon_name else (extra_icon_url or expert.summary.icon_url))
+        ),
         color=color or extra_color or expert.summary.color,
         skill_package_ids=skill_package_ids,
         knowledge_base_ids=knowledge_base_ids,

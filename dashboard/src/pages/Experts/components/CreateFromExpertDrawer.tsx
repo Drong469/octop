@@ -71,6 +71,7 @@ import {
 } from "./agentBackendForm";
 import AgentBackendFields from "./AgentBackendFields";
 import ExpertAvatarPicker from "./ExpertAvatarPicker";
+import { DEFAULT_EXPERT_AVATAR_PRESET } from "./expertAvatarPresets";
 import ExpertComposerDefaultsFields from "./ExpertComposerDefaultsFields";
 import WelcomeConfig, { type WelcomeConfigRef } from "./WelcomeConfig";
 import {
@@ -261,6 +262,10 @@ export default function CreateFromExpertDrawer({
   const [colorPalette, setColorPalette] = useState<string>("rose");
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  // New experts start with the bundled default portrait instead of a blank icon.
+  const [presetName, setPresetName] = useState<string | null>(
+    DEFAULT_EXPERT_AVATAR_PRESET,
+  );
   const [detailPrompts, setDetailPrompts] = useState<QuickPrompt[] | null>(
     null,
   );
@@ -457,6 +462,7 @@ export default function CreateFromExpertDrawer({
         color: isCuratedPalette(colorPalette)
           ? expertPaletteColor(colorPalette)
           : colorPalette,
+        ...(presetName ? { icon_name: presetName } : {}),
         ...(welcomeText ? { welcome_message: welcomeText } : {}),
         ...buildAgentRuntimeRequest(values),
         enable_trajectory: values.enable_trajectory === true,
@@ -731,16 +737,25 @@ export default function CreateFromExpertDrawer({
 
         <Form.Item label={t("experts.avatar")}>
           <ExpertAvatarPicker
-            iconUrl={avatarPreview ?? sourceIcon(source).iconUrl}
-            iconName={sourceIcon(source).iconName}
+            iconUrl={
+              avatarPreview ?? (presetName ? null : sourceIcon(source).iconUrl)
+            }
+            iconName={presetName ?? sourceIcon(source).iconName}
             color={
               isCuratedPalette(colorPalette)
                 ? expertPaletteColor(colorPalette)
                 : colorPalette
             }
             disabled={submitting}
+            onSelectPreset={(presetId) =>
+              // Creating always keeps a portrait: clicking the highlighted
+              // default must not silently clear it back to the template icon.
+              setPresetName(presetId ?? DEFAULT_EXPERT_AVATAR_PRESET)
+            }
             onPick={(file) => {
               setAvatarFile(file);
+              // An uploaded photo outranks the preset, so stop sending one.
+              setPresetName(null);
               setAvatarPreview((prev) => {
                 if (prev) URL.revokeObjectURL(prev);
                 return URL.createObjectURL(file);

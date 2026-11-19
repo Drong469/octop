@@ -1,4 +1,5 @@
 import { ExpertIcon } from "../../Experts/components/iconForName";
+import { hasExpertPortrait } from "../../Experts/components/expertAvatarPresets";
 import styles from "../index.module.less";
 
 export interface ChatAgentOption {
@@ -42,8 +43,10 @@ export default function ExpertAgentAvatar({
   muted = false,
 }: ExpertAgentAvatarProps) {
   const accent = muted ? "#94a3b8" : color || "#6366f1";
-  const photo = Boolean(iconUrl?.trim());
-  const inner = photo
+  // A bundled preset is a full-bleed portrait, exactly like an uploaded photo;
+  // only Lucide glyphs sit inset inside the circle.
+  const fullBleed = hasExpertPortrait(iconUrl, iconName);
+  const inner = fullBleed
     ? size
     : iconSize ?? Math.max(12, Math.round(size * 0.55));
 

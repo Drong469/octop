@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { isOwnedExpert } from "../../../utils/sharedExpert";
 import { isBridgeAgentId } from "../../../utils/remoteExpert";
 import { ExpertIcon } from "./iconForName";
+import { hasExpertPortrait } from "./expertAvatarPresets";
 import styles from "../index.module.less";
 
 export interface TeamMemberOption {
@@ -146,7 +147,7 @@ export default function TeamMemberPicker({
                   <ExpertIcon
                     iconUrl={expert.icon_url}
                     iconName={expert.icon_name}
-                    size={expert.icon_url ? 36 : 18}
+                    size={hasExpertPortrait(expert.icon_url, expert.icon_name) ? 36 : 18}
                   />
                 </div>
                 <div className={styles.memberPickBody}>

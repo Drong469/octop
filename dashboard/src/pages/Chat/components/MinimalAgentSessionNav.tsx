@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { OctopAgent } from "../../../context/AgentContext";
 import { ExpertIcon } from "../../Experts/components/iconForName";
+import { hasExpertPortrait } from "../../Experts/components/expertAvatarPresets";
 import { octopThreadsApi } from "../../../api/modules/octopThreads";
 import {
   confirmDeleteConversation,
@@ -522,7 +523,7 @@ export default function MinimalAgentSessionNav({
                   <ExpertIcon
                     iconUrl={agent.icon_url}
                     iconName={agent.icon_name}
-                    size={agent.icon_url?.trim() ? 22 : 14}
+                    size={hasExpertPortrait(agent.icon_url, agent.icon_name) ? 26 : 16}
                   />
                 </span>
                 <button

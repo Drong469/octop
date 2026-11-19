@@ -88,6 +88,43 @@
   gap: 12px;
 }
 
+.avatarPresetGrid {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 8px;
+  max-width: 420px;
+}
+
+.avatarPresetItem {
+  padding: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  line-height: 0;
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+
+.avatarPresetItem:hover {
+  border-color: var(--fn-border-strong, #d0d5dd);
+}
+
+.avatarPresetItemActive {
+  border-color: var(--fn-color-primary, #175cd3);
+}
+
+.avatarPresetImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
+}
+
 .avatarPickerPreviewBtn {
   padding: 0;
   border: none;

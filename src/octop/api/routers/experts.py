@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Response
@@ -28,6 +29,7 @@ from octop.infra.agents.experts.avatar import (
     read_snapshot_avatar,
 )
 from octop.infra.agents.experts.catalog import (
+    DEFAULT_EXPERT_AVATAR_PRESET,
     MANIFEST_FILENAME,
     apply_workspace_quick_prompts,
     build_create_spec_from_expert,
@@ -75,6 +77,8 @@ from octop.infra.agents.experts.skillhub_market import (
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.history.trajectory.settings import apply_enable_trajectory
 from octop.infra.utils.locale import resolve_user_locale
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -137,6 +141,7 @@ class FromExpertBody(AgentRuntimeFields):
     knowledge_base_ids: list[str] | None = None
     mcp_servers: list[str] | None = None
     color: str | None = None
+    icon_name: str | None = None
     agent_id: str | None = Field(
         default=None,
         max_length=64,
@@ -883,6 +888,17 @@ async def create_agent_from_expert(
         user_repo=server.services.user_repo,
         user_id=user.id,
     )
+    # A self-created expert (blank template) starts with the bundled default
+    # portrait instead of the template's line glyph. Callers may override it.
+    resolved_icon_name = body.icon_name
+    if not resolved_icon_name and expert_id == "default":
+        resolved_icon_name = DEFAULT_EXPERT_AVATAR_PRESET
+    logger.info(
+        "create from expert %s: icon_name=%r (requested %r)",
+        expert_id,
+        resolved_icon_name,
+        body.icon_name,
+    )
     spec = build_create_spec_from_expert(
         expert_id=expert_id,
         expert=expert,
@@ -895,6 +911,7 @@ async def create_agent_from_expert(
         runtime_config=runtime_field_updates(body, exclude_unset=True),
         agent_id=body.agent_id,
         color=body.color,
+        icon_name=resolved_icon_name,
         welcome_message=body.welcome_message,
         skill_package_ids=package_ids,
         knowledge_base_ids=kb_ids,
