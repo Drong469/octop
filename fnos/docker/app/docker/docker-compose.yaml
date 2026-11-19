@@ -1,6 +1,6 @@
 services:
   octop:
-    image: ghcr.io/tencentcloud/octop:0.11.1901
+    image: ghcr.io/tencentcloud/octop:0.11.1902
     container_name: octop
     restart: unless-stopped
     pull_policy: missing
