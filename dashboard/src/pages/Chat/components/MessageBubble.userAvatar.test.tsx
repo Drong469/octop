@@ -70,14 +70,14 @@ describe("MessageBubble user avatar", () => {
     expect(sender).not.toHaveTextContent("A");
   });
 
-  it("keeps the Lucide default when no account icon is chosen", () => {
+  it("defaults to the admin portrait when no account icon is chosen", () => {
     currentUser.avatar_icon = null;
     currentUser.avatar_url = null;
     render(<MessageBubble message={userMessage()} showAvatar />);
 
     const sender = screen.getByLabelText("Ada");
-    expect(sender.querySelector("svg")).toBeTruthy();
-    expect(sender.querySelector("img")).toBeNull();
+    expect(sender.querySelector("img")).toBeTruthy();
+    expect(sender.querySelector("svg")).toBeNull();
   });
 
   it("shows the uploaded account photo when present", () => {

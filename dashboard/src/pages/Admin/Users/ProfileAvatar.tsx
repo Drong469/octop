@@ -9,7 +9,6 @@ import {
   Landmark,
   Megaphone,
   PieChart,
-  UserRound,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -43,14 +42,10 @@ interface AvatarPreset {
   src?: string;
 }
 
+// Index 0 is the "default" slot: users with no icon stored render this one, and
+// picking it clears the icon. The admin portrait takes that slot so an
+// unset avatar looks like a finished portrait instead of a line glyph.
 const USER_PRESETS: AvatarPreset[] = [
-  {
-    id: "user",
-    labelKey: "adminUsers.avatarIconUser",
-    bg: "#e8f1ff",
-    fg: "#175cd3",
-    Icon: UserRound,
-  },
   {
     id: "admin",
     labelKey: "adminUsers.avatarIconAdmin",

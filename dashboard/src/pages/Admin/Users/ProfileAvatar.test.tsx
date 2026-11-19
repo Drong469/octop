@@ -18,17 +18,19 @@ vi.mock("../../../hooks/useAuthImageSrc", () => ({
 }));
 
 describe("ProfileAvatar", () => {
-  it("keeps the Lucide default when no icon is chosen", () => {
+  it("defaults to the admin portrait when no icon is chosen", () => {
     const { container, rerender } = render(<ProfileAvatar />);
-    expect(container.querySelector("svg")).toBeTruthy();
-    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("img")).toBeTruthy();
+    expect(container.querySelector("svg")).toBeNull();
 
     rerender(<ProfileAvatar icon={null} />);
-    expect(container.querySelector("svg")).toBeTruthy();
+    expect(container.querySelector("img")).toBeTruthy();
 
+    // "user" was the old line-glyph default; it is no longer a preset, so it
+    // lands on the same portrait instead of an icon.
     rerender(<ProfileAvatar icon="user" />);
-    expect(container.querySelector("svg")).toBeTruthy();
-    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("img")).toBeTruthy();
+    expect(container.querySelector("svg")).toBeNull();
   });
 
   it("renders a cropped portrait for a selected sample", () => {
@@ -40,10 +42,10 @@ describe("ProfileAvatar", () => {
     expect(container.querySelector("svg")).toBeNull();
   });
 
-  it("falls back to the Lucide default for unknown icons", () => {
+  it("falls back to the admin portrait for unknown icons", () => {
     const { container } = render(<ProfileAvatar icon="business" />);
-    expect(container.querySelector("svg")).toBeTruthy();
-    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("img")).toBeTruthy();
+    expect(container.querySelector("svg")).toBeNull();
   });
 
   it("renders a Lucide role sample instead of a portrait", () => {
