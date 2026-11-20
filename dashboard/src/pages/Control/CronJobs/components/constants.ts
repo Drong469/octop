@@ -57,11 +57,14 @@ export function buildDefaultFormValues(timezone: string) {
     _scheduleMode: "preset" as const,
     _preset: "daily_9am" as const,
     prompt: "",
-    task_type: "text" as const,
+    // Most schedules ask the agent to do something; fixed-text push is the exception.
+    task_type: "agent" as const,
     model: undefined,
     fresh_thread: false,
     session_key: undefined,
     mcp_servers: [],
+    // New jobs start with knowledge retrieval off; picking bases opts in.
+    knowledge_base_ids: [] as string[],
   };
 }
 

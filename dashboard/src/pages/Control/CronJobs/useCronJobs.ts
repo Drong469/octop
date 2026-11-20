@@ -33,6 +33,8 @@ export interface CronJobFormValues {
   fresh_thread: boolean;
   session_key?: string | null;
   mcp_servers?: string[];
+  /** undefined = unset (inherit defaults), [] = off, [ids] = pinned. */
+  knowledge_base_ids?: string[];
 }
 
 function promptLabel(prompt: string, id: string): string {
@@ -83,6 +85,7 @@ function fromOctop(row: OctopCronRow, timezone: string): CronJob {
       octop_model: row.model,
       octop_task_type: row.task_type,
       octop_mcp_servers: row.mcp_servers ?? [],
+      octop_knowledge_base_ids: row.knowledge_base_ids ?? null,
       octop_last_run_at: row.last_run_at,
       octop_last_status: row.last_status,
       octop_last_error: row.last_error,
@@ -134,6 +137,10 @@ export function jobToFormValues(
     mcp_servers: Array.isArray(meta.octop_mcp_servers)
       ? (meta.octop_mcp_servers as string[])
       : [],
+    // null (legacy job) stays undefined so saving it keeps inheriting defaults.
+    knowledge_base_ids: Array.isArray(meta.octop_knowledge_base_ids)
+      ? (meta.octop_knowledge_base_ids as string[])
+      : undefined,
     _scheduleMode: cronExpr.startsWith("agently:")
       ? "agently"
       : matchedPreset
@@ -158,7 +165,7 @@ function resolveCronExpression(values: CronJobFormValues): string {
   return /^(cron|interval|date|agently):/.test(cron) ? cron : `cron:${cron}`;
 }
 
-function toOctopCreateBody(values: CronJobFormValues) {
+export function toOctopCreateBody(values: CronJobFormValues) {
   return {
     name: (values.name || "").trim(),
     trigger: resolveCronExpression(values),
@@ -169,6 +176,11 @@ function toOctopCreateBody(values: CronJobFormValues) {
     enabled: Boolean(values.enabled),
     model: defaultModelFromForm(values.model),
     mcp_servers: values.mcp_servers ?? [],
+    // Only untouched legacy rows omit the key: PATCH then keeps inheriting,
+    // while the server fills create with a closed ([]) selection.
+    ...(values.knowledge_base_ids !== undefined
+      ? { knowledge_base_ids: values.knowledge_base_ids }
+      : {}),
   };
 }
 

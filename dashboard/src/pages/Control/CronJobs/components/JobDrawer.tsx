@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import type { FormInstance } from "antd";
 import { providerApi } from "../../../../api/modules/provider";
 import { connectorsApi } from "../../../../api/modules/connectors";
+import { knowledgeBasesApi } from "../../../../api/modules/knowledgeBases";
 import { octopThreadsApi } from "../../../../api/modules/octopThreads";
 import { isBridgeAgentId } from "../../../../utils/remoteExpert";
 import {
@@ -91,6 +92,8 @@ export function JobDrawer({
   const remote = isBridgeAgentId(activeAgentId);
   const scheduleMode = Form.useWatch("_scheduleMode", form);
   const freshThread = Form.useWatch("fresh_thread", form);
+  const taskType = Form.useWatch("task_type", form);
+  const knowledgeIds = Form.useWatch("knowledge_base_ids", form);
 
   const [models, setModels] = useState<ModelPickerOption[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
@@ -102,6 +105,10 @@ export function JobDrawer({
     Array<{ label: string; value: string }>
   >([]);
   const [connectorsLoading, setConnectorsLoading] = useState(false);
+  const [knowledgeOptions, setKnowledgeOptions] = useState<
+    Array<{ label: string; value: string }>
+  >([]);
+  const [knowledgeLoading, setKnowledgeLoading] = useState(false);
   const [mailOptions, setMailOptions] = useState<
     Array<{ label: string; value: string }>
   >([]);
@@ -118,6 +125,9 @@ export function JobDrawer({
   useEffect(() => {
     if (!open) return;
     if (editingJob) {
+      // Reset first: a field the new job leaves undefined (e.g. a legacy row's
+      // knowledge selection) must not keep the previous job's value.
+      form.resetFields();
       const matchedPreset = cronToPreset(editingJob.schedule?.cron || "");
       form.setFieldsValue({
         ...editingJob,
@@ -218,6 +228,27 @@ export function JobDrawer({
       })
       .finally(() => setConnectorsLoading(false));
   }, [open, activeAgentId, remote]);
+
+  useEffect(() => {
+    if (!open || taskType !== "agent") {
+      // Only agent tasks can retrieve from knowledge bases; skip the request otherwise.
+      setKnowledgeOptions([]);
+      return;
+    }
+    setKnowledgeLoading(true);
+    void knowledgeBasesApi
+      .list(remote ? activeAgentId : undefined)
+      .then((bases) => {
+        setKnowledgeOptions(
+          (bases || []).map((base) => ({
+            value: base.id,
+            label: `${base.name} (${base.doc_count})`,
+          })),
+        );
+      })
+      .catch(() => setKnowledgeOptions([]))
+      .finally(() => setKnowledgeLoading(false));
+  }, [open, activeAgentId, remote, taskType]);
 
   const modelOptions = buildModelSelectOptions(
     models,
@@ -482,6 +513,42 @@ export function JobDrawer({
             optionFilterProp="label"
           />
         </Form.Item>
+
+        {taskType === "agent" && (
+          <Form.Item
+            name="knowledge_base_ids"
+            label={t("cronJobs.form.knowledge")}
+            tooltip={t("cronJobs.form.knowledgeTooltip")}
+            extra={
+              knowledgeOptions.length === 0 ? null : (
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  {knowledgeIds === undefined
+                    ? t("cronJobs.form.knowledgeInherit")
+                    : knowledgeIds.length > 0
+                    ? t("cronJobs.form.knowledgeCount", {
+                        count: knowledgeIds.length,
+                      })
+                    : t("cronJobs.form.knowledgeHint")}
+                </Text>
+              )
+            }
+          >
+            <Select
+              mode="multiple"
+              allowClear
+              showSearch
+              loading={knowledgeLoading}
+              disabled={knowledgeOptions.length === 0}
+              placeholder={
+                knowledgeOptions.length === 0
+                  ? t("cronJobs.form.knowledgeEmpty")
+                  : t("cronJobs.form.knowledgePlaceholder")
+              }
+              options={knowledgeOptions}
+              optionFilterProp="label"
+            />
+          </Form.Item>
+        )}
 
         <Form.Item
           name="fresh_thread"

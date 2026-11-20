@@ -77,6 +77,8 @@ export interface OctopCronRow {
   task_type: "text" | "agent";
   model: string | null;
   mcp_servers?: string[];
+  /** null = unset (inherit defaults), [] = off, [ids] = pinned. */
+  knowledge_base_ids?: string[] | null;
   last_run_at: number | null;
   last_status: string | null;
   last_error: string | null;
@@ -93,6 +95,7 @@ export interface OctopCronCreateBody {
   model?: string | null;
   task_type?: "text" | "agent";
   mcp_servers?: string[];
+  knowledge_base_ids?: string[];
 }
 
 /** Body sent to PATCH /api/agents/:id/cron/:cron_id */
@@ -106,4 +109,6 @@ export interface OctopCronPatchBody {
   model?: string | null;
   task_type?: "text" | "agent";
   mcp_servers?: string[];
+  /** Omitted = unchanged; null = back to unset; [] = off; [ids] = pinned. */
+  knowledge_base_ids?: string[] | null;
 }
