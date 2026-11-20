@@ -55,7 +55,10 @@ def is_team_agent(row: AgentRow | None) -> bool:
 
 _LEGACY_TEAM_AVATARS = frozenset(
     {
+        # The orchestrator template ships its own portrait (svg before the
+        # watercolour set, png after); team hosts use the cartoon instead.
         "/experts/avatars/multi-agent-orchestrator.svg",
+        "/experts/avatars/multi-agent-orchestrator.png",
     }
 )
 

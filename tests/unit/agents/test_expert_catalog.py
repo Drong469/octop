@@ -63,13 +63,33 @@ def test_resolve_expert_icon_url_uses_scene_for_skillhub() -> None:
         )
         == "/experts/avatars/scene-healthcare.svg"
     )
+    # Bundled ids resolve to whichever art ships on disk (PNG set wins over SVG).
+    from octop.infra.agents.experts.catalog import bundled_avatar_suffix
+
     assert resolve_expert_icon_url("stock-assistant", None) == (
-        "/experts/avatars/stock-assistant.svg"
+        "/experts/avatars/stock-assistant" + bundled_avatar_suffix("stock-assistant")
     )
     assert resolve_expert_icon_url(
         "external",
         "https://cdn.example.com/a.png",
     ) == ("https://cdn.example.com/a.png")
+
+
+def test_bundled_avatar_suffix_prefers_png(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """PNG art wins; missing png or missing dir degrades to the SVG name."""
+    from octop.infra.agents.experts import catalog as catalog_mod
+
+    (tmp_path / "ai-coding-coach.png").write_bytes(b"\x89PNG")
+    (tmp_path / "ai-coding-coach.svg").write_text("<svg/>")
+    (tmp_path / "ops-engineer.svg").write_text("<svg/>")
+    monkeypatch.setattr(catalog_mod, "bundled_avatars_dir", lambda: tmp_path)
+
+    assert catalog_mod.bundled_avatar_suffix("ai-coding-coach") == ".png"
+    assert catalog_mod.bundled_avatar_suffix("ops-engineer") == ".svg"
+    assert catalog_mod.bundled_avatar_suffix("not-on-disk") == ".svg"
+
+    monkeypatch.setattr(catalog_mod, "bundled_avatars_dir", lambda: None)
+    assert catalog_mod.bundled_avatar_suffix("ai-coding-coach") == ".svg"
 
 
 def test_bundled_avatar_ids_discovered_from_public_dir() -> None:

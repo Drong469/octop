@@ -36,7 +36,8 @@ WORKSPACE_MANIFEST_PATH = f"{DEFAULT_SYSTEM_FILES_PATH}/{MANIFEST_FILENAME}"
 _WORKSPACE_MANIFEST_READ_PATHS = (WORKSPACE_MANIFEST_PATH, MANIFEST_FILENAME)
 
 # Bundled illustrated portraits live in the dashboard public assets tree.
-_BUILTIN_AVATAR_URL_TEMPLATE = "/experts/avatars/{expert_id}.svg"
+# PNG art (the watercolor set) wins over the legacy SVG glyphs when both exist.
+_BUILTIN_AVATAR_SUFFIXES = (".png", ".svg")
 
 # Portrait a self-created expert starts with (matches the dashboard's
 # ``expertAvatarPresets.ts``; it is stored verbatim in ``icon_name``).
@@ -85,22 +86,46 @@ _FALLBACK_BUNDLED_AVATAR_IDS = frozenset(
 
 
 def bundled_avatars_dir() -> Path | None:
-    """Locate ``dashboard/public/experts/avatars`` relative to this package."""
-    # catalog.py → experts → agents → infra → octop → src → Octop/
+    """Locate the bundled portrait tree relative to this package.
+
+    The Vite source (``dashboard/public/...``) is authoritative in a checkout;
+    packaged installs only ship the built copy (``octop/dashboard/...``), so
+    both layouts are searched before falling back to the static id list.
+    """
+    candidates = (
+        ("dashboard", "public", "experts", "avatars"),
+        ("dashboard", "experts", "avatars"),
+    )
     for parent in Path(__file__).resolve().parents:
-        candidate = parent / "dashboard" / "public" / "experts" / "avatars"
-        if candidate.is_dir():
-            return candidate
+        for parts in candidates:
+            candidate = parent.joinpath(*parts)
+            if candidate.is_dir():
+                return candidate
     return None
 
 
 def discover_bundled_avatar_ids(avatars_dir: Path | None = None) -> frozenset[str]:
-    """Single source of truth: SVG basenames under the public avatars tree."""
+    """Single source of truth: portrait basenames under the public avatars tree."""
     root = avatars_dir if avatars_dir is not None else bundled_avatars_dir()
     if root is None or not root.is_dir():
         return _FALLBACK_BUNDLED_AVATAR_IDS
-    ids = {path.stem for path in root.glob("*.svg") if path.is_file()}
+    ids = {
+        path.stem
+        for suffix in _BUILTIN_AVATAR_SUFFIXES
+        for path in root.glob(f"*{suffix}")
+        if path.is_file()
+    }
     return frozenset(ids) if ids else _FALLBACK_BUNDLED_AVATAR_IDS
+
+
+def bundled_avatar_suffix(expert_id: str) -> str:
+    """Preferred file suffix for one bundled portrait (PNG art before SVG)."""
+    root = bundled_avatars_dir()
+    if root is not None and root.is_dir():
+        for suffix in _BUILTIN_AVATAR_SUFFIXES:
+            if (root / f"{expert_id}{suffix}").is_file():
+                return suffix
+    return _BUILTIN_AVATAR_SUFFIXES[-1]
 
 
 _BUNDLED_AVATAR_IDS = discover_bundled_avatar_ids()
@@ -440,7 +465,7 @@ def read_text_file_contents(expert_dir: Path, paths: list[str]) -> list[dict[str
 
 def builtin_expert_avatar_url(expert_id: str) -> str:
     """Public dashboard URL for a bundled expert portrait."""
-    return _BUILTIN_AVATAR_URL_TEMPLATE.format(expert_id=expert_id)
+    return f"/experts/avatars/{expert_id}{bundled_avatar_suffix(expert_id)}"
 
 
 def scene_expert_avatar_url(scene: str | None) -> str | None:
@@ -456,9 +481,13 @@ def scene_expert_avatar_url(scene: str | None) -> str | None:
 def _avatar_id_from_url(url: str) -> str | None:
     text = url.strip()
     prefix = "/experts/avatars/"
-    if not text.startswith(prefix) or not text.endswith(".svg"):
+    if not text.startswith(prefix):
         return None
-    return text[len(prefix) : -len(".svg")]
+    name = text[len(prefix) :]
+    for suffix in _BUILTIN_AVATAR_SUFFIXES:
+        if name.endswith(suffix):
+            return name[: -len(suffix)]
+    return None
 
 
 def resolve_expert_icon_url(

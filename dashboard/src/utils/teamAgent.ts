@@ -4,6 +4,12 @@ export const TEAM_ICON_NAME = "users";
 /** Bundled cartoon portrait, same style as expert avatars. */
 export const TEAM_AVATAR_URL = "/experts/avatars/team-host.svg";
 
+/** Portraits that belong to the orchestrator template, not to a team host. */
+const LEGACY_TEAM_AVATAR_URLS = new Set([
+  "/experts/avatars/multi-agent-orchestrator.svg",
+  "/experts/avatars/multi-agent-orchestrator.png",
+]);
+
 /** True when this agent is a team host (group chat), not a solo expert. */
 export function isTeamAgent(
   agent: { kind?: string } | null | undefined,
@@ -26,7 +32,7 @@ export function isTeamHostSpeaker(
 /** Team card / chat portrait; falls back to the bundled cartoon. */
 export function teamPortraitUrl(iconUrl?: string | null): string {
   const url = iconUrl?.trim() || "";
-  if (!url || url === "/experts/avatars/multi-agent-orchestrator.svg") {
+  if (!url || LEGACY_TEAM_AVATAR_URLS.has(url)) {
     return TEAM_AVATAR_URL;
   }
   return url;
