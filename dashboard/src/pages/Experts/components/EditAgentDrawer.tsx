@@ -246,11 +246,11 @@ function EditAgentDrawerBody({
     () => parseStoredColor(agent.color) ?? DEFAULT_PALETTE,
   );
   const [iconUrl, setIconUrl] = useState<string | null>(agent.icon_url);
-  const [presetName, setPresetName] = useState<string | null>(
-    agent.icon_name ?? null,
+  // Preset stays local until 保存; undefined means untouched (show stored icon),
+  // null means the preset was cleared and the stored icon applies again.
+  const [presetName, setPresetName] = useState<string | null | undefined>(
+    undefined,
   );
-  // Picking a preset is a preview until the user hits 保存.
-  const [presetTouched, setPresetTouched] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [filesLoading, setFilesLoading] = useState(false);
@@ -482,11 +482,10 @@ function EditAgentDrawerBody({
       }
 
       const stored = form.getFieldsValue(true) as EditFormValues;
-      // A stored icon_url (uploaded photo *or* the template's bundled SVG, e.g.
-      // /experts/avatars/default.svg) outranks the preset, so both the file and
-      // the column have to go before the preset becomes visible.
+      // An uploaded photo outranks the preset: drop the file first, and the
+      // PATCH below clears the column (a template SVG needs no file delete).
       const hasUploadedPhoto = Boolean(iconUrl?.includes("/avatar"));
-      if (presetTouched && presetName && hasUploadedPhoto) {
+      if (presetName && hasUploadedPhoto) {
         try {
           await octopAgentsApi.deleteAvatar(agent.agent_id);
         } catch (avatarErr) {
@@ -504,11 +503,10 @@ function EditAgentDrawerBody({
           is_shared: values.is_shared ?? false,
           default_model: defaultModelFromForm(values.default_model),
           color: nextColor,
-          ...(presetTouched
+          ...(presetName !== undefined
             ? {
                 icon_name: presetName,
-                // Choosing a preset must also drop the template/uploaded URL,
-                // otherwise it keeps winning the render order.
+                // A preset only wins once the template/uploaded URL is gone.
                 ...(presetName ? { icon_url: null } : {}),
               }
             : {}),
@@ -561,7 +559,6 @@ function EditAgentDrawerBody({
     form,
     iconUrl,
     presetName,
-    presetTouched,
     onClose,
     onSaved,
     pathMappings,
@@ -780,8 +777,8 @@ function EditAgentDrawerBody({
               </Form.Item>
               <Form.Item label={t("experts.avatar")}>
                 <ExpertAvatarPicker
-                  iconUrl={presetTouched ? null : iconUrl}
-                  iconName={presetTouched ? presetName : agent.icon_name}
+                  iconUrl={presetName ? null : iconUrl}
+                  iconName={presetName !== undefined ? presetName : agent.icon_name}
                   color={
                     isCuratedPalette(colorPalette)
                       ? expertPaletteColor(colorPalette)
@@ -798,7 +795,7 @@ function EditAgentDrawerBody({
                         );
                         setIconUrl(result.icon_url);
                         // The photo now outranks any preset preview.
-                        setPresetTouched(false);
+                        setPresetName(undefined);
                         await refresh({ silent: true });
                       } catch (err) {
                         message.error(
@@ -815,10 +812,10 @@ function EditAgentDrawerBody({
                     })();
                   }}
                   onSelectPreset={(presetId) => {
-                    // Local until 保存, like the color palette: previewing a
-                    // preset must not overwrite the stored avatar.
-                    setPresetTouched(true);
-                    setPresetName(presetId);
+                    // Clicking the active preset clears it again.
+                    setPresetName((prev) =>
+                      (prev ?? agent.icon_name) === presetId ? null : presetId,
+                    );
                   }}
                   onRemove={() => {
                     void (async () => {

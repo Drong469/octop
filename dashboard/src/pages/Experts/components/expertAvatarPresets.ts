@@ -1,13 +1,9 @@
 /**
  * Bundled expert avatar presets.
  *
- * A preset is stored in the agent's ``icon_name`` column as ``preset-<slug>``
- * (lowercase + hyphen, which is what ``clean_avatar_icon`` accepts), so no new
- * database column is needed and the existing `icon_url` > `icon_name` render
- * order keeps working: an uploaded photo always wins, and deleting the photo
- * falls back to the chosen preset.
- *
- * The images are watercolour portraits shipped with the dashboard bundle.
+ * A preset is stored verbatim in ``icon_name`` as ``preset-<slug>`` (allowed by
+ * ``clean_avatar_icon``); the existing ``icon_url`` > ``icon_name`` render
+ * order keeps working, so an uploaded photo wins until it is deleted.
  */
 import astronaut from "../../../assets/expert-avatars/astronaut.png";
 import chef from "../../../assets/expert-avatars/chef.png";
@@ -70,8 +66,18 @@ export const EXPERT_AVATAR_PRESETS: ExpertAvatarPreset[] = [
   },
 ];
 
-/** Avatar a freshly created expert starts with. */
-export const DEFAULT_EXPERT_AVATAR_PRESET = "preset-developer";
+/** Avatar a freshly created expert starts with (the first preset). */
+export const DEFAULT_EXPERT_AVATAR_PRESET = EXPERT_AVATAR_PRESETS[0].id;
+
+/**
+ * Only the blank template gets a bundled default: any real template must keep
+ * its own portrait, otherwise ``icon_name`` would override it on creation.
+ */
+export function defaultPresetForSource(
+  source: { expert: { id: string } } | null,
+): string | null {
+  return source?.expert.id === "default" ? DEFAULT_EXPERT_AVATAR_PRESET : null;
+}
 
 const PRESET_BY_ID = new Map(
   EXPERT_AVATAR_PRESETS.map((item) => [item.id, item]),

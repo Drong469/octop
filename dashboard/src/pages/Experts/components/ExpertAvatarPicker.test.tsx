@@ -33,7 +33,7 @@ describe("ExpertAvatarPicker presets", () => {
     expect(onSelectPreset).toHaveBeenCalledWith("preset-doctor");
   });
 
-  it("clears the preset when the active one is clicked again", async () => {
+  it("reports the clicked id even for the active preset (toggle is the caller's call)", async () => {
     const onSelectPreset = vi.fn();
     render(
       <ExpertAvatarPicker
@@ -47,7 +47,7 @@ describe("ExpertAvatarPicker presets", () => {
     expect(active.getAttribute("aria-pressed")).toBe("true");
 
     await userEvent.click(active);
-    expect(onSelectPreset).toHaveBeenCalledWith(null);
+    expect(onSelectPreset).toHaveBeenCalledWith("preset-chef");
   });
 
   it("ignores the preset highlight once a photo is uploaded", () => {

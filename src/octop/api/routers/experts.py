@@ -893,7 +893,7 @@ async def create_agent_from_expert(
     resolved_icon_name = body.icon_name
     if not resolved_icon_name and expert_id == "default":
         resolved_icon_name = DEFAULT_EXPERT_AVATAR_PRESET
-    logger.info(
+    logger.debug(
         "create from expert %s: icon_name=%r (requested %r)",
         expert_id,
         resolved_icon_name,

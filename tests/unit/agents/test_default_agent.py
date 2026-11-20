@@ -7,7 +7,11 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from octop.infra.agents.experts.catalog import ExpertCatalog, default_library_root
+from octop.infra.agents.experts.catalog import (
+    DEFAULT_EXPERT_AVATAR_PRESET,
+    ExpertCatalog,
+    default_library_root,
+)
 from octop.infra.agents.experts.default_agent import (
     DEFAULT_EXPERT_ID,
     SETUP_DEFAULT_AGENT_ID,
@@ -66,6 +70,9 @@ async def test_bootstrap_creates_general_assistant(catalog: ExpertCatalog) -> No
     assert spec.template_name == DEFAULT_EXPERT_ID
     assert spec.config["backend"] == default_home_local_backend()
     assert spec.config["backend"]["root_dir"] == host_fs_tree_root()
+    # First launch shows the bundled portrait, not the template's glyph/SVG.
+    assert spec.icon_name == DEFAULT_EXPERT_AVATAR_PRESET
+    assert spec.icon_url is None
     assert registry.create.await_args.kwargs["defer_bootstrap"] is True
 
 

@@ -146,14 +146,7 @@ export function ExpertIcon({
   // uploaded photo above always wins, and removing the photo reveals it again.
   const preset = expertAvatarPreset(iconName);
   if (preset) {
-    return (
-      <img
-        src={preset.src}
-        alt=""
-        className={className}
-        style={{ width: size, height: size, objectFit: "cover" }}
-      />
-    );
+    return <PortraitImage src={preset.src} size={size} className={className} />;
   }
   return iconForName(iconName, size);
 }
@@ -198,6 +191,37 @@ export function resolveExpertAvatarUrl(iconUrl?: string | null): string | null {
   return url;
 }
 
+/** Full-bleed portrait, shared by bundled presets and uploaded/remote photos. */
+function PortraitImage({
+  src,
+  size,
+  className,
+  cover = true,
+  onError,
+}: {
+  src: string;
+  size: number;
+  className?: string;
+  cover?: boolean;
+  onError?: () => void;
+}) {
+  return (
+    <img
+      src={src}
+      alt=""
+      className={className}
+      onError={onError}
+      style={{
+        width: size,
+        height: size,
+        objectFit: cover ? "cover" : "contain",
+        display: "block",
+        borderRadius: "inherit",
+      }}
+    />
+  );
+}
+
 function ExpertIconImage({
   url,
   iconName,
@@ -222,18 +246,12 @@ function ExpertIconImage({
     url.startsWith("blob:") ||
     url.includes("/experts/avatars/");
   return (
-    <img
+    <PortraitImage
       src={src}
-      alt=""
+      size={size}
       className={className}
+      cover={cover}
       onError={() => setImgFailed(true)}
-      style={{
-        width: size,
-        height: size,
-        objectFit: cover ? "cover" : "contain",
-        display: "block",
-        borderRadius: "inherit",
-      }}
     />
   );
 }

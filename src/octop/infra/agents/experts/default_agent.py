@@ -9,7 +9,11 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from octop.infra.agents.experts.catalog import ExpertCatalog, build_create_spec_from_expert
+from octop.infra.agents.experts.catalog import (
+    DEFAULT_EXPERT_AVATAR_PRESET,
+    ExpertCatalog,
+    build_create_spec_from_expert,
+)
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.resource_policy import (
     POLICY_WORKSPACE_ROOT_DIR,
@@ -79,6 +83,9 @@ async def bootstrap_default_agent(
         agent_id=agent_id,
         locale=loc,
         config_extra={"backend": default_home_local_backend(root_dir=root_dir)},
+        # First launch has no user choice yet; start on the bundled default
+        # portrait instead of the template's line glyph / generic SVG.
+        icon_name=DEFAULT_EXPERT_AVATAR_PRESET,
     )
     return await registry.create(spec, defer_bootstrap=True)
 

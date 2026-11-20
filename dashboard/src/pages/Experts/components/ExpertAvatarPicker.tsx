@@ -52,8 +52,8 @@ interface ExpertAvatarPickerProps {
   disabled?: boolean;
   onPick: (file: File) => void | Promise<void>;
   onRemove?: () => void | Promise<void>;
-  /** Supplying this renders the bundled preset gallery; null clears the preset. */
-  onSelectPreset?: (presetId: string | null) => void | Promise<void>;
+  /** Supplying this renders the bundled preset gallery; emits the clicked id. */
+  onSelectPreset?: (presetId: string) => void | Promise<void>;
 }
 
 export default function ExpertAvatarPicker({
@@ -182,9 +182,9 @@ export default function ExpertAvatarPicker({
                     .join(" ")}
                   onClick={() => {
                     replaceLocalPreview(null);
-                    void Promise.resolve(
-                      onSelectPreset(active ? null : preset.id),
-                    ).catch(() => undefined);
+                    void Promise.resolve(onSelectPreset(preset.id)).catch(
+                      () => undefined,
+                    );
                   }}
                 >
                   <img

@@ -71,7 +71,7 @@ import {
 } from "./agentBackendForm";
 import AgentBackendFields from "./AgentBackendFields";
 import ExpertAvatarPicker from "./ExpertAvatarPicker";
-import { DEFAULT_EXPERT_AVATAR_PRESET } from "./expertAvatarPresets";
+import { defaultPresetForSource } from "./expertAvatarPresets";
 import ExpertComposerDefaultsFields from "./ExpertComposerDefaultsFields";
 import WelcomeConfig, { type WelcomeConfigRef } from "./WelcomeConfig";
 import {
@@ -262,9 +262,10 @@ export default function CreateFromExpertDrawer({
   const [colorPalette, setColorPalette] = useState<string>("rose");
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
-  // New experts start with the bundled default portrait instead of a blank icon.
+  // Only the blank template starts on the bundled portrait; real templates keep
+  // their own art unless the user picks another one.
   const [presetName, setPresetName] = useState<string | null>(
-    DEFAULT_EXPERT_AVATAR_PRESET,
+    defaultPresetForSource(source),
   );
   const [detailPrompts, setDetailPrompts] = useState<QuickPrompt[] | null>(
     null,
@@ -308,6 +309,7 @@ export default function CreateFromExpertDrawer({
     setPathMappings([]);
     const defaults = sourceDefaults(source, lang);
     setColorPalette(parseStoredColor(defaults.color) ?? DEFAULT_PALETTE);
+    setPresetName(defaultPresetForSource(source));
     setAvatarFile(null);
     setAvatarPreview((prev) => {
       if (prev) URL.revokeObjectURL(prev);
@@ -747,11 +749,7 @@ export default function CreateFromExpertDrawer({
                 : colorPalette
             }
             disabled={submitting}
-            onSelectPreset={(presetId) =>
-              // Creating always keeps a portrait: clicking the highlighted
-              // default must not silently clear it back to the template icon.
-              setPresetName(presetId ?? DEFAULT_EXPERT_AVATAR_PRESET)
-            }
+            onSelectPreset={setPresetName}
             onPick={(file) => {
               setAvatarFile(file);
               // An uploaded photo outranks the preset, so stop sending one.
