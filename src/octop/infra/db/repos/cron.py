@@ -52,6 +52,36 @@ def _decode_mcp_servers(raw: Any) -> list[str]:
     return [str(n).strip() for n in parsed if str(n).strip()]
 
 
+def _encode_knowledge_base_ids(ids: list[str] | None) -> str | None:
+    """``None`` stays NULL (not configured); ``[]`` must stay ``'[]'`` (explicitly off)."""
+    if ids is None:
+        return None
+    cleaned = [str(i).strip() for i in ids if str(i).strip()]
+    return json.dumps(cleaned, ensure_ascii=False)
+
+
+def _decode_knowledge_base_ids(raw: Any) -> list[str] | None:
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, list):
+        return [str(i).strip() for i in raw if str(i).strip()]
+    try:
+        parsed = json.loads(str(raw))
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return None
+    if not isinstance(parsed, list):
+        return None
+    return [str(i).strip() for i in parsed if str(i).strip()]
+
+
+def _optional_raw(r: DbRow, key: str) -> Any:
+    """Column may be missing on databases repaired before the watermark advanced."""
+    try:
+        return r[key]
+    except (KeyError, IndexError):
+        return None
+
+
 def _optional_str(r: DbRow, key: str) -> str | None:
     try:
         value = r[key]
@@ -76,6 +106,7 @@ class CronJobRow:
     enabled: int
     task_type: str
     mcp_servers: list[str]
+    knowledge_base_ids: list[str] | None
     last_run_at: int | None
     last_status: str | None
     last_error: str | None
@@ -98,6 +129,7 @@ class CronJobRow:
             enabled=r["enabled"],
             task_type=normalize_cron_task_type(str(r["task_type"])),
             mcp_servers=_decode_mcp_servers(r["mcp_servers"]),
+            knowledge_base_ids=_decode_knowledge_base_ids(_optional_raw(r, "knowledge_base_ids")),
             last_run_at=r["last_run_at"],
             last_status=r["last_status"],
             last_error=r["last_error"],
@@ -117,6 +149,9 @@ class CronJobRow:
             "enabled": bool(self.enabled),
             "task_type": self.task_type,
             "mcp_servers": list(self.mcp_servers),
+            "knowledge_base_ids": (
+                None if self.knowledge_base_ids is None else list(self.knowledge_base_ids)
+            ),
             "last_run_at": self.last_run_at,
             "last_status": self.last_status,
         }
@@ -143,6 +178,7 @@ class CronJobRepo:
         model: str | None = None,
         task_type: CronTaskType = DEFAULT_CRON_TASK_TYPE,
         mcp_servers: list[str] | None = None,
+        knowledge_base_ids: list[str] | None = None,
         enabled: bool = True,
         name: str | None = None,
     ) -> str:
@@ -150,9 +186,9 @@ class CronJobRepo:
         with self._db.transaction() as conn:
             conn.execute(
                 "INSERT INTO cron_jobs(cron_id, name, agent_id, user_id, schedule_spec, prompt, "
-                "session_key, model, fresh_thread, task_type, mcp_servers, enabled, "
-                "created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "session_key, model, fresh_thread, task_type, mcp_servers, knowledge_base_ids, "
+                "enabled, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     cron_id,
                     (name or "").strip() or default_cron_name(prompt, cron_id),
@@ -165,6 +201,7 @@ class CronJobRepo:
                     bool_int(fresh_thread),
                     task_type,
                     _encode_mcp_servers(mcp_servers),
+                    _encode_knowledge_base_ids(knowledge_base_ids),
                     bool_int(enabled),
                     ts,
                     ts,
@@ -233,6 +270,7 @@ class CronJobRepo:
         task_type: CronTaskType | None = None,
         model: str | None | object = UNSET,
         mcp_servers: list[str] | None | object = UNSET,
+        knowledge_base_ids: list[str] | None | object = UNSET,
     ) -> None:
         fields, params = partial_updates(
             [
@@ -253,6 +291,13 @@ class CronJobRepo:
             fields.append("mcp_servers = ?")
             params.append(
                 _encode_mcp_servers(mcp_servers if isinstance(mcp_servers, list) else None)
+            )
+        if knowledge_base_ids is not UNSET:
+            fields.append("knowledge_base_ids = ?")
+            params.append(
+                _encode_knowledge_base_ids(
+                    knowledge_base_ids if isinstance(knowledge_base_ids, list) else None
+                )
             )
         if enabled is not None:
             fields.append("enabled = ?")

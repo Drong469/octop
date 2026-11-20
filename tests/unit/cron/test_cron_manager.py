@@ -894,3 +894,62 @@ def test_system_job_rejects_agently_trigger(tmp_path):
     with pytest.raises(OctopError) as exc:
         mgr.schedule_system_job("sys", trigger="agently:mailbox", func=lambda: None)
     assert exc.value.code == ErrorCode.CRON_TRIGGER_INVALID
+
+
+@pytest.mark.asyncio
+async def test_create_persists_knowledge_selection_three_states(tmp_path: Path) -> None:
+    """Omitted -> NULL (inherit), [] -> closed, ids -> pinned."""
+    services = _make_services(tmp_path)
+    aid, uid = _make_agent(services)
+    mgr = _make_manager(services)
+
+    unset_id = _cron_id()
+    await mgr.create(cron_id=unset_id, agent_id=aid, user_id=uid, trigger="interval:10", prompt="p")
+    closed_id = _cron_id()
+    await mgr.create(
+        cron_id=closed_id,
+        agent_id=aid,
+        user_id=uid,
+        trigger="interval:10",
+        prompt="p",
+        knowledge_base_ids=[],
+    )
+    pinned_id = _cron_id()
+    await mgr.create(
+        cron_id=pinned_id,
+        agent_id=aid,
+        user_id=uid,
+        trigger="interval:10",
+        prompt="p",
+        knowledge_base_ids=["kb-finance", "kb-tax"],
+    )
+
+    assert mgr.get(unset_id).knowledge_base_ids is None
+    assert mgr.get(closed_id).knowledge_base_ids == []
+    assert mgr.get(pinned_id).knowledge_base_ids == ["kb-finance", "kb-tax"]
+
+
+@pytest.mark.asyncio
+async def test_update_keeps_knowledge_selection_three_states(tmp_path: Path) -> None:
+    """Untouched stays, [] closes, None restores inheritance; no silent coercion."""
+    services = _make_services(tmp_path)
+    aid, uid = _make_agent(services)
+    mgr = _make_manager(services)
+    cid = _cron_id()
+    await mgr.create(
+        cron_id=cid,
+        agent_id=aid,
+        user_id=uid,
+        trigger="interval:10",
+        prompt="p",
+        knowledge_base_ids=["kb-finance"],
+    )
+
+    await mgr.update(cid, prompt="p2")
+    assert mgr.get(cid).knowledge_base_ids == ["kb-finance"]
+
+    await mgr.update(cid, knowledge_base_ids=[])
+    assert mgr.get(cid).knowledge_base_ids == []
+
+    await mgr.update(cid, knowledge_base_ids=None)
+    assert mgr.get(cid).knowledge_base_ids is None

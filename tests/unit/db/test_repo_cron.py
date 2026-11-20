@@ -191,3 +191,101 @@ def test_delete(repo: CronJobRepo, agent_id: str, user_id: int):
     )
     repo.delete(cid)
     assert repo.get(cid) is None
+
+
+def test_create_omitting_knowledge_selection_stays_unset(
+    repo: CronJobRepo, agent_id: str, user_id: int
+) -> None:
+    """An omitted selection must read back as NULL, not as an empty (closed) list."""
+    cid = new_ulid()
+    repo.create(
+        cron_id=cid,
+        agent_id=agent_id,
+        user_id=user_id,
+        trigger="0 9 * * *",
+        prompt="summarize finance report",
+        session_key=_session_key(agent_id, user_id),
+    )
+    row = repo.get(cid)
+    assert row is not None
+    assert row.knowledge_base_ids is None
+    assert row.to_public_dict()["knowledge_base_ids"] is None
+
+
+def test_create_keeps_closed_and_selected_knowledge_lists(
+    repo: CronJobRepo, agent_id: str, user_id: int
+) -> None:
+    closed = new_ulid()
+    repo.create(
+        cron_id=closed,
+        agent_id=agent_id,
+        user_id=user_id,
+        trigger="0 9 * * *",
+        prompt="no knowledge",
+        session_key=_session_key(agent_id, user_id),
+        knowledge_base_ids=[],
+    )
+    selected = new_ulid()
+    repo.create(
+        cron_id=selected,
+        agent_id=agent_id,
+        user_id=user_id,
+        trigger="0 9 * * *",
+        prompt="finance only",
+        session_key=_session_key(agent_id, user_id),
+        knowledge_base_ids=["kb-finance", "kb-tax"],
+    )
+
+    closed_row = repo.get(closed)
+    selected_row = repo.get(selected)
+    assert closed_row is not None and closed_row.knowledge_base_ids == []
+    assert selected_row is not None
+    assert selected_row.knowledge_base_ids == ["kb-finance", "kb-tax"]
+    assert selected_row.to_public_dict()["knowledge_base_ids"] == ["kb-finance", "kb-tax"]
+
+
+def test_update_knowledge_selection_keeps_unset_none_and_list(
+    repo: CronJobRepo, agent_id: str, user_id: int
+) -> None:
+    """UNSET leaves the value alone; None restores "unset"; [] closes the selection."""
+    cid = new_ulid()
+    repo.create(
+        cron_id=cid,
+        agent_id=agent_id,
+        user_id=user_id,
+        trigger="0 9 * * *",
+        prompt="finance summary",
+        session_key=_session_key(agent_id, user_id),
+        knowledge_base_ids=["kb-finance"],
+    )
+
+    repo.update(cid, prompt="finance summary v2")
+    row = repo.get(cid)
+    assert row is not None
+    assert row.prompt == "finance summary v2"
+    assert row.knowledge_base_ids == ["kb-finance"]
+
+    repo.update(cid, knowledge_base_ids=[])
+    row = repo.get(cid)
+    assert row is not None
+    assert row.knowledge_base_ids == []
+
+    repo.update(cid, knowledge_base_ids=None)
+    row = repo.get(cid)
+    assert row is not None
+    assert row.knowledge_base_ids is None
+
+
+def test_cron_jobs_accept_unknown_knowledge_state(db: SqlitePool) -> None:
+    """Knowledge selection needs a NULL state, so the column must stay nullable."""
+    with db.connect() as conn:
+        columns = {
+            row["name"]: row for row in conn.execute("PRAGMA table_info(cron_jobs)").fetchall()
+        }
+    assert "knowledge_base_ids" in columns
+    assert columns["knowledge_base_ids"]["notnull"] == 0
+
+    run_migrations(db)  # idempotent: a second pass must not raise
+
+    with db.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM cron_jobs").fetchone()[0] == 0

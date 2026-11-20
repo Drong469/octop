@@ -1,0 +1,4 @@
+-- Schema v22: cron jobs may pin knowledge bases (NULL = unset, '[]' = off).
+-- No DDL here on purpose: SQLite replays an unregistered version's SQL on every
+-- start and has no ADD COLUMN IF NOT EXISTS, so the column is added
+-- idempotently by migrate.py::_ensure_cron_jobs_schema.

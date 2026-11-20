@@ -269,3 +269,115 @@ async def test_cross_user_cannot_list_cron(env: Any) -> None:
     c, _srv, _alice_auth, bob_auth, aid = env
     r = await c.get(f"/api/agents/{aid}/cron", headers=bob_auth)
     assert r.status_code == 403
+
+
+# --- Knowledge selection ------------------------------------------------------
+
+
+def _alice_kb(srv: Any, name: str = "财务报表") -> str:
+    user = srv.services.user_repo.get_by_username("alice")
+    assert user is not None
+    return srv.services.knowledge_repo.create_base(owner_user_id=user.id, name=name).id
+
+
+async def test_create_omitting_knowledge_selection_defaults_to_closed(env: Any) -> None:
+    c, _srv, alice_auth, _bob_auth, aid = env
+    r = await c.post(
+        f"/api/agents/{aid}/cron",
+        headers=alice_auth,
+        json={"trigger": "interval:60", "prompt": "daily summary"},
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["knowledge_base_ids"] == []
+
+
+async def test_patch_knowledge_selection_three_states(env: Any) -> None:
+    c, srv, alice_auth, _bob_auth, aid = env
+    kb_id = _alice_kb(srv)
+    r = await c.post(
+        f"/api/agents/{aid}/cron",
+        headers=alice_auth,
+        json={"trigger": "interval:60", "prompt": "daily summary"},
+    )
+    cid = r.json()["id"]
+    assert r.json()["knowledge_base_ids"] == []
+
+    r = await c.patch(
+        f"/api/agents/{aid}/cron/{cid}",
+        headers=alice_auth,
+        json={"knowledge_base_ids": [kb_id]},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["knowledge_base_ids"] == [kb_id]
+
+    # Omitting the field on an unrelated patch keeps the selection.
+    r = await c.patch(
+        f"/api/agents/{aid}/cron/{cid}",
+        headers=alice_auth,
+        json={"prompt": "daily summary v2"},
+    )
+    assert r.json()["knowledge_base_ids"] == [kb_id]
+
+    # Explicit null restores inheritance.
+    r = await c.patch(
+        f"/api/agents/{aid}/cron/{cid}",
+        headers=alice_auth,
+        json={"knowledge_base_ids": None},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["knowledge_base_ids"] is None
+
+    # Empty array closes it again.
+    r = await c.patch(
+        f"/api/agents/{aid}/cron/{cid}",
+        headers=alice_auth,
+        json={"knowledge_base_ids": []},
+    )
+    assert r.json()["knowledge_base_ids"] == []
+
+
+async def test_create_rejects_knowledge_base_outside_visibility(env: Any) -> None:
+    c, _srv, alice_auth, _bob_auth, aid = env
+    r = await c.post(
+        f"/api/agents/{aid}/cron",
+        headers=alice_auth,
+        json={
+            "trigger": "interval:60",
+            "prompt": "daily summary",
+            "knowledge_base_ids": ["kb-does-not-exist"],
+        },
+    )
+    assert r.status_code == 404, r.text
+    assert r.json()["error"]["code"] == "KNOWLEDGE_NOT_FOUND"
+
+    # Nothing was created.
+    r = await c.get(f"/api/agents/{aid}/cron", headers=alice_auth)
+    assert r.json() == []
+
+
+async def test_patch_rejects_knowledge_base_outside_visibility(env: Any) -> None:
+    c, srv, alice_auth, _bob_auth, aid = env
+    kb_id = _alice_kb(srv, name="可见库")
+    r = await c.post(
+        f"/api/agents/{aid}/cron",
+        headers=alice_auth,
+        json={"trigger": "interval:60", "prompt": "daily summary"},
+    )
+    cid = r.json()["id"]
+    await c.patch(
+        f"/api/agents/{aid}/cron/{cid}",
+        headers=alice_auth,
+        json={"knowledge_base_ids": [kb_id]},
+    )
+
+    r = await c.patch(
+        f"/api/agents/{aid}/cron/{cid}",
+        headers=alice_auth,
+        json={"knowledge_base_ids": [kb_id, "kb-does-not-exist"]},
+    )
+    assert r.status_code == 404, r.text
+    assert r.json()["error"]["code"] == "KNOWLEDGE_NOT_FOUND"
+
+    # Rejected patch must leave the stored selection untouched.
+    r = await c.get(f"/api/agents/{aid}/cron/{cid}", headers=alice_auth)
+    assert r.json()["knowledge_base_ids"] == [kb_id]

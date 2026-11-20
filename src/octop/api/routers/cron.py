@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, cast
 
 from fastapi import APIRouter, Depends
@@ -34,6 +35,8 @@ class CronCreateBody(BaseModel):
     model: str | None = None
     task_type: str = "text"
     mcp_servers: list[str] = Field(default_factory=list)
+    # Omitted or empty = knowledge retrieval off; non-empty = only those bases.
+    knowledge_base_ids: list[str] = Field(default_factory=list)
 
 
 class CronPatchBody(BaseModel):
@@ -49,6 +52,8 @@ class CronPatchBody(BaseModel):
     model: str | None = None
     task_type: str | None = None
     mcp_servers: list[str] | None = None
+    # Omitted = unchanged; null = back to unset (inherit); [] = off; [ids] = pinned.
+    knowledge_base_ids: list[str] | None = None
 
 
 class CronExamplesResponse(BaseModel):
@@ -60,6 +65,16 @@ class CronExamplesResponse(BaseModel):
 def _get_cron_manager(server: Any) -> Any:
     assert server.app_runtime is not None
     return server.app_runtime.cron_manager
+
+
+async def _validate_knowledge_selection(server: Any, user_id: int, ids: list[str]) -> list[str]:
+    """Check base visibility off the event loop (the lookup is a blocking read)."""
+    assert server.app_runtime is not None
+    return await asyncio.to_thread(
+        server.app_runtime.agent_registry.validate_knowledge_base_ids,
+        user_id,
+        ids,
+    )
 
 
 def _user_may_manage_agent_cron(*, agent_row: Any, user: Any) -> bool:
@@ -140,6 +155,9 @@ async def create_cron(
     mcp_servers = (
         await validate_chat_mcp_servers(server, user_id=user.id, names=body.mcp_servers) or []
     )
+    knowledge_base_ids = await _validate_knowledge_selection(
+        server, user.id, body.knowledge_base_ids
+    )
     spec = CronCreateSpec(
         cron_id=cron_id,
         agent_id=agent_id,
@@ -153,6 +171,7 @@ async def create_cron(
         model=(body.model or "").strip() or None,
         task_type=normalize_cron_task_type(body.task_type),
         mcp_servers=mcp_servers,
+        knowledge_base_ids=knowledge_base_ids,
         username=user.username,
     )
     row = await _get_cron_manager(server).create(spec)
@@ -202,6 +221,13 @@ async def patch_cron(
         mcp_arg = await validate_chat_mcp_servers(
             server, user_id=user.id, names=body.mcp_servers or []
         )
+    knowledge_arg: object = UNSET
+    if "knowledge_base_ids" in patch_fields:
+        knowledge_arg = (
+            None
+            if body.knowledge_base_ids is None
+            else await _validate_knowledge_selection(server, user.id, body.knowledge_base_ids)
+        )
     row = await mgr.update(
         cron_id,
         trigger=body.trigger,
@@ -217,6 +243,7 @@ async def patch_cron(
         task_type=normalize_cron_task_type(body.task_type) if body.task_type is not None else None,
         **({"model": (body.model or "").strip() or None} if "model" in patch_fields else {}),
         mcp_servers=mcp_arg,
+        knowledge_base_ids=knowledge_arg,
     )
     return cast(dict[str, Any], row.to_public_dict(include_agent=True))
 

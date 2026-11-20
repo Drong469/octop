@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -23,6 +24,7 @@ from octop.infra.utils.ulid import new_ulid
 
 if TYPE_CHECKING:
     from octop.infra.agents.manager import AgentManager
+    from octop.infra.db.repos.knowledge import KnowledgeBaseRow
     from octop.infra.db.repos.sessions import SessionRow
     from octop.infra.db.repos.thread_messages import ThreadMessageInput
     from octop.infra.db.services import RepoBundle
@@ -45,6 +47,8 @@ class CronDeliveryCommand:
     task_type: CronTaskType
     model: str | None
     mcp_servers: tuple[str, ...]
+    # None = unset (inherit defaults), () = off, (ids...) = pinned.
+    knowledge_base_ids: tuple[str, ...] | None = None
 
 
 class CronDeliveryService:
@@ -275,12 +279,43 @@ class CronDeliveryService:
         stamp_turn_knowledge_config(
             request,
             visible_bases=bases,
-            explicit_ids=None,
+            explicit_ids=self._resolve_knowledge_selection(command, bases),
             owner_user_id=session.user_id,
             extra_ids=self._agent_manager.default_knowledge_base_ids(command.agent_id),
             is_admin=is_admin,
             locale=locale,
         )
+
+    def _resolve_knowledge_selection(
+        self,
+        command: CronDeliveryCommand,
+        bases: Sequence[KnowledgeBaseRow],
+    ) -> list[str] | None:
+        """None = inherit defaults, [] = closed, [ids] = pinned to those still visible.
+
+        A pinned base can be deleted or unshared between scheduling and running;
+        dropping it keeps the run working instead of failing the whole job.
+        """
+        picked = command.knowledge_base_ids
+        if picked is None:
+            return None
+        visible = {base.id for base in bases}
+        selected: list[str] = []
+        missing: list[str] = []
+        for kb_id in picked:
+            if kb_id in visible:
+                if kb_id not in selected:
+                    selected.append(kb_id)
+            elif kb_id not in missing:
+                missing.append(kb_id)
+        if missing:
+            logger.info(
+                "cron %s: ignoring %d knowledge base(s) no longer visible: %s",
+                command.cron_id,
+                len(missing),
+                ", ".join(missing),
+            )
+        return selected
 
     def _project_best_effort(
         self,
@@ -329,6 +364,9 @@ def command_from_row(row: Any) -> CronDeliveryCommand:
         task_type=normalize_cron_task_type(str(row.task_type)),
         model=str(row.model) if row.model else None,
         mcp_servers=tuple(str(name) for name in row.mcp_servers),
+        knowledge_base_ids=(
+            None if row.knowledge_base_ids is None else tuple(row.knowledge_base_ids)
+        ),
     )
 
 

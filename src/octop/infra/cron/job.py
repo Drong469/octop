@@ -35,6 +35,7 @@ class CronJob:
         delivery_service: CronDeliveryService,
         cron_repo: CronJobRepo,
         audit_repo: AuditRepo,
+        knowledge_base_ids: list[str] | None = None,
     ) -> None:
         self._cron_id = cron_id
         self._name = name
@@ -45,6 +46,7 @@ class CronJob:
         self._model = model
         self._task_type = normalize_cron_task_type(task_type)
         self._mcp_servers = list(mcp_servers or [])
+        self._knowledge_base_ids = knowledge_base_ids
         self._user_id = user_id
         self._delivery_service = delivery_service
         self._cron_repo = cron_repo
@@ -73,6 +75,7 @@ class CronJob:
             delivery_service=delivery_service,
             cron_repo=cron_repo,
             audit_repo=audit_repo,
+            knowledge_base_ids=row.knowledge_base_ids,
         )
 
     async def run(self, *, raise_on_error: bool = False) -> None:
@@ -94,6 +97,11 @@ class CronJob:
                     task_type=self._task_type,
                     model=self._model,
                     mcp_servers=tuple(self._mcp_servers),
+                    knowledge_base_ids=(
+                        None
+                        if self._knowledge_base_ids is None
+                        else tuple(self._knowledge_base_ids)
+                    ),
                 )
             )
         except Exception as exc:

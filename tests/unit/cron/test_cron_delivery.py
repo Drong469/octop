@@ -409,3 +409,168 @@ async def test_agent_failure_projects_the_prompt(tmp_path: Path) -> None:
     assert "记得喝水" in page[0].message_json
     assert "先查一下" in page[1].message_json
     db.close()
+
+
+def test_command_from_row_keeps_knowledge_selection() -> None:
+    """A row without a pinned selection must not be read back as "closed"."""
+    from octop.infra.cron.delivery import command_from_row
+    from octop.infra.db.repos.cron import CronJobRow
+
+    def _row(kb_ids):
+        return CronJobRow(
+            id=1,
+            cron_id="j1",
+            name="n",
+            agent_id="a1",
+            user_id=1,
+            trigger="interval:60",
+            prompt="p",
+            session_key="sk",
+            model=None,
+            fresh_thread=0,
+            enabled=1,
+            task_type="agent",
+            mcp_servers=[],
+            knowledge_base_ids=kb_ids,
+            last_run_at=None,
+            last_status=None,
+            last_error=None,
+            created_at=0,
+            updated_at=0,
+        )
+
+    assert command_from_row(_row(None)).knowledge_base_ids is None
+    assert command_from_row(_row([])).knowledge_base_ids == ()
+    assert command_from_row(_row(["kb1"])).knowledge_base_ids == ("kb1",)
+
+
+def _knowledge_env(tmp_path: Path):
+    """Real repos + one default-open KB and one ordinary KB for user 1."""
+    from octop.config import OctopConfig
+    from octop.infra.db.repos.knowledge import KnowledgeRepo
+    from octop.infra.db.services import build_shared_services
+    from octop.infra.utils.paths import PathLayout
+
+    db, session = _seed_dashboard_thread(tmp_path, thread_id="thr_kb")
+    services = build_shared_services(db=db, paths=PathLayout(tmp_path), config=OctopConfig())
+    kb_repo = KnowledgeRepo(db)
+    default_kb = kb_repo.create_base(owner_user_id=1, name="默认库", default_open=True)
+    plain_kb = kb_repo.create_base(owner_user_id=1, name="财务报表")
+    return services, session, default_kb.id, plain_kb.id
+
+
+def _capturing_service(services, captured: list[dict], session) -> CronDeliveryService:
+    async def _stream(_aid: str, request: dict):
+        captured.append(request)
+        yield {"type": "token", "content": "ok"}
+
+    agent_manager = MagicMock()
+    agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
+    agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
+    agent_manager.stream = _stream
+    agent_manager.get_row = MagicMock(return_value=None)
+    agent_manager.get_agent = MagicMock()
+
+    gateway = MagicMock()
+    gateway.run_in_session = _run_locked
+    gateway.require_session = MagicMock(return_value=session)
+    gateway.push_session_text = AsyncMock()
+    return CronDeliveryService(gateway=gateway, agent_manager=agent_manager, repos=services.repos)
+
+
+@pytest.mark.asyncio
+async def test_delivery_pinned_knowledge_replaces_defaults(tmp_path: Path) -> None:
+    services, session, _default_kb, plain_kb = _knowledge_env(tmp_path)
+    captured: list[dict] = []
+    service = _capturing_service(services, captured, session)
+
+    await service.deliver(
+        _command(
+            task_type="agent",
+            prompt="run",
+            session_key=session.session_key,
+            knowledge_base_ids=(plain_kb,),
+        )
+    )
+
+    configurable = captured[0]["configurable"]
+    assert configurable["knowledge_base_ids"] == [plain_kb]
+
+
+@pytest.mark.asyncio
+async def test_delivery_closed_selection_injects_nothing(tmp_path: Path) -> None:
+    services, session, _default_kb, _plain_kb = _knowledge_env(tmp_path)
+    captured: list[dict] = []
+    service = _capturing_service(services, captured, session)
+
+    await service.deliver(
+        _command(
+            task_type="agent",
+            prompt="run",
+            session_key=session.session_key,
+            knowledge_base_ids=(),
+        )
+    )
+
+    assert captured[0]["configurable"]["knowledge_base_ids"] == []
+
+
+@pytest.mark.asyncio
+async def test_delivery_unset_selection_keeps_default_open(tmp_path: Path) -> None:
+    services, session, default_kb, _plain_kb = _knowledge_env(tmp_path)
+    captured: list[dict] = []
+    service = _capturing_service(services, captured, session)
+
+    await service.deliver(
+        _command(task_type="agent", prompt="run", session_key=session.session_key)
+    )
+
+    assert captured[0]["configurable"]["knowledge_base_ids"] == [default_kb]
+
+
+@pytest.mark.asyncio
+async def test_delivery_drops_unknown_knowledge_ids(tmp_path: Path) -> None:
+    services, session, _default_kb, plain_kb = _knowledge_env(tmp_path)
+    captured: list[dict] = []
+    service = _capturing_service(services, captured, session)
+
+    await service.deliver(
+        _command(
+            task_type="agent",
+            prompt="run",
+            session_key=session.session_key,
+            knowledge_base_ids=(plain_kb, "kb-deleted"),
+        )
+    )
+    await service.deliver(
+        _command(
+            task_type="agent",
+            prompt="run",
+            session_key=session.session_key,
+            knowledge_base_ids=(),
+        )
+    )
+
+    assert captured[0]["configurable"]["knowledge_base_ids"] == [plain_kb]
+    # Second run must not inherit the first run's selection.
+    assert captured[1]["configurable"]["knowledge_base_ids"] == []
+
+
+@pytest.mark.asyncio
+async def test_delivery_knowledge_selection_is_idempotent(tmp_path: Path) -> None:
+    """Re-running the same command yields the same selection and mutates no rows."""
+    services, session, _default_kb, plain_kb = _knowledge_env(tmp_path)
+    captured: list[dict] = []
+    service = _capturing_service(services, captured, session)
+    command = _command(
+        task_type="agent",
+        prompt="run",
+        session_key=session.session_key,
+        knowledge_base_ids=(plain_kb,),
+    )
+
+    await service.deliver(command)
+    await service.deliver(command)
+
+    assert captured[0]["configurable"]["knowledge_base_ids"] == [plain_kb]
+    assert captured[1]["configurable"]["knowledge_base_ids"] == [plain_kb]

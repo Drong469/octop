@@ -170,3 +170,39 @@ async def test_from_row_reads_persisted_session_key(setup) -> None:
     assert job._task_type == "agent"
     assert job._name == row.name
     assert job._user_id == 1
+
+
+@pytest.mark.asyncio
+async def test_run_forwards_knowledge_selection(setup) -> None:
+    """Pinned ids travel to the command as a tuple; a closed selection stays empty."""
+    cron_repo, audit, cid, session_key = setup
+    cron_repo.update(cid, knowledge_base_ids=["kb-finance"])
+    delivery = MagicMock()
+    delivery.deliver = AsyncMock()
+    row = cron_repo.get(cid)
+    assert row is not None
+
+    job = CronJob.from_row(row, delivery_service=delivery, cron_repo=cron_repo, audit_repo=audit)
+    await job.run()
+    assert delivery.deliver.await_args.args[0].knowledge_base_ids == ("kb-finance",)
+
+    cron_repo.update(cid, knowledge_base_ids=[])
+    row = cron_repo.get(cid)
+    assert row is not None
+    job = CronJob.from_row(row, delivery_service=delivery, cron_repo=cron_repo, audit_repo=audit)
+    await job.run()
+    assert delivery.deliver.await_args.args[0].knowledge_base_ids == ()
+
+
+@pytest.mark.asyncio
+async def test_run_keeps_unset_knowledge_selection(setup) -> None:
+    """NULL must not be coerced into a closed selection by the runtime object."""
+    cron_repo, audit, cid, session_key = setup
+    delivery = MagicMock()
+    delivery.deliver = AsyncMock()
+    row = cron_repo.get(cid)
+    assert row is not None
+
+    job = CronJob.from_row(row, delivery_service=delivery, cron_repo=cron_repo, audit_repo=audit)
+    await job.run()
+    assert delivery.deliver.await_args.args[0].knowledge_base_ids is None

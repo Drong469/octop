@@ -163,6 +163,8 @@ def _ensure_cron_jobs_schema(db: DatabasePool) -> None:
         "mcp_servers",
         "TEXT NOT NULL DEFAULT '[]'",
     )
+    # Nullable on purpose: NULL = unset (inherit defaults); '[]' = explicitly off.
+    _ensure_column(db, "cron_jobs", "knowledge_base_ids", "TEXT")
 
 
 def _collapse_legacy_agent_welcome_columns(db: DatabasePool) -> None:

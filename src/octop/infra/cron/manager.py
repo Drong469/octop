@@ -48,6 +48,8 @@ class CronCreateSpec:
     model: str | None = None
     task_type: str = "agent"
     mcp_servers: list[str] = field(default_factory=list)
+    # None = unset (inherit defaults), [] = off, [ids] = pinned.
+    knowledge_base_ids: list[str] | None = None
     enabled: bool = True
     meta: dict[str, Any] = field(default_factory=dict)
     username: str | None = None
@@ -137,6 +139,7 @@ class CronManager:
                 model=(spec.model or "").strip() or None,
                 task_type=normalize_cron_task_type(spec.task_type),
                 mcp_servers=list(spec.mcp_servers or []),
+                knowledge_base_ids=spec.knowledge_base_ids,
                 enabled=spec.enabled,
             )
             row = self._repos.cron_repo.get(spec.cron_id)
@@ -184,6 +187,7 @@ class CronManager:
         task_type: str | None = None,
         model: str | None | object = UNSET,
         mcp_servers: list[str] | None | object = UNSET,
+        knowledge_base_ids: list[str] | None | object = UNSET,
     ) -> CronJobRow:
         enabled_bool: bool | None = bool(enabled) if enabled is not None else None
         async with self._lock:
@@ -208,6 +212,11 @@ class CronManager:
             if mcp_servers is not UNSET:
                 repo_kwargs["mcp_servers"] = (
                     list(mcp_servers) if isinstance(mcp_servers, list) else []
+                )
+            if knowledge_base_ids is not UNSET:
+                # Preserve None (inherit) instead of coercing it to [] (closed).
+                repo_kwargs["knowledge_base_ids"] = (
+                    list(knowledge_base_ids) if isinstance(knowledge_base_ids, list) else None
                 )
             self._repos.cron_repo.update(cron_id, **repo_kwargs)
             row = self._repos.cron_repo.get(cron_id)
