@@ -38,6 +38,14 @@ Var LegacyDataRoot
 Var TargetDataRoot
 Var FailedDataRoot
 Var DataDeleteFailed
+Var KillRoot
+
+# 数据根里跑着的进程必须按「可执行文件位于根下」来结束，而不是按名字：
+# 桌面壳拉起的后端 python 是 detached 的（GUI 退出后仍存活），`taskkill /T`
+# 只杀子树，打不到它；它锁着 metactl.db、logs 与 portable\**，会让下面的
+# RMDir /r 静默跳过部分文件。这段 PowerShell 以 -EncodedCommand 传入，
+# 避免在 NSIS 里反复转义引号。
+!define KILL_DATA_ROOT_B64 "JAByAG8AbwB0ACAAPQAgACQAZQBuAHYAOgBPAEMAVABPAFAAXwBEAEEAVABBAF8AUgBPAE8AVAAKAGkAZgAgACgALQBuAG8AdAAgACQAcgBvAG8AdAApACAAewAgAGUAeABpAHQAIAAwACAAfQAKACQAcAByAGUAZgBpAHgAIAA9ACAAKAAkAHIAbwBvAHQALgBUAHIAaQBtAEUAbgBkACgAJwBcACcAKQAgACsAIAAnAFwAJwApAC4AVABvAEwAbwB3AGUAcgBJAG4AdgBhAHIAaQBhAG4AdAAoACkACgBHAGUAdAAtAEMAaQBtAEkAbgBzAHQAYQBuAGMAZQAgAFcAaQBuADMAMgBfAFAAcgBvAGMAZQBzAHMAIAB8AAoAIAAgAFcAaABlAHIAZQAtAE8AYgBqAGUAYwB0ACAAewAgACQAXwAuAEUAeABlAGMAdQB0AGEAYgBsAGUAUABhAHQAaAAgAC0AYQBuAGQAIAAkAF8ALgBFAHgAZQBjAHUAdABhAGIAbABlAFAAYQB0AGgALgBUAG8ATABvAHcAZQByAEkAbgB2AGEAcgBpAGEAbgB0ACgAKQAuAFMAdABhAHIAdABzAFcAaQB0AGgAKAAkAHAAcgBlAGYAaQB4ACkAIAB9ACAAfAAKACAAIABGAG8AcgBFAGEAYwBoAC0ATwBiAGoAZQBjAHQAIAB7ACAAUwB0AG8AcAAtAFAAcgBvAGMAZQBzAHMAIAAtAEkAZAAgACQAXwAuAFAAcgBvAGMAZQBzAHMASQBkACAALQBGAG8AcgBjAGUAIAAtAEUAcgByAG8AcgBBAGMAdABpAG8AbgAgAFMAaQBsAGUAbgB0AGwAeQBDAG8AbgB0AGkAbgB1AGUAIAB9AA=="
 
 SetCompressor /SOLID lzma
 
@@ -610,11 +618,46 @@ Function un.IsSafeDataRoot
     StrCpy $R9 "1"
 FunctionEnd
 
+; 结束落在 $KillRoot 里的所有进程（桌面壳 + 它拉起的后端）。卸载前必须调，
+; 否则被占用的文件会让 RMDir 只删掉一部分。
+Function un.KillDataRootProcesses
+    nsExec::Exec 'taskkill /F /T /IM "${PRODUCT_EXECUTABLE}"'
+    Pop $0
+    System::Call 'kernel32::SetEnvironmentVariableW(w "OCTOP_DATA_ROOT", w "$KillRoot")'
+    nsExec::ExecToStack 'powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ${KILL_DATA_ROOT_B64}'
+    Pop $0
+    Pop $0
+    ; 句柄释放与杀软放行都有延迟，且删除重试依赖它。
+    Sleep 800
+FunctionEnd
+
+; 删除 $R8 指向的目录，最多三次：进程退出与杀软放行都有延迟，一次 RMDir
+; 可能只删掉一部分。返回值 $R9 = 1 表示目录已不存在。
+Function un.RetryRmdir
+    StrCpy $R7 "0"
+    retryRmdir:
+        RMDir /r "$R8"
+        IfFileExists "$R8\*.*" 0 retryRmdirDone
+        IntOp $R7 $R7 + 1
+        ${If} $R7 < 3
+            Sleep 800
+            Goto retryRmdir
+        ${EndIf}
+        StrCpy $R9 "0"
+        Return
+    retryRmdirDone:
+        StrCpy $R9 "1"
+FunctionEnd
+
 ; The portable runtime is a program asset, not user data: drop it even when the
 ; user keeps their data. Applies to whichever root $TargetDataRoot points at.
 Function un.RemovePortable
     IfFileExists "$TargetDataRoot\portable\*.*" 0 portableMissing
-        RMDir /r "$TargetDataRoot\portable"
+        StrCpy $R8 "$TargetDataRoot\portable"
+        Call un.RetryRmdir
+        ${If} $R9 != "1"
+            DetailPrint "Portable runtime was not fully removed: $TargetDataRoot\portable"
+        ${EndIf}
 
     portableMissing:
 FunctionEnd
@@ -633,15 +676,16 @@ Function un.DeleteUserData
             Return
         ${EndIf}
 
-    RMDir /r "$TargetDataRoot"
-    IfFileExists "$TargetDataRoot\*.*" 0 dataDeleted
+    StrCpy $R8 "$TargetDataRoot"
+    Call un.RetryRmdir
+    ${If} $R9 != "1"
         DetailPrint "User data was not fully removed: $TargetDataRoot"
         StrCpy $DataDeleteFailed "1"
         StrCpy $FailedDataRoot "$TargetDataRoot"
         Return
+    ${EndIf}
 
-    dataDeleted:
-        DetailPrint "User data removed: $TargetDataRoot"
+    DetailPrint "User data removed: $TargetDataRoot"
 FunctionEnd
 
 Function un.OptionsPageCreate
@@ -659,6 +703,9 @@ Function un.OptionsPageCreate
     ; Checkbox defaults to unchecked: user data is kept unless explicitly opted in.
     ${NSD_CreateCheckbox} 0 0 100% 30u "$(DeleteUserDataLabel)"
     Pop $DeleteUserDataCheckbox
+    ${If} $DeleteUserData == "1"
+        ${NSD_Check} $DeleteUserDataCheckbox
+    ${EndIf}
     ${NSD_CreateLabel} 12u 38u 100% 18u "$(DeleteUserDataWarning)"
     Pop $0
 
@@ -674,6 +721,12 @@ Function un.onInit
     StrCpy $DeleteUserData "0"
     StrCpy $DataDeleteFailed "0"
     StrCpy $FailedDataRoot ""
+
+    ; 无人值守卸载（/S）没有勾选框，/PURGEDATA 用来显式要求连同用户数据一起删。
+    ${GetOptions} "$CMDLINE" "/PURGEDATA" $R0
+    ${IfNot} ${Errors}
+        StrCpy $DeleteUserData "1"
+    ${EndIf}
 
     ; 卸载器没有语言选择框：从注册表恢复安装时选过的语言（宏只能放在函数里）。
     !insertmacro MUI_UNGETLANGUAGE
@@ -744,17 +797,21 @@ Section "uninstall"
 
     DetailPrint "Uninstalling $InstallScope install from $INSTDIR"
 
-    ; Kill the running instance first: locked files make RMDir silently skip.
-    DetailPrint "Closing running instance..."
-    nsExec::Exec 'taskkill /F /T /IM "${PRODUCT_EXECUTABLE}"'
-    Pop $0
-    Sleep 800
-
     ; The portable runtime is a program asset (not user data), so it is removed
     ; from both roots regardless of the checkbox; everything else (agents, DB,
     ; backups) is kept unless the user opted in.
     Call un.ResolveUserDataRoot
     Call un.ResolveLegacyDataRoot
+
+    ; Closing the shell is not enough: it starts the backend detached, so the
+    ; python process outlives the GUI and keeps metactl.db / portable locked.
+    DetailPrint "Closing running instance..."
+    StrCpy $KillRoot "$UserDataRoot"
+    Call un.KillDataRootProcesses
+    ${If} $LegacyDataRoot != $UserDataRoot
+        StrCpy $KillRoot "$LegacyDataRoot"
+        Call un.KillDataRootProcesses
+    ${EndIf}
 
     StrCpy $TargetDataRoot "$UserDataRoot"
     Call un.RemovePortable
