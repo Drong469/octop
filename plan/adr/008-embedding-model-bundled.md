@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-11-06
-**资料：** `plan/v0.1c/005-knowledge-embedding-bundled.md`
+**资料：** `plan/archive/v0.1c/005-knowledge-embedding-bundled.md`
 
 ## 背景
 

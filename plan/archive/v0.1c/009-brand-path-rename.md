@@ -1,6 +1,6 @@
 # 009 · 数据根目录去 Octop 品牌
 
-**状态：** 方案已定（2026-11-17），待实施
+**状态：** 已实施并随 0.11.2005 出包（提交 173b7568 / 3467de85）
 **关联：** `../adr/009-versioning-and-upgrade.md`、`003-installer-scope.md`、`008-uninstall-user-data-option.md`
 
 ## 1. 背景

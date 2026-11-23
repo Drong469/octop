@@ -6,7 +6,7 @@
 
 | 项 | 怎么取 |
 |---|---|
-| 用的是哪个包 | `%USERPROFILE%\.octop\portable\VERSION.txt` 的 `octop_version`；必须是**安装版**，开发构建不可信 |
+| 用的是哪个包 | `%USERPROFILE%\.metactl\portable\VERSION.txt` 的 `octop_version`；必须是**安装版**，开发构建不可信 |
 | 火绒是否在跑 | `Get-Process HipsDaemon,HipsMain,HipsTray -ErrorAction SilentlyContinue` |
 | Defender 实时防护 | `Get-MpComputerStatus \| Select RealTimeProtectionEnabled,AMRunningMode` |
 | 系统开机多久 | `(Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime` |
@@ -19,7 +19,7 @@
 
 | 场景 | 定义 | 目的 |
 |---|---|---|
-| S1 首装即启 | 全新 `~/.octop`，首次解压 | 一次性体验上限 |
+| S1 首装即启 | 全新 `~/.metactl`，首次解压 | 一次性体验上限 |
 | S2 重启后首次 | 系统重启后第一次启动，数据已存在 | **每天都付的那次**，主战场 |
 | S3 热重启 | 退出后立即再开 | 上限参照 |
 
@@ -46,9 +46,9 @@ powershell -File .artifacts\boot-monitor-b20-cold.ps1
 
 ```powershell
 $env:OCTOP_HOME  = "D:\temp\yk-boot-<date>"     # 空目录或数据副本
-$env:OCTOP_GREEN = "$env:USERPROFILE\.octop\portable"
+$env:OCTOP_GREEN = "$env:USERPROFILE\.metactl\portable"
 $env:PROFILE_START = "1"
-& "$env:USERPROFILE\.octop\portable\runtime\python.exe" .artifacts\profile_boot.py
+& "$env:USERPROFILE\.metactl\portable\runtime\python.exe" .artifacts\profile_boot.py
 ```
 
 输出四行：`IMPORT_SERVER` / `IMPORT_APP_TOTAL` / `START` / `BUILD_APP`。

@@ -39,4 +39,4 @@
 - 同版本重打不再被静默跳过；代价是每次重打都会做一次数据库备份和运行时替换。
 - 前端标题栏、关于页和日志都应显示同一版本号，排障时不再出现“界面版本和包版本对不上”。
 
-**资料：** `.codebuddy/rules/版本号规则.mdc`、`plan/v0.1c/003-installer-scope.md`、`plan/runbooks/build-windows-amd64.md`。
+**资料：** `.codebuddy/rules/版本号规则.mdc`、`plan/archive/v0.1c/003-installer-scope.md`、`plan/runbooks/build-windows-amd64.md`。

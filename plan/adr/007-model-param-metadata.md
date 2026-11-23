@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-11-04
-**资料：** `plan/v0.1c/004-model-param-preset.md`
+**资料：** `plan/archive/v0.1c/004-model-param-preset.md`
 
 ## 背景
 

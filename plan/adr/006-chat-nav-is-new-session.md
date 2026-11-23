@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-11-04
-**资料：** 逐条改动见 `plan/v0.1c/001-changes.md`（R16）
+**资料：** 逐条改动见 `plan/archive/v0.1c/001-changes.md`（R16）
 
 ## 背景
 

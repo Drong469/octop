@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-11-03
-**资料：** 逐条改动见 `plan/v0.1c/001-changes.md`（R1、R4、R5、R6、R7、R8、R10、R11、R15、R17）；当前入口清单见 `plan/architecture/dashboard-navigation.md`
+**资料：** 逐条改动见 `plan/archive/v0.1c/001-changes.md`（R1、R4、R5、R6、R7、R8、R10、R11、R15、R17）；当前入口清单见 `plan/architecture/dashboard-navigation.md`
 
 ## 背景
 

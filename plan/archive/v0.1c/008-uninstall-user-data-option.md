@@ -1,6 +1,6 @@
 # 008 · Windows 卸载器：可选删除用户数据
 
-**状态：** 第 1-3 步已完成；0.11.1209 / 0.11.1701 已打包；待人工验收（2026-11-17）
+**状态：** 已完成并随 0.11.2005 出包；交互验收与 0.11.2003 的 `RetryRmdir` 回归**延后**（不作为结项阻塞项，2026-11-23 决定）
 **关联：** R35；`003-installer-scope.md`、`../adr/009-versioning-and-upgrade.md`
 
 ## 背景
@@ -314,9 +314,9 @@ desktop/src/build/windows/nsis/project.nsi
 同步文档：
 
 ```text
-plan/v0.1c/003-installer-scope.md
+plan/archive/v0.1c/003-installer-scope.md
 plan/runbooks/build-windows-amd64.md
-plan/v0.1c/001-changes.md
+plan/archive/v0.1c/001-changes.md
 ```
 
 不改：

@@ -1,13 +1,13 @@
 # 打包链路
 
-> 最后核对：2026-11-06（基线 b20 的数值未变；b24 引入内置嵌入模型，见 §2.1）
+> 最后核对：2026-11-23（基线 b20 的数值未变；b24 引入内置嵌入模型，见 §2.1）
 
 ## 1. 三个版本号，别混
 
 | 版本 | 位置 | 作用 |
 |---|---|---|
 | `1.0.2b9` | `pyproject.toml` 的 `version` | Python 包版本；CI 出安装器时也用它 |
-| `1.0.2b20` | 绿包内 `VERSION.txt` 的 `octop_version` | **覆盖安装的判据**：只有比已装的大，才会替换 `~/.octop/portable` |
+| `1.0.2b20` | 绿包内 `VERSION.txt` 的 `octop_version` | **覆盖安装的判据**：只有比已装的大，才会替换 `~/.metactl/portable` |
 | `0.1.0` | 安装器 `VERSION=` | 产品/安装器版本，体现在 exe 文件名 `…-0.1.0-b20.exe` 上。本地脚本固定传 `0.1.0`，CI 传 `pyproject` 的 version |
 
 ## 2. 产物链
@@ -89,3 +89,9 @@ Windows 绿包自带 `fastembed` / `onnxruntime` 与 `bge-small-zh-v1.5` 的 ONN
 | pyc 复用 | 复用 `__pycache__` 里的旧 pyc 前必须比对源码 hash（`UNCHECKED_HASH` 不比对） |
 
 出一包的具体步骤见 `plan/runbooks/build-windows-amd64.md`（本机）与 `plan/runbooks/build-windows-arm64.md`（CI）。
+
+## 附：绿包里的 `sw.js`
+
+`packages/octop/dashboard/sw.js` 用 `desktop/portable/noop-sw.js` 覆盖，不用 Vite 产物里的 PWA
+service worker：那个会缓存上一版静态资源，升级后前端仍跑旧代码（表现为"改了没生效"）。
+覆盖步骤见 `../runbooks/build-windows-amd64.md`。

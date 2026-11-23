@@ -1,6 +1,6 @@
 # 控制台导航入口
 
-> 最后核对：2026-11-03
+> 最后核对：2026-11-23
 
 记录"界面上现在能点到哪些入口、哪些被故意隐藏"。隐藏不等于删除：路由、页面、后端接口都还在，直输 URL 可访问。
 
@@ -53,7 +53,7 @@
 
 ## 账户菜单
 
-`dashboard/src/components/AvatarDropdown.tsx`：外观（主题切换）、设置中心。
+`dashboard/src/components/AvatarDropdown.tsx`：外观（主题切换）、设置中心、版本号（含 build_id）。
 
 ## 隐藏项清单
 

@@ -99,5 +99,5 @@ return data.decode("utf-8", errors="replace")
 
 ## 关联
 
-- 当期发布：`plan/v0.1c/009-brand-path-rename.md`（数据根改名）。发现该问题时正在验收 009，两者无因果关系。
+- 当期发布：`plan/archive/v0.1c/009-brand-path-rename.md`（数据根改名）。发现该问题时正在验收 009，两者无因果关系。
 - 上游版本约束写在 `pyproject.toml` 的 dependencies 段，升级规则见 `plan/README.md` 的「与上游的关系」。

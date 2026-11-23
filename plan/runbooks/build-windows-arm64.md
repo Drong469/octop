@@ -19,7 +19,7 @@ arm64 与 amd64 同源：绿包自带 `fastembed` / `onnxruntime` 与 `bge-small
 1. **构建多了一步源码编译**：`py-rust-stemmers`（fastembed 的导入期硬依赖）在 PyPI 上没有 `win_arm64` wheel，workflow 在 `windows-arm64` job 里先装 Rust 工具链（`dtolnay/rust-toolchain@stable`），再由 `uv pip install` 从 sdist 编译。日志里看到 `py-rust-stemmers` 编译失败就是这一步的问题。
 2. **多了一个冒烟步骤**：`Smoke bundled embedding model` 用打包后的解释器加载内置模型并 embed 一次，要求返回 512 维非零向量。**这一步必须绿**——如果它红了，包里的模型或依赖是坏的，不要下发给验收机。
 
-另外：产物体积从约 225MB 涨到约 340–360MB，构建时长相应增加；交付前按 `plan/v0.1c/005-knowledge-embedding-bundled.md` §D8 的门槛核对体积（≤400MB）。
+另外：产物体积从约 225MB 涨到约 340–360MB，构建时长相应增加；交付前按 `plan/archive/v0.1c/005-knowledge-embedding-bundled.md` §D8 的门槛核对体积（≤400MB）。
 
 ## 步骤
 
@@ -93,7 +93,7 @@ token 用 fine-grained：**Repository access 必须显式勾选该私有仓库**
 
 | 项 | 期望 |
 |---|---|
-| 安装目录 | `%USERPROFILE%\.octop\portable\VERSION.txt` 里 `octop_version` 是本次绿包版本 |
+| 安装目录 | `%USERPROFILE%\.metactl\portable\VERSION.txt` 里 `octop_version` 是本次绿包版本 |
 | 启动优化在 | `packages\modules.zip` 存在，约 12~13MB |
 | runtime 架构 | `runtime\python.exe -c "import platform;print(platform.machine())"` → `ARM64` |
 | 首启 | 按 `measure-startup.md` 记三次；与 amd64 同版本比不应差一个量级 |

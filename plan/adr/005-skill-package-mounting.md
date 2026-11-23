@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-11-03
-**资料：** 根因、实测与修复过程见 `plan/v0.1c/002-skill-package-windows.md`
+**资料：** 根因、实测与修复过程见 `plan/archive/v0.1c/002-skill-package-windows.md`
 
 ## 背景
 

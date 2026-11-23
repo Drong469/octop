@@ -1,6 +1,6 @@
 # 启动链路
 
-> 最后核对：2026-10-28。文中数字都标了测法，**不同条件之间不可比**。
+> 最后核对：2026-11-23。文中数字都标了测法，**不同条件之间不可比**。
 
 ## 1. 三个场景，三个数
 
@@ -68,8 +68,9 @@
 ## 5. 不变量
 
 - `packages/modules.zip` 在 `sys.path` 里的位置：**领先 `packages/`、落后 runtime 自带 site-packages**。插到最前会让 `typing_extensions` 版本倒挂。
+- 数据根是 `~/.metactl`：壳在 `boot()` 里先 `migrateHome`（旧 `~/.octop` 整体改名，失败转复制并排除 `portable`）再 `ensurePortable`，见 ADR 010。
 - 磁盘上的 `.py` 必须保留：子进程、CLI、agent 现场生成的脚本都从磁盘 import。
-- 壳等后端就绪的唯一判据是 `/api/health` 可访问；端口写入 `~/.octop/desktop-port`。
+- 壳等后端就绪的唯一判据是 `/api/health` 可访问；端口写入 `~/.metactl/desktop-port`。
 - `waitHealth` 超时 5 分钟、`showDashboard` 前固定 `sleep 2.5s`——两者目前都在，改任一处都要重新跑 §6 的测量。
 
 ## 6. 埋点与已知误报

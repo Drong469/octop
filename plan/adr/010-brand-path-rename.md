@@ -55,4 +55,4 @@
 - 工作区内部仍存在 `{workspace}/.octop/` 目录，用户若深入查看仍会看到该名字；改名需连带修改外部包的虚拟路径约定。
 - 依赖 `OCTOP_HOME` 的部署文档、systemd/launchd 单元、容器编排都跟随新默认值，旧值不再是默认。
 
-**资料：** `plan/v0.1c/009-brand-path-rename.md`（20+ 条施工决策与验收矩阵）、`plan/upstream/2026-11-18-harness-console-decode.md`（同期发现的上游问题，与本决策无关）。
+**资料：** `plan/archive/v0.1c/009-brand-path-rename.md`（20+ 条施工决策与验收矩阵）、`plan/upstream/2026-11-18-harness-console-decode.md`（同期发现的上游问题，与本决策无关）。

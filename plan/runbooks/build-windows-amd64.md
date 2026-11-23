@@ -86,11 +86,11 @@ Copy-Item desktop\portable\templates\README.txt "$st\README.txt" -Force
 **这一步会覆盖掉 no-op 的 `sw.js`**：`npm run build` 产物里是带 precache 的 workbox 版，`/MIR` 会把它同步进 staging，前端更新就会永远滞后一拍。同步完立刻换回绿包里的 no-op 版本：
 
 ```powershell
-Copy-Item 'C:\Users\Admin\.octop\portable\packages\octop\dashboard\sw.js' `
+Copy-Item 'C:\Users\Admin\.metactl\portable\packages\octop\dashboard\sw.js' `
           "$st\packages\octop\dashboard\sw.js" -Force
 ```
 
-第 8 步自校验会打印 `sw_head`，看到 `self.addEventListener('install',()=>s` 才算换回来了。
+第 8 步自校验会打印 `sw_head`，看到 `// Octop desktop: no-op service worker.` 才算换回来了。
 
 ### 第 2b 步：内置嵌入模型与依赖（b24 起）
 
@@ -143,7 +143,7 @@ octop_version=1.0.2b21
 ### 第 4 步：预编译启动路径字节码
 
 ```powershell
-$env:OCTOP_HOME = 'D:\temp\yk-b21-home'      # 临时 home，别用真实的 ~/.octop
+$env:OCTOP_HOME = 'D:\temp\yk-b21-home'      # 临时 home，别用真实的 ~/.metactl
 New-Item -ItemType Directory -Force -Path $env:OCTOP_HOME | Out-Null
 
 & "$st\runtime\python.exe" desktop\portable\compile_boot_path.py "$st\packages"
@@ -210,6 +210,7 @@ print('entries', len(names), 'testzip', 'ok' if z.testzip() is None else 'BAD',
 ```
 
 b21 的结果：`entries 33001 testzip ok roots ['Octop-windows-amd64'] missing [] lark False`。
+0.11.2005 的结果：`entries 34166 testzip ok roots ['Octop-windows-amd64'] missing [] lark False`；同批 `compile_boot_path` 输出 `precompiled=4239 failed=0`，`verify_imports OK`。
 b24 起额外看 `embedding_onnx 1`——为 0 说明模型没进包（第 2b 步漏了或 `$st\embedding_models` 路径写错）。
 
 ### 第 9 步：出安装器
@@ -238,7 +239,7 @@ wails3 task package ARCH=amd64 VERSION=$VERSION `
 | 「所有用户」 | 装到 `%PROGRAMFILES64%\MetaControl`，未提权时 `runas` 自我重启，用户取消 UAC 则退出 |
 | 登记 | 卸载键里多一个 `InstallScope`（`user` / `machine`），卸载器据此决定要不要提权 |
 | 升级 | 沿用原范围与原目录，弹出覆盖升级确认框（旧版本 → 新版本、目录）；选“否”退出，选“是”继续；日期版本低于已安装版本时拒绝降级。不显示范围/目录选择页 |
-| 卸载选项 | 交互卸载显示“卸载选项”页；默认不勾选，勾选后删除 `.octop` 用户数据，不勾选只删除 `portable`；静默 `/S` 默认保留数据 |
+| 卸载选项 | 交互卸载显示“卸载选项”页；默认不勾选，勾选后删除 `.metactl` 用户数据，不勾选只删除 `portable`；静默 `/S` 默认保留数据 |
 | zip 校验 | `stage:portable` 会用 `check_portable_zip.py` 校验 `PORTABLE_ZIP` 的 `octop_version` 必须等于 `VERSION` |
 | 静默 | `/S` 默认机器级；`/currentuser`、`/allusers` 覆盖；已有安装时冲突参数被忽略 |
 
@@ -280,8 +281,8 @@ git checkout -- desktop/src/go.mod
 | 默认安装范围 | 全新机器双击：范围页默认选中「仅为我安装（推荐）」，装完落在 `%LOCALAPPDATA%\Programs\MetaControl`，HKCU 有 `InstallScope=user`，个人开始菜单 + 桌面有快捷方式，`Program Files` 无目录 |
 | 「所有用户」安装 | 弹一次 UAC；落在 `C:\Program Files\MetaControl`，HKLM 有 `InstallScope=machine`，公共桌面 + 所有用户开始菜单有快捷方式，个人侧没有 |
 | 双份检测 | 人为造出 HKCU + HKLM 两份**指向不同目录**的登记 → 安装器提示并退出（静默退出码 66），不改动任何一份 |
-| 卸载清理（不勾选） | 卸载后安装目录、对应范围的快捷方式与注册表键清空；`%USERPROFILE%\.octop` 的数据保留，`portable` 删除 |
-| 卸载清理（勾选） | 交互卸载勾选“同时删除用户数据”后，`.octop` 数据根目录删除；安装目录、快捷方式、注册表同样清空 |
+| 卸载清理（不勾选） | 卸载后安装目录、对应范围的快捷方式与注册表键清空；`%USERPROFILE%\.metactl` 的数据保留，`portable` 删除（旧根 `~/.octop` 同样处理） |
+| 卸载清理（勾选） | 交互卸载勾选“同时删除用户数据”后，`.metactl` 数据根目录删除；安装目录、快捷方式、注册表同样清空 |
 | 卸载安全边界 | `OCTOP_HOME` 指向盘符根/系统目录/`$INSTDIR`、缺少 `octop.db`/`config.json`、reparse point 时拒绝删除数据并保留；程序卸载继续，退出码为 1 |
 | 静默卸载 | `/S` 不显示卸载选项页，默认保留用户数据；只删除 `portable` 和程序文件 |
 

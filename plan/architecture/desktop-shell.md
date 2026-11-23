@@ -1,12 +1,13 @@
 # 桌面壳
 
-> 最后核对：2026-10-28。壳代码在 `desktop/src/`，与 Python 后端是两个进程。
+> 最后核对：2026-11-23。壳代码在 `desktop/src/`，与 Python 后端是两个进程。
 
 ## 1. 壳负责什么
 
 | 职责 | 位置 | 要点 |
 |---|---|---|
 | 窗口与 splash | `main.go` | 无边框、1200×800；窗口初始 URL 为 `/`，加载 `assets/*`（约 240KB） |
+| 数据根迁移 | `migrate.go` | `boot()` 内先于 `ensurePortable`；旧 `~/.octop` 改名到 `~/.metactl`，失败转复制（排除 `portable`），见 ADR 010 |
 | 解压绿包 | `download.go`、`extract_tar.go`、`extract_split.go` | 三级回退，见 `packaging.md` §3 |
 | 选端口 / 起后端 | `process.go` | `chooseFreePort(8088)`；`os.Environ()` 为基底透传环境变量 |
 | 等就绪 / 切页面 | `main.go` | `waitHealth(base, 5min)` → `sleep 2.5s` → `SetURL(base)` |
@@ -44,7 +45,7 @@
 ## 4. 不变量
 
 - 壳不承载业务逻辑；它只做进程、窗口、资源、系统对话框。
-- 后端就绪的唯一判据是 `/api/health`；端口由壳选定并写到 `~/.octop/desktop-port`。
+- 后端就绪的唯一判据是 `/api/health`；端口由壳选定并写到 `~/.metactl/desktop-port`。
 - 托盘开关的默认值是 `false`，且老配置要迁移；否则已装用户仍然"按 X 就消失"。
 - 端口探测在 Windows 上必须认 `WSAEADDRINUSE`（10048）：`syscall.EADDRINUSE` 是 536870914，两者 `errors.Is` 不相等，只比后者会永远判定"端口空闲"。
 
