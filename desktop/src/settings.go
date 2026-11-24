@@ -74,10 +74,16 @@ func desktopSecretPath() string {
 	return filepath.Join(octopHome(), "desktop-secret")
 }
 
-// desktopUserName returns the Windows account name (already sanitized by the
-// backend before user creation).
+// desktopUserName returns the account name used as the desktop identity
+// (already sanitized by the backend before user creation). Windows sets
+// USERNAME; POSIX login sessions normally set USER or LOGNAME instead.
 func desktopUserName() string {
-	return strings.TrimSpace(os.Getenv("USERNAME"))
+	for _, key := range []string{"USERNAME", "USER", "LOGNAME"} {
+		if name := strings.TrimSpace(os.Getenv(key)); name != "" {
+			return name
+		}
+	}
+	return ""
 }
 
 // ensureDesktopSecret regenerates the desktop auto-login secret and returns the

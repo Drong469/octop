@@ -67,3 +67,31 @@ func TestDefaultSettingsKeepWindowInTaskbar(t *testing.T) {
 		t.Fatal("minimise-to-tray must default to off")
 	}
 }
+
+// desktopUserName feeds the backend the desktop identity. Windows sets USERNAME;
+// POSIX login sessions normally set USER or LOGNAME instead, so the lookup has to
+// fall back rather than silently disabling desktop mode.
+func TestDesktopUserNamePrefersWindowsThenFallsBack(t *testing.T) {
+	cases := []struct {
+		name                    string
+		username, user, logname string
+		want                    string
+	}{
+		{"windows account wins", "alice", "bob", "carol", "alice"},
+		{"falls back to USER", "", "bob", "carol", "bob"},
+		{"falls back to LOGNAME", "", "", "carol", "carol"},
+		{"nothing set disables desktop mode", "", "", "", ""},
+		{"trims surrounding whitespace", "  alice  ", "", "", "alice"},
+		{"blank value counts as unset", "   ", "bob", "", "bob"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("USERNAME", tc.username)
+			t.Setenv("USER", tc.user)
+			t.Setenv("LOGNAME", tc.logname)
+			if got := desktopUserName(); got != tc.want {
+				t.Fatalf("desktopUserName() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
