@@ -87,7 +87,7 @@ func desktopUserName() string {
 }
 
 // ensureDesktopSecret regenerates the desktop auto-login secret and returns the
-// file path. ok is false when desktop mode is unavailable (no Windows user or
+// file path. ok is false when desktop mode is unavailable (no account name or
 // the file cannot be written), in which case the backend stays in server mode.
 func ensureDesktopSecret() (string, bool) {
 	if desktopUserName() == "" {

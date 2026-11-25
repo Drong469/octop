@@ -466,6 +466,12 @@ func main() {
 		win.Minimise()
 	})
 	app.Event.On("desktop:close", func(_ *application.CustomEvent) {
+		// The frameless title bar renders its own close button, so this event
+		// (not the window-close hook) is what a click on it actually triggers.
+		if !windowCloseHidesToTray() {
+			go api.requestQuit()
+			return
+		}
 		api.hideToTray()
 	})
 	installDragOverlay := func(_ *application.WindowEvent) { api.scheduleDragOverlay() }
@@ -497,6 +503,13 @@ func main() {
 		quit := api.quitting
 		api.mu.Unlock()
 		if quit {
+			return
+		}
+		if !windowCloseHidesToTray() {
+			// No reliable tray icon on this platform, so a hidden window would
+			// be unreachable; let the window close and end the process (the
+			// service shutdown hook stops the backend).
+			go api.requestQuit()
 			return
 		}
 		e.Cancel()

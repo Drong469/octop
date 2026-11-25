@@ -89,6 +89,11 @@ import { useServerTimezone } from "../../hooks/useServerTimezone";
 import PageShell from "../../layouts/PageShell";
 import { apiErrorMessage, isNotFoundApiError } from "../../utils/apiError";
 import { saveBlobAsFile } from "../../utils/saveBlobAsFile";
+import {
+  DESKTOP_FILE_DROP_EVENT,
+  filesFromDesktopDrop,
+  type DesktopFileDropDetail,
+} from "../../utils/desktopFileDrop";
 import { createDetailRequestGate } from "../../utils/detailRequestGate";
 import { getDocKind, type DocKind } from "../../utils/docKind";
 import { formatBytes, formatSizeGb } from "../../utils/embeddingDownload";
@@ -1414,6 +1419,36 @@ export default function KnowledgeBasesPage() {
     void uploadDocuments(event.dataTransfer.files);
   };
 
+  // Cross-application drops arrive in WebKitGTK without browser-level files, so
+  // the desktop shell forwards them through its own event instead. The listener
+  // is registered once; the ref carries the current selection and upload state.
+  const desktopDropRef = useRef<{
+    canDrop: boolean;
+    upload: (files: File[]) => void;
+  }>({ canDrop: false, upload: () => {} });
+  desktopDropRef.current = {
+    canDrop: canDropUpload,
+    upload: (files) => void uploadDocuments(files),
+  };
+  useEffect(() => {
+    const onDesktopDrop = (event: Event) => {
+      const detail = (event as CustomEvent<DesktopFileDropDetail>).detail;
+      const { canDrop, upload } = desktopDropRef.current;
+      if (!canDrop || !detail?.files?.length) return;
+      void (async () => {
+        try {
+          const files = await filesFromDesktopDrop(detail);
+          if (files.length > 0) upload(files);
+        } catch {
+          message.error(t("upload.failed", "Upload failed"));
+        }
+      })();
+    };
+    window.addEventListener(DESKTOP_FILE_DROP_EVENT, onDesktopDrop);
+    return () =>
+      window.removeEventListener(DESKTOP_FILE_DROP_EVENT, onDesktopDrop);
+  }, [message, t]);
+
   const createFolder = async () => {
     if (!selected) return;
     const name = folderName.trim();
@@ -2199,6 +2234,8 @@ export default function KnowledgeBasesPage() {
                     className={`${styles.detailBody}${
                       dragActive ? ` ${styles.detailBodyDropActive}` : ""
                     }`}
+                    data-file-drop-target=""
+                    data-octop-drop-zone="1"
                     onDragEnter={handleDocsDragEnter}
                     onDragLeave={handleDocsDragLeave}
                     onDragOver={handleDocsDragOver}

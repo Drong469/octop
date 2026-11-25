@@ -215,8 +215,8 @@ is_known_plat() {
 
 # Bundled embedding model (plan/v0.1c/005): fastembed + onnxruntime become fixed
 # green-package dependencies and the ONNX weights ship at the green root, so
-# knowledge bases work without a download. Default on for the Windows builds we
-# deliver; other platforms stay opt-in until they are shipped.
+# knowledge bases work without a download. Default on for the platforms we ship
+# (Windows and Linux); anything else stays opt-in until it is shipped.
 GREEN_EMBEDDING_MODEL="${GREEN_EMBEDDING_MODEL:-BAAI/bge-small-zh-v1.5}"
 
 green_local_embedding_enabled() {
@@ -225,7 +225,7 @@ green_local_embedding_enabled() {
     1|true|TRUE|yes|YES|on|ON) return 0 ;;
     0|false|FALSE|no|NO|off|OFF) return 1 ;;
   esac
-  [[ "$plat" == windows-* ]]
+  [[ "$plat" == windows-* || "$plat" == linux-* ]]
 }
 
 runtime_python() {

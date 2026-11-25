@@ -4,9 +4,8 @@ package main
 
 import "errors"
 
-// The Windows bsdtar fast path does not exist on this platform. Returning an
-// error keeps extractPortable's existing fallback chain: it retries with the
-// split extractor and finally the pure-Go unzip.
+// extractGreenWithTar is unsupported outside Windows: the bsdtar fast path
+// only exists there, so extractPortable falls back to the split extractor.
 func extractGreenWithTar(zipPath, dest string) error {
 	return errors.New("system tar extraction is only available on Windows")
 }
