@@ -98,8 +98,8 @@ jobs:
           import os
 
           all_plats = [
-              {"plat": "linux-amd64", "arch": "amd64", "os": "ubuntu-latest", "embedding": "0"},
-              {"plat": "linux-arm64", "arch": "arm64", "os": "ubuntu-24.04-arm", "embedding": "0"},
+              {"plat": "linux-amd64", "arch": "amd64", "os": "ubuntu-latest", "embedding": "1"},
+              {"plat": "linux-arm64", "arch": "arm64", "os": "ubuntu-24.04-arm", "embedding": "1"},
               {"plat": "darwin-arm64", "arch": "arm64", "os": "macos-14", "embedding": "0"},
               {"plat": "darwin-amd64", "arch": "amd64", "os": "macos-15-intel", "embedding": "0"},
               {"plat": "windows-amd64", "arch": "amd64", "os": "windows-latest", "embedding": "1"},
@@ -134,8 +134,9 @@ jobs:
     # on windows-11-arm does not mis-classify the job as windows-amd64 cross-build.
     env:
       GREEN_HOST_PLAT: ${{ matrix.plat }}
-      # Bundled embedding model (plan/v0.1c/005): only the Windows builds ship
-      # fastembed/onnxruntime plus the ONNX weights.
+      # Bundled embedding model (plan/v0.1c/005): the Windows and Linux builds
+      # ship fastembed/onnxruntime plus the ONNX weights. macOS stays off until
+      # it is shipped and verified.
       GREEN_LOCAL_EMBEDDING: ${{ matrix.embedding }}
     strategy:
       fail-fast: false
