@@ -7,6 +7,7 @@
 ## [Unreleased]
 
 ### 新增
+- Linux 桌面端提供 deb 安装包：`sudo apt install ./metactl_<版本>_amd64.deb` 装到 `/opt/metactl`，应用菜单出现「元控智能」，`sudo apt remove metactl` 卸载并保留用户数据 `~/.metactl`；`libgtk-4-1` 与 `libwebkitgtk-6.0-4` 由 apt 自动满足。tar.gz 继续保留，用于非 Debian 系发行版与免安装场景
 - 设置中心：左下角用户 →「设置」进入独立全屏页（左侧分类 + 右侧内容），收纳个性化、通道、连接器、技能包、知识库、ACP 协作、用户、模型、存储、插件、安全防护、应用设置与账号
 - 账号设置页：头像、显示名称、语言、配色、单点登录从个人设置抽屉迁入设置中心
 - 桌面客户端两段式解压：Go 解 `runtime/`，便携解释器解 `packages/`（首装解压 319s → 47s）
