@@ -60,6 +60,8 @@
 | F46 | 上游 Electron 版在 Linux 上同样受 Ubuntu 24.04 的非特权用户命名空间限制，它靠安装器保住沙箱：`linux-after-install.sh` 用 `unshare --user true` 探测，不可用时把 `chrome-sandbox` 设为 setuid root，并把 AppArmor 规则装到 `/etc/apparmor.d/`（Ubuntu 24+）后加载，卸载时移除；两者都需要管理员权限，实际由 deb / rpm 的安装后脚本完成。因此「不关渲染沙箱」不是 Electron 自带的好处，而是「带管理员权限的安装器」带来的。留在 Wails 也可用同样思路：安装阶段给系统的 bwrap 放行用户命名空间，壳内不再设 `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS`；该做法未验证 | 上游 `main` 的 `desktop/src/build/linux-after-install.sh`、`linux-after-remove.sh`、`desktop/README.md`（`--no-sandbox` 不是默认值）；本分支 `desktop/src/webview_env_linux.go`；2026-11-26 |
 | F47 | CI 与手动出包在内置模型上不一致：工作流给 Linux 两个平台显式设 `GREEN_LOCAL_EMBEDDING: 0`，而显式值优先于 `green_local_embedding_enabled` 的默认判断，所以 2026-11-25 改默认值之后，CI 出的 Linux 包仍不带模型，虚拟机上手动运行 `package.sh` 出的包带模型。2026-11-26 已把 `linux-amd64` 与 `linux-arm64` 改为 `1` 并更新注释；macOS 两项仍为 `0` | `.github/workflows/octop-desktop.yml` 的矩阵与 `env`；`desktop/portable/_common.sh::green_local_embedding_enabled` |
 | F48 | Linux arm64 的可行性：工作流已配 `linux-arm64`（runner `ubuntu-24.04-arm`），绿包脚本有完整的架构映射（Rust target、manylinux tag 等），但从未实际出过包，归档里只有 x86-64。内置模型的关键依赖都提供 Linux aarch64 预编译包：`py-rust-stemmers 0.1.8` 的 `manylinux2014_aarch64`、`onnxruntime 1.32.0` 的 `manylinux_2_28_aarch64`，`fastembed` 是纯 Python，因此在 arm64 上开内置模型不需要额外的源码编译步骤。`py-rust-stemmers` 缺预编译包只出现在 Windows arm64，工作流因此单独为 `windows-arm64` 装 Rust 工具链。`_common.sh` 在 `windows-arm64` 上排除 `psycopg-binary` 与 `sqlite-vec`；`sqlite-vec` 在 `src/octop` 中没有引用，不是知识库的依赖 | `.github/workflows/octop-desktop.yml` 的矩阵与 Rust 步骤；`desktop/portable/_common.sh`；PyPI JSON API（2026-11-26 查询）；`src/octop` 全局搜索 `sqlite-vec` 无命中 |
+| F49 | deb 的结构与实测（2026-11-26，Ubuntu 24.04.4）。包名 `metactl`，内容：`/opt/metactl/metactl`（0755）、`/usr/share/applications/metactl.desktop`（0644）、`/usr/share/applications/metactl-uninstall.desktop`（0644，图形化卸载入口）、`/usr/libexec/metactl-uninstall`（0755）、`/usr/share/icons/hicolor/512x512/apps/metactl.png`（0644）；`Depends: libgtk-4-1, libwebkitgtk-6.0-4`；`Installed-Size` 355784；产物 330 MB，与 tar.gz 内二进制 sha256 相同。实测：`sudo apt install ./metactl_0.11.2601_amd64.deb` 覆盖安装正常；`gtk-launch metactl` 启动后自动登录进主界面，运行时由 2504 升级到 2601，`/api/health` 返回 `ok=true`；`sudo apt remove metactl` 删除程序、桌面项与图标，`~/.metactl`（1.1 GB）保留，释放 364 MB；卸载后 `dpkg -s` 为 `deinstall ok config-files`（包内无 conffile，只余数据库记录）。安装时 dpkg 会自动触发 hicolor-icon-theme、gnome-menus、desktop-file-utils 刷新菜单与图标缓存 | `desktop/src/build/linux/build-deb.sh`；2026-11-26 验证机实测 |
+| F50 | 无边框窗口在 Linux 上不会设置 GTK 标题：`setTitle` 只在 `!Frameless` 时调用 `gtk_window_set_title`，所以窗口选项里的 `Title: "元控智能"` 不生效，`WM_NAME` 回退为 GTK 程序名（可执行文件名）。deb 把程序装成 `metactl`，GNOME 顶栏因此显示 `metactl`；`StartupWMClass=metactl` 只对 X11 会话有用，Wayland 下不改变显示。改用中文安装路径可以让程序名变回中文，但会让安装路径含非 ASCII，评估后不采用 | Wails v3.0.0-beta.13 的 `pkg/application/linux_cgo.go`（`setTitle` 的 `!Frameless` 判断）；`xprop` 实测 `WM_CLASS ("metactl" "metactl")`、`WM_NAME "metactl"`；2026-11-26 |
 | F34 | 模型向导用「向导令牌」调用 `/api/setup/*`，令牌只存在后端内存，TTL 为 300 秒（`src/octop/infra/server.py` 的 `WizardTokenStore(ttl_seconds=300)`）。过期后前端 `resolveSetupProbeToken` 依次尝试：旧令牌 → `setupJwt`（只有「创建管理员」成功后才有；桌面模式自动建号，走不到那一步，永远为空）→ `POST /api/setup/resume-wizard` 续签；续签失败则提示「向导会话已过期，请重新验证启动密码」。该机制与平台无关，Windows 桌面模式同样命中。2026-11-24 在 Linux 验证机上停留超过 5 分钟后点「测试连通性」复现；当时后端进程已退出，续签失败的具体原因待后端在运行时实测。绕过方式：向导点「跳过」，进主界面后在「设置 → 模型」配置（该路径用登录后的 JWT，不受向导令牌限制） | `src/octop/infra/server.py`；`src/octop/infra/setup/wizard_tokens.py`；`dashboard/src/pages/Setup/wizardClient.ts::resolveSetupProbeToken`；`src/octop/api/routers/setup.py::resume_wizard` |
 
 ## 结论
@@ -91,6 +93,9 @@
 - 决定（2026-11-25）：知识库上传区接入桌面壳的拖放事件（`octop:desktop-file-drop`），与聊天附件走同一条通道。原因是 WebKitGTK 在跨应用拖放时不提供浏览器级 `dataTransfer.files`，知识库页原本只用原生拖放，在 Linux 上拖入无反应（Windows 的 WebView2 属 Chromium，原生拖放有效，表现为平台差异）。修复位置 `dashboard/src/pages/KnowledgeBases/index.tsx`，监听在组件挂载期间注册、卸载时移除，因此只在知识库页生效。
 - 决定（2026-11-24）：Linux 分发沿用 tar.gz，本期不做 deb。包内附一个 `install.sh`，检查并安装缺失的运行时库 `libwebkitgtk-6.0-4`。安装这一步需要一次管理员权限，程序运行本身不提权，数据只写 `~/.metactl`，与 Windows 版的权限模型一致。
 - 上游思路记录：上游在 Wails 时代同样只发 tar.gz，包里只有 GUI 二进制，运行时依赖靠使用者自行满足（F30）；迁到 Electron 后改用 electron-builder 生成 deb / rpm，这个缺陷随之消失，原因见 F30。2026-11-26 更正：此处原记为「依赖由包管理器声明并自动安装」「deb 是上游用一次壳迁移验证过的正解」，都不成立；deb 可以在 Wails 路线上自行制作，不需要迁移。上游 deb 的图标放置与安装方式见 F44。本期因工时不做，留作后续：如果客户机数量多、或者要交给不了解细节的人安装，应优先补 deb，而不是继续加脚本。
+- 决定（2026-11-26）：Linux 交付增加 deb 安装包，取代 2026-11-24 的两条决定（打包格式只做 tar.gz；桌面集成列为可选项）。tar.gz 保留，用于非 Debian 系发行版与免安装场景。理由：deb 提供系统级登记、依赖自动满足、菜单项与标准卸载；打包成本只有一条 `dpkg-deb` 脚本（`desktop/src/build/linux/build-deb.sh`），不需要迁移 Electron。包内只放二进制、桌面项、图形化卸载入口与 512×512 图标，运行时仍首启展开，所以安装快、包体与 tar.gz 相当。结构与实测见 F49。
+- 决定（2026-11-26）：本次只出 Linux 产物（deb 与 tar.gz），Windows 包不重出。Windows 侧无代码改动；仓库版本号前进到 `0.11.2601`，Windows 下一个包沿用该号。
+- 决定（2026-11-26）：deb 安装的程序名保持 ASCII `metactl`，接受 GNOME 顶栏显示 `metactl`（原因见 F50）。不为显示名把安装路径改回中文。
 
 ## 验收结果（2026-11-24，Ubuntu 24.04.4 桌面虚拟机）
 
@@ -110,11 +115,11 @@ tar.gz 为 `元控智能-desktop-linux-amd64-0.11.2401.tar.gz`（253 MB，内含
 
 按依赖顺序排列，前一条定了后一条才有意义。
 
-1. 出包相关事项，出包前确认：Linux 包的版本号、产物文件名、是否同时重出 Windows 包。
+1. 出包相关事项：版本号与产物文件名已定（`0.11.2601`、`metactl_<版本>_amd64.deb`、`元控智能-desktop-linux-amd64-<版本>.tar.gz`）；Windows 包本次不重出，见结论段 2026-11-26 的决定。
 2. 目标发行版下限：Wails 路线下运行时需要系统提供 GTK4 与 WebKitGTK 6.0，哪些发行版自带尚未核对。
 3. Linux 绿包：在原生 Linux 上走 `package.sh`，构建机与耗时待实测。
 4. 边缘缩放实现与上游的两处行为差异（上游排除了滚动条宽度、角部热区放宽到 12px）：是否借鉴，待 Linux 实测看到实际现象后再定。
-5. 可选项，不优先：tar.gz 验证通过后，是否在包里附带 `.desktop` 文件、图标，以及一个把它们放到用户目录的安装脚本（F18）。
+5. 已由 deb 解决（F49）：桌面项与图标随包安装，卸载时一并删除。tar.gz 方案仍不带桌面集成，是否给 `install.sh` 补一段放置 `.desktop` 的逻辑留待以后。
 6. 留待以后评估：上游 `93d882dd`（原生托盘菜单）是否并入。
 7. 应用内更新。业务方要做，时间未定（2026-11-26 记）。整包更新在 Wails 上用 `pkg/updater` 实现，不依赖迁移 Electron（F42）；动手前先做原型，验证 Windows 上替换运行中的程序并重启的完整流程，再定发布源与签名方案。做成之前，桌面模式下现有的 pip 式升级入口保持不动，风险见 F41；做成时由壳的更新器接管，并关掉这个入口。
 8. 是否迁移 Electron：已决定不迁移，依据与重开条件见结论段 2026-11-26 的决定。macOS 仍不依赖迁移（F45），障碍是手头没有 macOS 设备，构建出来也无法验证。
