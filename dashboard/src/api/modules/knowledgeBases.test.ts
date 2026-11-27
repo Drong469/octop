@@ -138,4 +138,16 @@ describe("knowledgeBasesApi", () => {
       { method: "DELETE" },
     );
   });
+
+  it("posts a document move to the target folder", () => {
+    knowledgeBasesApi.moveDocument("kb-1", "doc-1", "archive");
+
+    expect(request).toHaveBeenCalledWith(
+      "/knowledge-bases/kb-1/documents/doc-1/move",
+      {
+        method: "POST",
+        body: JSON.stringify({ target_folder: "archive" }),
+      },
+    );
+  });
 });

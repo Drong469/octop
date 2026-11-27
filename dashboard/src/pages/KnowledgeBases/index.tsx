@@ -42,6 +42,7 @@ import {
   FilePlus,
   FileUp,
   Folder,
+  FolderInput,
   FolderPlus,
   LayoutGrid,
   List as ListIcon,
@@ -111,10 +112,12 @@ import { setPendingAttachKnowledgeBaseId } from "../Chat/utils/pendingAttachKnow
 import skillStyles from "../Agent/Skills/index.module.less";
 import { KNOWLEDGE_ICON_NAMES, knowledgeIconForName } from "./knowledgeIcons";
 import {
+  canMoveKnowledgeEntryTo,
   isDirectKnowledgeChild,
   joinKnowledgePath,
   knowledgeBasename,
   knowledgeBreadcrumb,
+  knowledgeMoveTargets,
   shouldOpenKnowledgeFolder,
 } from "./knowledgeFolder";
 import { resolveKnowledgeDeepLink } from "./knowledgeDeepLink";
@@ -290,6 +293,8 @@ function ReadinessRow({
   );
 }
 
+const MOVE_ROOT_VALUE = "__kb_root__";
+
 export default function KnowledgeBasesPage() {
   const { t } = useTranslation();
   const { modal, message } = App.useApp();
@@ -314,6 +319,9 @@ export default function KnowledgeBasesPage() {
     null,
   );
   const [renameName, setRenameName] = useState("");
+  const [moveTarget, setMoveTarget] = useState<KnowledgeDocument | null>(null);
+  const [moveDestination, setMoveDestination] = useState<string | null>(null);
+  const [moving, setMoving] = useState(false);
   const [capability, setCapability] = useState<KnowledgeCapability | null>(
     null,
   );
@@ -730,6 +738,10 @@ export default function KnowledgeBasesPage() {
         knowledgeBasename(b.path || b.filename),
       );
     });
+  const moveFolders = useMemo(
+    () => ["", ...knowledgeMoveTargets(documents)],
+    [documents],
+  );
   const folderCrumbs = knowledgeBreadcrumb(
     currentFolder,
     t("knowledgeBases.documents"),
@@ -1547,6 +1559,11 @@ export default function KnowledgeBasesPage() {
     }
   };
 
+  const openMove = (document: KnowledgeDocument) => {
+    setMoveTarget(document);
+    setMoveDestination(null);
+  };
+
   const openRenameFolder = (document: KnowledgeDocument) => {
     setRenameTarget(document);
     setRenameName(knowledgeBasename(document.path || document.filename));
@@ -1578,6 +1595,25 @@ export default function KnowledgeBasesPage() {
       message.error(
         apiErrorMessage(error, t("knowledgeBases.renameFolderFailed"), t),
       );
+    }
+  };
+
+  const moveEntry = async () => {
+    if (!selected || !moveTarget || moveDestination === null) return;
+    setMoving(true);
+    try {
+      await knowledgeBasesApi.moveDocument(
+        selected.id,
+        moveTarget.id,
+        moveDestination,
+      );
+      setMoveTarget(null);
+      await loadDetail(selected.id);
+      message.success(t("knowledgeBases.moveSuccess"));
+    } catch (error) {
+      message.error(apiErrorMessage(error, t("knowledgeBases.moveFailed"), t));
+    } finally {
+      setMoving(false);
     }
   };
 
@@ -1938,6 +1974,18 @@ export default function KnowledgeBasesPage() {
                 </Tooltip>
               </Popconfirm>
             )}
+            <Tooltip title={t("knowledgeBases.moveEntry")}>
+              <Button
+                type="text"
+                size="small"
+                icon={<FolderInput size={14} />}
+                aria-label={t("knowledgeBases.moveEntry")}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openMove(document);
+                }}
+              />
+            </Tooltip>
             {document.is_dir ? (
               <Tooltip title={t("knowledgeBases.renameFolder")}>
                 <Button
@@ -3104,6 +3152,41 @@ export default function KnowledgeBasesPage() {
           onChange={(event) => setRenameName(event.target.value)}
           placeholder={t("knowledgeBases.folderNamePlaceholder")}
           onPressEnter={() => void renameFolder()}
+        />
+      </Modal>
+
+      <Modal
+        title={t("knowledgeBases.moveTitle", {
+          name: moveTarget
+            ? knowledgeBasename(moveTarget.path || moveTarget.filename)
+            : "",
+        })}
+        open={moveTarget !== null}
+        onCancel={() => setMoveTarget(null)}
+        onOk={() => void moveEntry()}
+        okText={t("knowledgeBases.moveConfirm")}
+        okButtonProps={{ disabled: moveDestination === null }}
+        confirmLoading={moving}
+        cancelText={t("common.cancel")}
+        destroyOnHidden
+      >
+        <p className={styles.formOptionHint}>{t("knowledgeBases.moveHint")}</p>
+        <Select
+          style={{ width: "100%" }}
+          placeholder={t("knowledgeBases.moveEntry")}
+          value={
+            moveDestination === null
+              ? undefined
+              : moveDestination || MOVE_ROOT_VALUE
+          }
+          onChange={(value: string) =>
+            setMoveDestination(value === MOVE_ROOT_VALUE ? "" : value)
+          }
+          options={moveFolders.map((path) => ({
+            value: path || MOVE_ROOT_VALUE,
+            label: path ? `/${path}` : t("knowledgeBases.documents"),
+            disabled: !moveTarget || !canMoveKnowledgeEntryTo(moveTarget, path),
+          }))}
         />
       </Modal>
 
