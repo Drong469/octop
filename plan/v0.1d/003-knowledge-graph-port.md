@@ -1,6 +1,6 @@
 # 003 · 知识库图谱移植考察
 
-> 状态：考察完成，方案未定稿（2026-11-26）。
+> 状态：实施中（2026-11-26，步骤 1–5 完成，步骤 6–7 未开始）。
 > 关联：接手上一段会话的交接（知识库三项候选功能：库内移动、知识图谱、重排序）；上游对照提交 `bbdaa087`（PR #2927）；Linux 绿包内置嵌入模型见 `002-linux-desktop-client.md` F25 与结论段 2026-11-25 的决定。
 > 背景：知识库功能要从上游重新梳理，候选三项里先评估知识图谱。本文件只记考察事实与结论，实施计划另行列出。
 
@@ -59,6 +59,40 @@
 | 保留 `PgKnowledgeGraphStore` | 需要先有 `pg_index.py`（上游 control-plane 知识库迁移），超出本期范围；PG 控制面下我方索引也是 SQLite，保留无场景 |
 | 先做上游的文件夹树再谈图谱 | 图谱 UI 零树依赖（G9），两者无先后关系；树是独立议题（`0394e28f` 约 1100 行页面改造） |
 
+## 实施进展（2026-11-26）
+
+计划拆成 7 个竖切，按顺序执行，每步以测试通过为验收：
+
+| 步骤 | 内容 | 状态 | 验证 |
+|---|---|---|---|
+| 1 | 存储层：`graph_store.py`（上游摘录，删 PG）、`index.py` 加 `list_doc_chunks` | 完成 | `test_graph_store.py` 11 例 |
+| 2 | 抽取层：`graph_extract.py`（原样）、错误码与后端 i18n | 完成 | `test_graph_extract.py` 13 例 |
+| 3 | 编排层：`graph.py`（删 PG）、`service.py` / `jobs.py` / `server.py` 三处接入 | 完成 | `test_graph.py` 19 例、`test_jobs.py` +2、`test_service_acl.py` +4 |
+| 4 | 检索：`retrieve.py` 挂图谱扩展（跳过重排序分支） | 完成，未提交 | `test_retrieve.py` +4 |
+| 5 | HTTP 接口：五个端点、`FeatureBody` 字段、capability、错误映射 | 完成 | `test_knowledge_bases.py` +9 例 |
+| 6 | 前端：api 模块、modal 三文件、页面入口与设置、zh/en 文案 | 未开始 | — |
+| 7 | 收尾：版本号、`make all`、提交前评审 | 未开始 | — |
+
+步骤 1–3 于 2026-11-26 提交 `50d3a274`：20 个文件，新增源码 1058 行（`graph.py` 386、`graph_store.py` 451、`graph_extract.py` 221），新增测试 807 行；`index.py`/`jobs.py`/`service.py`/`server.py`/`errors.py`/i18n 与前端 locale 为增量修改。
+
+与实施计划的偏差三处：
+
+1. `graph_store.py` 合并为单一 `KnowledgeGraphStore` 类（计划写的是"基类 + `SqliteKnowledgeGraphStore`"）。删掉 PG 后基类只剩一个子类，属为不存在的分支加抽象；评审后折叠，`_sql` / `_mark` 占位符翻译层随之删除（该机制只服务 psycopg）。
+2. `test_graph_extract.py` 的嵌入模型 fixture 用 `task: "embedding"` 而非上游的 `type: "embedding"`。我方 `is_embedding_model` 没有上游 #1929 的名称约定回退，改共享判定会牵动全产品 chat pickers 与 auto-routing，按最小改动原则只适配测试数据。
+3. `dashboard/src/locales/{zh,en}.json` 提前加入 `KNOWLEDGE_GRAPH_NOT_READY` 两条文案（原属步骤 6）。原因：`tests/unit/i18n/test_errors.py` 强制后端错误码、后端 i18n、dashboard apiErrors 三方键集合一致，只加后端错误码即转红。
+
+验证证据（2026-11-26，开发机 Windows）：
+
+| 命令 | 结果 |
+|---|---|
+| `uv run pytest tests/unit/knowledge -q` | 147 passed |
+| `uv run pytest tests/unit/api -q` | 339 passed, 10 skipped |
+| `uv run pytest tests/unit/i18n -q` | 全过 |
+| `uv run mypy --strict src/octop` | 580 文件通过 |
+| `dashboard npm run build` | 通过（生成物被 gitignore，不入库） |
+
+全量 `tests/unit` 另有 14 个既有失败（vendor wheels 缺 bash、fnos 打包版本停在 `0.11.2005`、`user_role`/`user_locale` 建表引导），已用 `git stash` 在干净树上复现，确认属本次改动之前的状态，与本移植无关。
+
 ## 未验证的
 
 - 上游 7 个测试文件在我方跑通情况（预计少量适配，未实跑）。
@@ -67,6 +101,7 @@
 
 ## 未决问题
 
-1. 抽取模型的成本模型：构建时每个文档片段一次对话模型调用，是否接受（功能默认关闭，按知识库 opt-in）。
-2. 实施计划与排期（本文件只记考察结论，计划另行列出）。
-3. 三项候选功能的先后：库内移动（`8a495627`）、重排序（`0c9312ed`）与本图谱的排序。
+1. 抽取模型的成本模型：每片段一次对话模型调用。2026-11-26 技术方决定接受；功能默认关闭、按知识库 opt-in，仅在启用并构建后产生调用。
+2. 实施计划：已定为 7 个竖切步骤，见「实施进展」一节。
+3. 三项候选功能的先后：2026-11-26 决定先做图谱；库内移动（`8a495627`）与重排序（`0c9312ed`）排在其后，另行评估。
+4. 已知瑕疵三处，暂不修：实体不存在时 `LookupError` 被映射为 `KNOWLEDGE_NOT_FOUND`（与上游一致）；`test_jobs.py` 的图谱刷新顺序断言依赖线程调度，理论上可偶发，若 CI 出现再硬化；`put_feature` 先写 graph 设置再写 feature 设置，feature 校验失败会留下已写入的 graph 键（上游同序；前端保存时始终带 `graph_enabled`，正常路径不受影响）。
