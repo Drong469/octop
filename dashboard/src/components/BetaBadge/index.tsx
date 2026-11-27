@@ -4,20 +4,18 @@ import styles from "./index.module.less";
 
 interface BetaBadgeProps {
   isMobile?: boolean;
-  tooltip?: string;
 }
 
-export default function BetaBadge({ isMobile, tooltip }: BetaBadgeProps) {
+export default function BetaBadge({ isMobile }: BetaBadgeProps) {
   const { t } = useTranslation();
-  const title = tooltip ?? t("header.betaTooltip");
 
   return (
-    <Tooltip title={title} mouseEnterDelay={0.35}>
+    <Tooltip title={t("header.betaTooltip")} mouseEnterDelay={0.35}>
       <span
         className={`${styles.betaBadge} ${
           isMobile ? styles.betaBadgeMobile : ""
         }`}
-        aria-label={title}
+        aria-label={t("header.betaTooltip")}
       >
         {t("header.betaBadge")}
       </span>

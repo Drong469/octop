@@ -608,7 +608,6 @@
     "ocrNoProviders": "暂无支持图片输入的在线模型提供商",
     "ocrNoModels": "该提供商没有支持图片输入的模型",
     "graphOpen": "知识图谱",
-    "graphBetaTooltip": "知识图谱仍在内测",
     "graphTitle": "知识图谱 · {{name}}",
     "graphLoadFailed": "无法加载知识图谱",
     "graphNotBuilt": "这个知识库还没有图谱",

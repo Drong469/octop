@@ -687,6 +687,8 @@ export default function KnowledgeBasesPage() {
   const uploadRef = useRef<HTMLInputElement>(null);
   const dragDepthRef = useRef(0);
   const [dragActive, setDragActive] = useState(false);
+  const [nativeDropActive, setNativeDropActive] = useState(false);
+  const [docsDropZone, setDocsDropZone] = useState<HTMLDivElement | null>(null);
   const detailRequestGate = useRef(createDetailRequestGate());
   const {
     size: sidebarWidth,
@@ -1409,11 +1411,56 @@ export default function KnowledgeBasesPage() {
 
   const canDropUpload =
     canWriteSelected && usable && !isAtDocumentLimit && !uploadState;
+  const dropOverlayVisible = (dragActive || nativeDropActive) && canDropUpload;
 
   const resetDragActive = () => {
     dragDepthRef.current = 0;
     setDragActive(false);
   };
+
+  // Native drops are owned by the desktop shell: it swallows the DOM drop event
+  // and marks the zone with ``file-drop-target-active`` for the duration of the
+  // gesture. Follow that mark so the overlay clears even though React never sees
+  // the end of the drag.
+  useEffect(() => {
+    if (!docsDropZone) return;
+    let shellActive = docsDropZone.classList.contains(
+      "file-drop-target-active",
+    );
+    const sync = () => {
+      const active = docsDropZone.classList.contains("file-drop-target-active");
+      if (active === shellActive) return;
+      shellActive = active;
+      setNativeDropActive(active);
+      if (!active) {
+        dragDepthRef.current = 0;
+        setDragActive(false);
+      }
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(docsDropZone, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    return () => observer.disconnect();
+  }, [docsDropZone]);
+
+  // Safety net: any drop ends the gesture, even when another layer swallowed it.
+  useEffect(() => {
+    const clear = () => {
+      dragDepthRef.current = 0;
+      setDragActive(false);
+      setNativeDropActive(false);
+    };
+    window.addEventListener("drop", clear, true);
+    window.addEventListener("dragend", clear, true);
+    window.addEventListener("blur", clear);
+    return () => {
+      window.removeEventListener("drop", clear, true);
+      window.removeEventListener("dragend", clear, true);
+      window.removeEventListener("blur", clear);
+    };
+  }, []);
 
   const handleDocsDragEnter = (event: DragEvent<HTMLDivElement>) => {
     if (!canDropUpload) return;
@@ -1461,6 +1508,9 @@ export default function KnowledgeBasesPage() {
   };
   useEffect(() => {
     const onDesktopDrop = (event: Event) => {
+      dragDepthRef.current = 0;
+      setDragActive(false);
+      setNativeDropActive(false);
       const detail = (event as CustomEvent<DesktopFileDropDetail>).detail;
       const { canDrop, upload } = desktopDropRef.current;
       if (!canDrop || !detail?.files?.length) return;
@@ -2260,8 +2310,11 @@ export default function KnowledgeBasesPage() {
                   </div>
 
                   <div
+                    ref={setDocsDropZone}
                     className={`${styles.detailBody}${
-                      dragActive ? ` ${styles.detailBodyDropActive}` : ""
+                      dropOverlayVisible
+                        ? ` ${styles.detailBodyDropActive}`
+                        : ""
                     }`}
                     data-file-drop-target=""
                     data-octop-drop-zone="1"
@@ -2270,7 +2323,7 @@ export default function KnowledgeBasesPage() {
                     onDragOver={handleDocsDragOver}
                     onDrop={handleDocsDrop}
                   >
-                    {dragActive && canDropUpload ? (
+                    {dropOverlayVisible ? (
                       <div className={styles.dropOverlay} aria-hidden>
                         <FileUp size={36} strokeWidth={1.75} />
                         <span>{t("knowledgeBases.dropToUpload")}</span>

@@ -27,7 +27,6 @@ import {
   type KnowledgeGraph,
   type KnowledgeGraphEntityDetail,
 } from "../../api/modules/knowledgeBases";
-import BetaBadge from "../../components/BetaBadge";
 import { apiErrorMessage } from "../../utils/apiError";
 import { layoutGraph, neighborIds } from "./knowledgeGraphLayout";
 import styles from "./KnowledgeGraphModal.module.less";
@@ -580,7 +579,6 @@ export default function KnowledgeGraphModal({
       title={
         <span className={styles.modalTitle}>
           {t("knowledgeBases.graphTitle", { name: kbName })}
-          <BetaBadge tooltip={t("knowledgeBases.graphBetaTooltip")} />
         </span>
       }
     >

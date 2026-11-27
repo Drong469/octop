@@ -1,6 +1,6 @@
 # 003 · 知识库图谱移植考察
 
-> 状态：实施中（2026-11-26，步骤 1–6 完成，步骤 7 未开始）。
+> 状态：实施完成（2026-11-27，步骤 1–7 完成，版本 `0.11.2702`）。
 > 关联：接手上一段会话的交接（知识库三项候选功能：库内移动、知识图谱、重排序）；上游对照提交 `bbdaa087`（PR #2927）；Linux 绿包内置嵌入模型见 `002-linux-desktop-client.md` F25 与结论段 2026-11-25 的决定。
 > 背景：知识库功能要从上游重新梳理，候选三项里先评估知识图谱。本文件只记考察事实与结论，实施计划另行列出。
 
@@ -71,7 +71,7 @@
 | 4 | 检索：`retrieve.py` 挂图谱扩展（跳过重排序分支） | 完成，未提交 | `test_retrieve.py` +4 |
 | 5 | HTTP 接口：五个端点、`FeatureBody` 字段、capability、错误映射 | 完成 | `test_knowledge_bases.py` +9 例 |
 | 6 | 前端：api 模块、modal 三文件、页面入口与设置、zh/en 文案 | 完成 | `knowledgeGraphLayout.test.ts` 8 例、`knowledgeBases.test.ts` +1 例、页面测试 42 全过 |
-| 7 | 收尾：版本号、`make all`、提交前评审 | 未开始 | — |
+| 7 | 收尾：版本号、全量门禁、文档 | 完成 | 版本 `0.11.2702`；全量验证见下 |
 
 步骤 1–3 于 2026-11-26 提交 `50d3a274`：20 个文件，新增源码 1058 行（`graph.py` 386、`graph_store.py` 451、`graph_extract.py` 221），新增测试 807 行；`index.py`/`jobs.py`/`service.py`/`server.py`/`errors.py`/i18n 与前端 locale 为增量修改。
 
@@ -81,21 +81,22 @@
 2. `test_graph_extract.py` 的嵌入模型 fixture 用 `task: "embedding"` 而非上游的 `type: "embedding"`。我方 `is_embedding_model` 没有上游 #1929 的名称约定回退，改共享判定会牵动全产品 chat pickers 与 auto-routing，按最小改动原则只适配测试数据。
 3. `dashboard/src/locales/{zh,en}.json` 提前加入 `KNOWLEDGE_GRAPH_NOT_READY` 两条文案（原属步骤 6）。原因：`tests/unit/i18n/test_errors.py` 强制后端错误码、后端 i18n、dashboard apiErrors 三方键集合一致，只加后端错误码即转红。
 
-验证证据（2026-11-26，开发机 Windows）：
+验证证据（2026-11-27，开发机 Windows，版本 `0.11.2702`）：
 
 | 命令 | 结果 |
 |---|---|
+| `uv run pytest tests/unit -q` | 4159 passed, 179 skipped, 6 failed（全部为既有环境/历史问题，见下） |
 | `uv run pytest tests/unit/knowledge -q` | 147 passed |
-| `uv run pytest tests/unit/api -q` | 339 passed, 10 skipped |
-| `uv run pytest tests/unit/i18n -q` | 全过 |
+| `uv run pytest tests/unit/api -q` | 347 passed, 10 skipped, 1 failed（ollama 环境） |
+| `uv run ruff check src tests` | 通过 |
+| `uv run ruff format --check src tests` | 本次改动文件全过；15 个既有漂移文件未动 |
 | `uv run mypy --strict src/octop` | 580 文件通过 |
-| `dashboard npm run build` | 通过（生成物被 gitignore，不入库） |
+| `dashboard`：`tsc -b` / `eslint` / `vitest run` / `npm run build` | 通过 / 0 error / 42 passed / exit 0 |
 
-全量 `tests/unit` 另有 14 个既有失败（vendor wheels 缺 bash、fnos 打包版本停在 `0.11.2005`、`user_role`/`user_locale` 建表引导），已用 `git stash` 在干净树上复现，确认属本次改动之前的状态，与本移植无关。
+6 个失败均与本移植无关：ollama 守护进程环境（本机在跑且带真实模型，用例未隔离）、fnos 打包清单版本停在 `0.11.2005`（历史遗留）、`user_role`/`user_locale` 建表引导（已在干净树用 `git stash` 复现）。全量 `-m "not live"`（含集成测试）因本机集成用例明显变慢（4% 用时 13 分钟）未跑完，以 `tests/unit` 全量替代；集成测试以 CI 为准。
 
 ## 未验证的
 
-- 上游 7 个测试文件在我方跑通情况（预计少量适配，未实跑）。
 - 中文语料的抽取质量，以及用本地 Ollama / vLLM 做抽取模型时的时延与调用量（未实测；业务部署形态是服务器侧本地模型）。
 - 图谱对检索质量的实际增益（未实测）。
 

@@ -608,7 +608,6 @@
     "ocrNoProviders": "No online provider has an image-capable model",
     "ocrNoModels": "This provider has no image-capable model",
     "graphOpen": "Knowledge graph",
-    "graphBetaTooltip": "Knowledge graph is still in beta",
     "graphTitle": "Knowledge graph · {{name}}",
     "graphLoadFailed": "Could not load the knowledge graph",
     "graphNotBuilt": "This knowledge base has no graph yet",
