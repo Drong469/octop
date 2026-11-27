@@ -5,7 +5,11 @@ const { request, requestUpload } = vi.hoisted(() => ({
   requestUpload: vi.fn(),
 }));
 
-vi.mock("../request", () => ({ request, requestUpload }));
+vi.mock("../request", () => ({
+  bridgeAgentHeaders: () => undefined,
+  request,
+  requestUpload,
+}));
 
 import { knowledgeBasesApi } from "./knowledgeBases";
 
@@ -22,7 +26,9 @@ describe("knowledgeBasesApi", () => {
     knowledgeBasesApi.getOnnxDownloadStatus();
     knowledgeBasesApi.activateOnnx("BAAI/bge-small-zh-v1.5");
 
-    expect(request).toHaveBeenNthCalledWith(1, "/knowledge-bases/capability");
+    expect(request).toHaveBeenNthCalledWith(1, "/knowledge-bases/capability", {
+      headers: undefined,
+    });
     expect(request).toHaveBeenNthCalledWith(2, "/knowledge-bases/feature", {
       method: "PUT",
       body: JSON.stringify({ enabled: true, model: "BAAI/bge-small" }),
@@ -97,6 +103,39 @@ describe("knowledgeBasesApi", () => {
       expect.any(FormData),
       { method: "POST" },
       onProgress,
+    );
+  });
+
+  it("uses the graph endpoints and encodes ids and names", () => {
+    knowledgeBasesApi.getGraphOptions();
+    knowledgeBasesApi.getGraph("kb 1");
+    knowledgeBasesApi.getGraph("kb 1", { q: "apollo", limit: 20 });
+    knowledgeBasesApi.getGraphEntity("kb 1", "阿波罗 项目");
+    knowledgeBasesApi.buildGraph("kb 1");
+    knowledgeBasesApi.deleteGraph("kb 1");
+
+    expect(request).toHaveBeenNthCalledWith(
+      1,
+      "/knowledge-bases/graph-options",
+    );
+    expect(request).toHaveBeenNthCalledWith(2, "/knowledge-bases/kb%201/graph");
+    expect(request).toHaveBeenNthCalledWith(
+      3,
+      "/knowledge-bases/kb%201/graph?q=apollo&limit=20",
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      4,
+      "/knowledge-bases/kb%201/graph/entity?name=%E9%98%BF%E6%B3%A2%E7%BD%97%20%E9%A1%B9%E7%9B%AE",
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      5,
+      "/knowledge-bases/kb%201/graph/build",
+      { method: "POST" },
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      6,
+      "/knowledge-bases/kb%201/graph",
+      { method: "DELETE" },
     );
   });
 });

@@ -59,6 +59,7 @@ import {
   Search,
   Settings,
   Trash2,
+  Waypoints,
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -73,6 +74,7 @@ import {
   type KnowledgeBase,
   type KnowledgeCapability,
   type KnowledgeDocument,
+  type KnowledgeGraphOptions,
   type KnowledgeOnnxModel,
 } from "../../api/modules/knowledgeBases";
 import { OctopEmptyMascot } from "../../components/EmptyState";
@@ -126,6 +128,7 @@ import {
 import TextDocumentEditorModal, {
   type TextDocumentFormat,
 } from "./TextDocumentEditorModal";
+import KnowledgeGraphModal from "./KnowledgeGraphModal";
 import {
   defaultOnnxModelId,
   embeddingStatus,
@@ -361,6 +364,13 @@ export default function KnowledgeBasesPage() {
       models: { id: string; name: string }[];
     }[]
   >([]);
+  const [graphEnabledDraft, setGraphEnabledDraft] = useState(false);
+  const [graphProviderId, setGraphProviderId] = useState<string>();
+  const [graphModel, setGraphModel] = useState<string>();
+  const [graphProviders, setGraphProviders] = useState<
+    KnowledgeGraphOptions["remote"]
+  >([]);
+  const [graphOpen, setGraphOpen] = useState(false);
   const [onnxExpanded, setOnnxExpanded] = useState(false);
   const [onnxExpanding, setOnnxExpanding] = useState(false);
   const onnxExpandedRef = useRef(false);
@@ -794,6 +804,15 @@ export default function KnowledgeBasesPage() {
     }
   }, [t]);
 
+  const loadGraphOptions = useCallback(async () => {
+    try {
+      const options = await knowledgeBasesApi.getGraphOptions();
+      setGraphProviders(options.remote);
+    } catch (error) {
+      message.error(apiErrorMessage(error, t("knowledgeBases.loadFailed"), t));
+    }
+  }, [message, t]);
+
   const stopOnnxDownloadWatch = useCallback(() => {
     if (onnxDownloadTimer.current) {
       clearInterval(onnxDownloadTimer.current);
@@ -1177,6 +1196,9 @@ export default function KnowledgeBasesPage() {
     ) {
       return;
     }
+    if (graphEnabledDraft && (!graphProviderId || !graphModel)) {
+      return;
+    }
     if (
       featureBackend === "onnx" &&
       !catalog.find((model) => model.id === featureModel)?.downloaded
@@ -1218,6 +1240,9 @@ export default function KnowledgeBasesPage() {
         ocr_backend: ocrBackend,
         ocr_model: ocrBackend === "remote" ? ocrModel : "rapidocr",
         ocr_provider_id: ocrBackend === "remote" ? ocrProviderId : "",
+        graph_enabled: graphEnabledDraft,
+        graph_provider_id: graphProviderId ?? "",
+        graph_model: graphModel ?? "",
       });
       setCapability(next);
       setFeatureModalOpen(false);
@@ -1244,6 +1269,9 @@ export default function KnowledgeBasesPage() {
     setOcrBackend(capability?.ocr?.backend ?? "onnx");
     setOcrModel(capability?.ocr?.model || "rapidocr");
     setOcrProviderId(capability?.ocr?.provider_id || undefined);
+    setGraphEnabledDraft(Boolean(capability?.graph?.enabled));
+    setGraphProviderId(capability?.graph?.provider_id || undefined);
+    setGraphModel(capability?.graph?.model || undefined);
     setFeatureModalOpen(true);
     void (async () => {
       const options = await loadEmbeddingOptions(false);
@@ -1256,6 +1284,7 @@ export default function KnowledgeBasesPage() {
       }
     })();
     void loadOcrOptions();
+    void loadGraphOptions();
     void knowledgeBasesApi.getOnnxDownloadStatus().then((state) => {
       if (state.status === "downloading" || state.status === "loading") {
         const modelId = state.model_name;
@@ -2293,6 +2322,14 @@ export default function KnowledgeBasesPage() {
                             void uploadDocuments(event.target.files)
                           }
                         />
+                        {capability?.graph?.enabled ? (
+                          <Button
+                            icon={<Waypoints size={14} />}
+                            onClick={() => setGraphOpen(true)}
+                          >
+                            {t("knowledgeBases.graphOpen")}
+                          </Button>
+                        ) : null}
                         {canWriteSelected ? (
                           <Button
                             icon={<FolderPlus size={14} />}
@@ -3545,10 +3582,95 @@ export default function KnowledgeBasesPage() {
                   </div>
                 ) : null}
               </div>
+              <div className={styles.ocrSettings}>
+                <div className={styles.formOptionRow}>
+                  <div className={styles.formOptionCopy}>
+                    <span className={styles.switchLabel}>
+                      {t("knowledgeBases.graphSettingsTitle")}
+                    </span>
+                    <span className={styles.formOptionHint}>
+                      {t("knowledgeBases.graphSettingsDescription")}
+                    </span>
+                  </div>
+                  <Switch
+                    size="small"
+                    checked={graphEnabledDraft}
+                    onChange={setGraphEnabledDraft}
+                  />
+                </div>
+                {graphEnabledDraft ? (
+                  <div className={styles.featureFields}>
+                    <div className={styles.settingsFieldLabel}>
+                      {t("knowledgeBases.graphModelLabel")}
+                    </div>
+                    <Select
+                      value={graphProviderId}
+                      onChange={(id) => {
+                        setGraphProviderId(id);
+                        setGraphModel(undefined);
+                      }}
+                      placeholder={t("knowledgeBases.selectProvider")}
+                      options={graphProviders.map((provider) => ({
+                        value: provider.provider_id,
+                        label: provider.provider_name,
+                      }))}
+                      notFoundContent={t("knowledgeBases.graphNoProviders")}
+                    />
+                    <div className={styles.onnxModelList}>
+                      {(
+                        graphProviders.find(
+                          (provider) =>
+                            provider.provider_id === graphProviderId,
+                        )?.models ?? []
+                      ).map((model) => (
+                        <button
+                          key={model.id}
+                          type="button"
+                          className={`${styles.onnxModelItem} ${
+                            graphModel === model.id
+                              ? styles.onnxModelItemActive
+                              : ""
+                          }`}
+                          aria-pressed={graphModel === model.id}
+                          onClick={() => setGraphModel(model.id)}
+                        >
+                          <span className={styles.onnxModelName}>
+                            {model.name}
+                          </span>
+                        </button>
+                      ))}
+                      {graphProviderId &&
+                      (graphProviders.find(
+                        (provider) => provider.provider_id === graphProviderId,
+                      )?.models.length ?? 0) === 0 ? (
+                        <Typography.Text
+                          type="secondary"
+                          className={styles.settingsHint}
+                        >
+                          {t("knowledgeBases.graphNoModels")}
+                        </Typography.Text>
+                      ) : null}
+                    </div>
+                    <Alert
+                      type="warning"
+                      showIcon
+                      message={t("knowledgeBases.graphSettingsPrivacy")}
+                    />
+                  </div>
+                ) : null}
+              </div>
             </div>
           </Spin>
         ) : null}
       </Drawer>
+      <KnowledgeGraphModal
+        open={graphOpen}
+        kbId={selected?.id ?? null}
+        kbName={selected?.name ?? ""}
+        canWrite={canWriteSelected}
+        canBuild={Boolean(capability?.graph?.usable)}
+        onClose={() => setGraphOpen(false)}
+      />
       <Modal
         open={downloadProgressOpen}
         title={t("models.localDownloadProgressTitle")}

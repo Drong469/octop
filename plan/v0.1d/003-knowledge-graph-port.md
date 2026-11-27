@@ -1,6 +1,6 @@
 # 003 · 知识库图谱移植考察
 
-> 状态：实施中（2026-11-26，步骤 1–5 完成，步骤 6–7 未开始）。
+> 状态：实施中（2026-11-26，步骤 1–6 完成，步骤 7 未开始）。
 > 关联：接手上一段会话的交接（知识库三项候选功能：库内移动、知识图谱、重排序）；上游对照提交 `bbdaa087`（PR #2927）；Linux 绿包内置嵌入模型见 `002-linux-desktop-client.md` F25 与结论段 2026-11-25 的决定。
 > 背景：知识库功能要从上游重新梳理，候选三项里先评估知识图谱。本文件只记考察事实与结论，实施计划另行列出。
 
@@ -70,7 +70,7 @@
 | 3 | 编排层：`graph.py`（删 PG）、`service.py` / `jobs.py` / `server.py` 三处接入 | 完成 | `test_graph.py` 19 例、`test_jobs.py` +2、`test_service_acl.py` +4 |
 | 4 | 检索：`retrieve.py` 挂图谱扩展（跳过重排序分支） | 完成，未提交 | `test_retrieve.py` +4 |
 | 5 | HTTP 接口：五个端点、`FeatureBody` 字段、capability、错误映射 | 完成 | `test_knowledge_bases.py` +9 例 |
-| 6 | 前端：api 模块、modal 三文件、页面入口与设置、zh/en 文案 | 未开始 | — |
+| 6 | 前端：api 模块、modal 三文件、页面入口与设置、zh/en 文案 | 完成 | `knowledgeGraphLayout.test.ts` 8 例、`knowledgeBases.test.ts` +1 例、页面测试 42 全过 |
 | 7 | 收尾：版本号、`make all`、提交前评审 | 未开始 | — |
 
 步骤 1–3 于 2026-11-26 提交 `50d3a274`：20 个文件，新增源码 1058 行（`graph.py` 386、`graph_store.py` 451、`graph_extract.py` 221），新增测试 807 行；`index.py`/`jobs.py`/`service.py`/`server.py`/`errors.py`/i18n 与前端 locale 为增量修改。
