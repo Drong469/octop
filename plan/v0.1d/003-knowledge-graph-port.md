@@ -1,0 +1,72 @@
+# 003 · 知识库图谱移植考察
+
+> 状态：考察完成，方案未定稿（2026-11-26）。
+> 关联：接手上一段会话的交接（知识库三项候选功能：库内移动、知识图谱、重排序）；上游对照提交 `bbdaa087`（PR #2927）；Linux 绿包内置嵌入模型见 `002-linux-desktop-client.md` F25 与结论段 2026-11-25 的决定。
+> 背景：知识库功能要从上游重新梳理，候选三项里先评估知识图谱。本文件只记考察事实与结论，实施计划另行列出。
+
+## 一句话
+
+上游的知识图谱可以整体移植：存储、抽取、编排、前端四块都能原样抄，唯一要砍的是 PostgreSQL 分支；功能默认关闭，不开时对现有知识库行为零影响。
+
+## 议题与结论
+
+| 议题 | 结论 |
+|---|---|
+| 上游图谱能否移植 | 能。三个新文件原样抄（删 PG 后），六个既有文件手工摘接入点，成本集中在摘录与适配而非新设计 |
+| 图谱是否默认开启 | 否。按知识库 opt-in，需在设置里指定抽取模型才能构建；上游提交说明原话 "Off by default; nothing changes for existing installs" |
+| 基础知识库是否依赖图谱 | 不依赖。上传、解析、切片、嵌入、索引、检索只依赖嵌入模型；绿包自 0.11.2505 起内置 `BAAI/bge-small-zh-v1.5`（002 F25），开箱即用 |
+| PostgreSQL 分支如何处理 | 砍掉。我方知识库栈没有 PG 实现，PG 控制面下向量索引同样走 SQLite 附属文件，图谱 PG 分支在我方没有对应场景 |
+| 前端能否照抄 | 能。图谱 UI 对上游 10-18 引入的文件夹树零依赖，入口只传 `kbId/kbName/canWrite/canBuild`；2026-11-26 技术方决定按上游实现抄，不合适后续再改 |
+| 重排序是否一起做 | 暂缓。图谱提交里混有重排序（PR 基分支导致），本次跳过；重排序单独评估（`0c9312ed`） |
+
+## 已核实的事实
+
+| 编号 | 事实 | 依据 |
+|---|---|---|
+| G1 | 上游图谱在 `bbdaa087`（2026-11-15，PR #2927），28 文件 +4614/−30；该提交之后上游未再改动图谱相关文件 | `git show --stat bbdaa087`；`git log bbdaa087..upstream/main -- <图谱文件>` 为空 |
+| G2 | 存储是每个知识库一个附属 `graph.sqlite`（与 `index.sqlite` 并列），三张表 `knowledge_graph_entities / relations / documents`；按 chunk 存行，读取时按 `name_key`（大小写与空格归一化）合并，因此替换或删除单个文档不会留孤儿行 | 上游 `graph_store.py:461-479`（SQLite 子类）、`:106-155`（建表）、`:31-33`（entity_key） |
+| G3 | 上游有 PostgreSQL 分支：控制面为 PG 时图表建在 `public.knowledge_graph_*`，经 psycopg 连接；SQLite 与 PG 的选择在 `open_knowledge_graph` 一处完成 | 上游 `graph_store.py:482-499`、`graph.py:64-69` |
+| G4 | 抽取用的是**对话模型**（provider 的 chat model，经 `build_probe_chat_model`），不是嵌入模型；本地 ONNX 嵌入模型不能做抽取。设置三个键：`knowledge_graph_enabled / knowledge_graph_provider_id / knowledge_graph_model`；模型回复经 `parse_extraction` 校验（实体类型白名单、关系两端必须是已列实体、强度 1–10） | 上游 `graph_extract.py:200-221`、`:15-17`、`:154-197` |
+| G5 | 构建并发：信号量限制同时只构建 1 个文档，文档内 4 个线程并行抽片段；单片段失败只跳过并计数，全部失败才把文档置 failed 并在重新索引时重试 | 上游 `graph.py:37-38`、`:99-122` |
+| G6 | 检索接入：`graph_enabled` 为假时完全跳过；开启后查询里命中的实体，其关系以 facts 形式拼在片段之后（最多 8 条、占字符预算 1/5），另给最多 1/4 的片段槽位放向量检索没命中但图谱关联的片段 | 上游 `bbdaa087` 对 `retrieve.py` 的 diff（`_expand`、`_with_graph_passages`、`_format_facts`） |
+| G7 | 接口五个：`GET /graph-options`（可选抽取模型列表）、`GET /{kb_id}/graph`（统计+实体+关系）、`GET /{kb_id}/graph/entity`、`POST /{kb_id}/graph/build`、`DELETE /{kb_id}/graph`；`FeatureBody` 加 3 字段，capability 加 `graph`；错误码 `KNOWLEDGE_GRAPH_NOT_READY`（409） | 上游 `bbdaa087` 对 `knowledge_bases.py`、`errors.py` 的 diff |
+| G8 | 前端四个新文件：`KnowledgeGraphModal.tsx` 704 行（SVG 画布+右侧详情栏，力导向布局、缩放平移、实体搜索、关系与出处）、`knowledgeGraphLayout.ts` 149 行（Fruchterman–Reingold，固定螺旋初值保证刷新不重排）、`KnowledgeGraphModal.module.less` 347 行；`index.tsx` +180（设置抽屉开关+工具栏按钮）、api 模块 +108、zh/en 文案各 +50 键 | `git show --stat bbdaa087` |
+| G9 | 图谱 UI 对上游的文件夹树零依赖：两个前端新文件里树相关符号 0 命中；上游 10-18 的树重构（`0394e28f`）与图谱无耦合 | `git grep` 于 `upstream/main` 的两个文件，无命中 |
+| G10 | 我方 `chunks` 表结构与上游逐字一致，上游给 `KnowledgeIndex` 加的 `list_doc_chunks`（8 行，读 `chunks` 表按 ordinal 排序）可原样抄 | 我方 `index.py:45-53`；上游 `upstream/main:index.py::list_doc_chunks` |
+| G11 | 我方 `retrieve.py` 是分叉点原版：无重排序、无 plane 抽象，直接 `KnowledgeIndex(kb_id).search(...)`；上游图谱提交的前像已含重排序与 plane（PR 基分支混入），不能整段套 | `git diff bbdaa087^ HEAD -- retrieve.py` |
+| G12 | 图谱依赖的函数我方全部存在：`build_probe_chat_model`（`probe.py:46`）、`is_chat_eligible_model`（`model_flags.py:154`，签名一致）、`llm_text_content`（`llm_text.py:84`）、`PathLayout.knowledge_dir`（`paths.py:107`）、`settings_repo` / `provider_repo`（`db/services.py`，`ProviderRepo.get/list_all` 在 `repos/providers.py:90,100`） | 本机 `git grep` 与文件阅读 |
+| G13 | 我方知识库栈零 PostgreSQL 引用：`infra/knowledge/` 与 `api/routers/knowledge_bases.py` 里 `postgres` 无命中；上游把知识库存到 PG 是 control-plane 迁移（#2753）带来的，我方没有 | `git grep postgres -- src/octop/infra/knowledge src/octop/api/routers/knowledge_bases.py` 为空 |
+| G14 | 我方控制面数据库支持 PostgreSQL（`config.py::is_postgresql`、`db/factory.py::PostgresPool`），但知识库向量索引在任何驱动下都走 SQLite 附属文件；因此 PG 控制面下图谱同样应走 SQLite 分支 | 同上；`KnowledgeIndex` 构造即建 `index.sqlite` |
+| G15 | 前端接入素材齐备：所需 less 类名（`formOptions/featureFields/onnxModelList` 等）已在我方 `index.module.less`；`BetaBadge` 在 `components/BetaBadge/`；`apiErrorMessage` 在 `utils/apiError.ts` | 本机核对 |
+| G16 | 上游为图谱写了 7 个测试文件（`test_graph.py` 389 行、`test_graph_extract.py` 212、`test_graph_store.py` 208、`test_jobs.py` +44、`test_retrieve.py` +113、`test_service_acl.py` +84、`test_knowledge_bases.py` +268），另有 PG 集成测试 `test_pg_knowledge_graph.py` 122 行；我方测试文件名与上游一致，可照搬后适配 | `git ls-tree upstream/main -- tests/`；`git show --stat bbdaa087` |
+| G17 | 我方知识库页面是 List 形态、无上游的文件夹树；图谱入口（工具栏按钮+设置抽屉开关）不依赖树，可先于树落地 | 我方 `dashboard/src/pages/KnowledgeBases/index.tsx`；G9 |
+
+## 适配点（我方实施时要改的）
+
+1. `graph.py`：删 `PgKnowledgeGraphStore` 分支与 `postgres_database` 调用，`open_knowledge_graph` 只返回 `SqliteKnowledgeGraphStore`；不引入 `plane.py`，检索与视图里直接用 `KnowledgeIndex(kb_id)`。
+2. `retrieve.py`：跳过上游 diff 中的重排序分支（`fetch_k`、`_rerank`），只摘图谱部分；`open_knowledge_index` 换成我方现有写法。
+3. `service.py`：上游 diff 里 `postgres_database` 相关行跳过；删文档、删库时清图谱照抄。
+4. `router`：`put_feature` 的保存顺序与错误映射照抄（`_map_knowledge_error` 里 "knowledge graph" 文本匹配要在 RuntimeError 分支之前，与上游一致）。
+5. `index.tsx`：只摘 graph 部分（设置抽屉开关、抽取模型选择、工具栏按钮、modal 挂载），去掉 diff 里的 rerank 上下文；所需 less 类名已存在，不新增。
+6. 文案：后端 `src/octop/i18n/{zh,en}.json` 的 `knowledge.retrieval` 加 `graph_preamble`；前端 `dashboard/src/locales/{zh,en}.json` 的 `knowledgeBases` 加 50 键；错误码文案加 `KNOWLEDGE_GRAPH_NOT_READY`。
+
+## 被否的做法
+
+| 做法 | 否掉的理由 |
+|---|---|
+| 整体 cherry-pick `bbdaa087` | 提交前像含 `plane.py` 与重排序（我方没有），且混入重排序和设置抽屉布局修复，冲突面覆盖检索主链路 |
+| 连 `plane.py` 一起搬 | plane 只是 SQLite/PG 二选一选择器，我方只有 SQLite 一条路；搬进来等于为不存在的分支加抽象 |
+| 保留 `PgKnowledgeGraphStore` | 需要先有 `pg_index.py`（上游 control-plane 知识库迁移），超出本期范围；PG 控制面下我方索引也是 SQLite，保留无场景 |
+| 先做上游的文件夹树再谈图谱 | 图谱 UI 零树依赖（G9），两者无先后关系；树是独立议题（`0394e28f` 约 1100 行页面改造） |
+
+## 未验证的
+
+- 上游 7 个测试文件在我方跑通情况（预计少量适配，未实跑）。
+- 中文语料的抽取质量，以及用本地 Ollama / vLLM 做抽取模型时的时延与调用量（未实测；业务部署形态是服务器侧本地模型）。
+- 图谱对检索质量的实际增益（未实测）。
+
+## 未决问题
+
+1. 抽取模型的成本模型：构建时每个文档片段一次对话模型调用，是否接受（功能默认关闭，按知识库 opt-in）。
+2. 实施计划与排期（本文件只记考察结论，计划另行列出）。
+3. 三项候选功能的先后：库内移动（`8a495627`）、重排序（`0c9312ed`）与本图谱的排序。

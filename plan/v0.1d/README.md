@@ -29,3 +29,4 @@
 |---|---|---|
 | 001 | `001-linux-server-validation.md` | Linux 服务端可行性验证（VM 实测） |
 | 002 | `002-linux-desktop-client.md` | Linux 桌面端：上游现状核对与决策 |
+| 003 | `003-knowledge-graph-port.md` | 知识库图谱移植考察（上游实现核对与结论） |

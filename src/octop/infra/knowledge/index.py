@@ -132,3 +132,12 @@ class KnowledgeIndex:
                 )
             )
         return sorted(hits, key=lambda hit: hit.score, reverse=True)[:k]
+
+    def list_doc_chunks(self, doc_id: str) -> list[tuple[int, str]]:
+        """Return stored slices for one document, in ordinal order."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT ordinal, text FROM chunks WHERE doc_id = ? ORDER BY ordinal",
+                (doc_id,),
+            ).fetchall()
+        return [(int(ordinal), str(text)) for ordinal, text in rows]
