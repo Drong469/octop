@@ -121,11 +121,14 @@ class CronManager:
             agent_id=spec.agent_id,
             user_id=spec.user_id,
         )
-        await self._ensure_session(
-            session_key,
-            agent_id=spec.agent_id,
-            user_id=spec.user_id,
-        )
+        # Fresh-thread jobs create their session/thread on first delivery;
+        # pre-creating here leaves an empty "New Chat" in the sidebar.
+        if not spec.fresh_thread:
+            await self._ensure_session(
+                session_key,
+                agent_id=spec.agent_id,
+                user_id=spec.user_id,
+            )
         async with self._lock:
             self._repos.cron_repo.create(
                 cron_id=spec.cron_id,

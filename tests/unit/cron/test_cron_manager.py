@@ -377,7 +377,8 @@ async def test_create_stores_fresh_thread(tmp_path: Path) -> None:
     """create() persists fresh_thread correctly."""
     services = _make_services(tmp_path)
     aid, uid = _make_agent(services)
-    mgr = _make_manager(services)
+    gateway = _make_gateway()
+    mgr = _make_manager(services, gateway=gateway)
     cid = _cron_id()
 
     row = await mgr.create(
@@ -390,6 +391,7 @@ async def test_create_stores_fresh_thread(tmp_path: Path) -> None:
     )
 
     assert bool(row.fresh_thread) is True
+    gateway.thread_registry.get_or_create_by_key.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

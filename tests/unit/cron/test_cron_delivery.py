@@ -317,6 +317,44 @@ async def test_fresh_thread_resets_before_require_session() -> None:
 
 
 @pytest.mark.asyncio
+async def test_fresh_thread_creates_missing_session_before_run() -> None:
+    session = _session(channel_type="feishu")
+    created: list[str] = []
+    state = {"created": False}
+
+    def get_session(_key: str):
+        return session if state["created"] else None
+
+    async def create(**kwargs: object) -> str:
+        state["created"] = True
+        created.append(str(kwargs["session_key"]))
+        return "thr_new"
+
+    async def run_in_session(_agent_id: str, _session_key: str, operation) -> None:
+        assert get_session("sk") is not None
+        await operation()
+
+    gateway = MagicMock()
+    gateway.thread_registry.get_session = MagicMock(side_effect=get_session)
+    gateway.thread_registry.get_or_create_by_key = AsyncMock(side_effect=create)
+    gateway.thread_registry.reset_by_session_key = AsyncMock()
+    gateway.run_in_session = run_in_session
+    gateway.require_session = MagicMock(return_value=session)
+    gateway.push_session_text = AsyncMock()
+
+    service = CronDeliveryService(
+        gateway=gateway,
+        agent_manager=MagicMock(),
+        repos=MagicMock(),
+    )
+    await service.deliver(_command(fresh_thread=True, task_type="text"))
+
+    assert created == ["sk"]
+    gateway.thread_registry.reset_by_session_key.assert_not_awaited()
+    gateway.require_session.assert_called_once_with("a1", "sk")
+
+
+@pytest.mark.asyncio
 async def test_wrong_user_rejects_session() -> None:
     session = _session(channel_type="dashboard")
     session.user_id = 9

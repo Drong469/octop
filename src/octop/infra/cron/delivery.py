@@ -69,11 +69,31 @@ class CronDeliveryService:
         """Retarget projection and locale lookups after a control-plane swap."""
         self._repos = repos
 
+    async def _ensure_session(self, command: CronDeliveryCommand) -> bool:
+        """Create the target session/thread when it was deleted; return True if created."""
+        registry = self._gateway.thread_registry
+        if registry.get_session(command.session_key) is not None:
+            return False
+        parts = command.session_key.split(":", 3)
+        channel_type = parts[1] if len(parts) >= 2 else "cron"
+        chat_type = parts[3] if len(parts) >= 4 else ThreadRegistry.CHAT_TYPE_DM
+        await registry.get_or_create_by_key(
+            session_key=command.session_key,
+            agent_id=command.agent_id,
+            user_id=command.user_id,
+            channel_type=channel_type,
+            channel_chat_type=chat_type,
+        )
+        return True
+
     async def deliver(self, command: CronDeliveryCommand) -> None:
         """Run one delivery under the target channel session lock."""
 
+        created = await self._ensure_session(command)
+        reset_thread = command.fresh_thread and not created
+
         async def _locked() -> None:
-            if command.fresh_thread:
+            if reset_thread:
                 await self._gateway.thread_registry.reset_by_session_key(command.session_key)
             session = self._gateway.require_session(command.agent_id, command.session_key)
             if session.user_id != command.user_id:
