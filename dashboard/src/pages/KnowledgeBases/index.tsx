@@ -3281,6 +3281,8 @@ export default function KnowledgeBasesPage() {
                 onChange={setDefaultOpenChecked}
               />
             </div>
+            {/* 共享入口隐藏（单机账号）：提交仍带 sharedChecked，创建为 false、编辑沿用原值。恢复时取消本段注释。 */}
+            {/*
             <div className={styles.formOptionRow}>
               <div className={styles.formOptionCopy}>
                 <span className={styles.switchLabel}>
@@ -3296,6 +3298,7 @@ export default function KnowledgeBasesPage() {
                 onChange={setSharedChecked}
               />
             </div>
+            */}
           </div>
         </Form>
       </Drawer>

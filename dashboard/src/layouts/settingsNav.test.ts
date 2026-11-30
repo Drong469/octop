@@ -28,7 +28,6 @@ describe("buildSettingsNav", () => {
     expect(groups.map((group) => group.id)).toEqual([
       "system",
       "personal",
-      "collab",
       "admin",
     ]);
     const paths = groups.flatMap((group) =>
@@ -56,6 +55,9 @@ describe("buildSettingsNav", () => {
     // 技能包入口并入「技能·连接器」页的 tab，URL 保留。
     expect(paths).not.toContain("/skill-packages");
     expect(isSettingsPath("/skill-packages")).toBe(true);
+    // ACP 协作入口隐藏，URL 保留。
+    expect(paths).not.toContain("/acp");
+    expect(isSettingsPath("/acp")).toBe(true);
     // Working surfaces never live in the settings center.
     expect(paths).not.toContain("/workbench");
     expect(paths).not.toContain("/remote-desktop");

@@ -114,18 +114,19 @@ const SETTINGS_NAV_GROUPS: GroupDef[] = [
       // },
     ],
   },
-  {
-    id: "collab",
-    labelKey: "settingsCenter.groupCollab",
-    items: [
-      {
-        key: "acp",
-        path: "/acp",
-        labelKey: "nav.acp",
-        perm: "admin",
-      },
-    ],
-  },
+  // ACP 协作入口隐藏（功能保留）：`/acp` 路由与页面未删除，需要恢复时取消本段注释即可。
+  // {
+  //   id: "collab",
+  //   labelKey: "settingsCenter.groupCollab",
+  //   items: [
+  //     {
+  //       key: "acp",
+  //       path: "/acp",
+  //       labelKey: "nav.acp",
+  //       perm: "admin",
+  //     },
+  //   ],
+  // },
   {
     id: "admin",
     labelKey: "settingsCenter.groupAdmin",

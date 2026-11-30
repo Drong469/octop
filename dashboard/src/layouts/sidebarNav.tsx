@@ -11,7 +11,7 @@ import {
   Cpu,
   // Users as UsersIcon, 用户入口隐藏（功能保留）：恢复时取消本行注释。
   Activity,
-  Share2,
+  // Share2,  ACP 协作入口隐藏（功能保留）：恢复时取消本行注释。
   // Cloudy,  // 云端协同（BETA）已彻底隐藏
   Sparkles,
   Puzzle,
@@ -264,15 +264,15 @@ export function buildNavSections(
   //     labelKey: "nav.remoteDesktop",
   //   });
   // }
-  // ACP: no module key this round — admin role only.
-  if (navAllowed(user, "acp")) {
-    controlItems.push({
-      key: "acp",
-      path: "/acp",
-      icon: <Share2 size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.acp",
-    });
-  }
+  // ACP 协作入口隐藏（功能保留）：`/acp` 路由与页面未删除，需要恢复时取消本段注释即可。
+  // if (navAllowed(user, "acp")) {
+  //   controlItems.push({
+  //     key: "acp",
+  //     path: "/acp",
+  //     icon: <Share2 size={iconSize} strokeWidth={iconStroke} />,
+  //     labelKey: "nav.acp",
+  //   });
+  // }
   if (controlItems.length > 0) {
     sections.push({
       id: "control",

@@ -42,7 +42,6 @@ describe("sidebarNavLayout", () => {
     ]);
     expect(editor.groups.map((group) => group.id)).toEqual([
       "settings",
-      "control",
       "admin",
     ]);
     expect(editor.hidden).toEqual([]);
@@ -60,20 +59,17 @@ describe("sidebarNavLayout", () => {
         { key: "chat" },
         { key: "personalization", group: "settings" },
         { key: "token-usage", hidden: true },
-        { key: "acp", group: "control" },
       ],
     });
     expect(applied.map((section) => section.id ?? "front")).toEqual([
       "front",
       "settings",
-      "control",
     ]);
     expect(applied[0]?.items.map((item) => item.key)).toEqual(["chat"]);
     expect(applied[1]?.title).toBe("配置");
     expect(applied[1]?.items.map((item) => item.key)).toEqual([
       "personalization",
     ]);
-    expect(applied[2]?.groupKey).toBe("nav.control");
   });
 
   it("sends keys missing from a saved layout to hidden", () => {
@@ -97,7 +93,7 @@ describe("sidebarNavLayout", () => {
   it("moves a deleted group's items to the front of the ungrouped list", () => {
     const editor = editorFromCatalog(catalog(), null);
     const next = deleteGroup(editor, "settings");
-    expect(next.groups.map((group) => group.id)).toEqual(["control", "admin"]);
+    expect(next.groups.map((group) => group.id)).toEqual(["admin"]);
     expect(next.ungrouped.slice(0, 2)).toEqual(["personalization", "memory"]);
     expect(next.ungrouped).toContain("chat");
   });

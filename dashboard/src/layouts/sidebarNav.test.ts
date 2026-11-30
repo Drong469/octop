@@ -50,6 +50,7 @@ describe("sidebarNav", () => {
     );
     // 这些 key 留在 catalog 里（老布局仍合法），但导航中不渲染。
     const hidden = [
+      "acp",
       "admin-advanced",
       "admin-storage",
       "admin-users",
@@ -67,10 +68,6 @@ describe("sidebarNav", () => {
     const grouped = buildNavSections(adminUser, { mobileEnabled: true }).filter(
       (section) => section.id,
     );
-    expect(grouped.map((section) => section.id)).toEqual([
-      "settings",
-      "control",
-      "admin",
-    ]);
+    expect(grouped.map((section) => section.id)).toEqual(["settings", "admin"]);
   });
 });

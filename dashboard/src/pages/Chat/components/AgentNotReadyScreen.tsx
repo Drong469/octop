@@ -67,6 +67,7 @@ export default function AgentNotReadyScreen({
   const errorText = formatAgentError(agent.last_error, t);
   const isModelError = isAgentModelConfigError(agent.last_error);
   const disconnected = Boolean(agent.bridge && agent.bridge_disconnected);
+  const starting = state === "starting" || state === "stopping";
 
   let title = t("chat.agentNotRunning");
   let subTitle = t("chat.agentNotRunningHint");
@@ -91,7 +92,7 @@ export default function AgentNotReadyScreen({
   } else if (state === "stopped" || state === "created") {
     title = t("chat.agentNotRunning");
     subTitle = t("chat.agentNotRunningHint");
-  } else if (state === "starting" || state === "stopping") {
+  } else if (starting) {
     title = t("chat.agentStarting");
     subTitle = t("chat.agentStartingHint");
   }
@@ -127,7 +128,7 @@ export default function AgentNotReadyScreen({
             >
               {t("modelConfig.configureButton")}
             </Button>
-          ) : (
+          ) : starting ? null : (
             <Button type="primary" onClick={() => navigate("/experts")}>
               {t("chat.goToExperts")}
             </Button>
