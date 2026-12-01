@@ -76,6 +76,8 @@ interface ChatInputProps {
   queuedItems?: QueuedChatItem[];
   onRemoveQueued?: (id: string) => void;
   onReclaimQueued?: (id: string) => QueuedChatItem | null;
+  /** Cancel the live turn and send a queued item immediately. */
+  onInterruptQueued?: (id: string) => void;
   onCancel: () => void;
   onNewChat: () => void;
   onUserInput?: () => void;
@@ -146,6 +148,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       queuedItems = [],
       onRemoveQueued,
       onReclaimQueued,
+      onInterruptQueued,
       onCancel,
       onNewChat,
       onUserInput,
@@ -801,6 +804,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             items={queuedItems}
             onRemove={onRemoveQueued}
             onReclaim={handleReclaimQueued}
+            onInterrupt={onInterruptQueued}
           />
         )}
         <div className={styles.inputWrapper}>

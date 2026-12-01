@@ -2399,6 +2399,8 @@ export async function attachThread(
     };
 
     ws.onmessage = (event) => {
+      // Frames from a replaced socket must not touch the current turn.
+      if (liveSockets.get(sessionId) !== live) return;
       try {
         const data = JSON.parse(String(event.data)) as Record<string, unknown>;
         if (!data || typeof data !== "object") return;
@@ -2643,6 +2645,9 @@ async function sendTurnWebSocket(
     };
 
     ws.onmessage = (event) => {
+      // A superseded socket (cancel + new turn) can still deliver buffered
+      // frames; a stale `done` would finalize the new turn's bubble early.
+      if (liveSockets.get(sessionId) !== live) return;
       try {
         const data = JSON.parse(String(event.data)) as HarnessChunk;
         if (!data || typeof data !== "object") return;

@@ -289,7 +289,7 @@
     "agents": "Agents",
     "providers": "Providers",
     "models": "Model Management",
-    "channels": "Channels",
+    "channels": "IM Bots",
     "sessions": "Sessions",
     "cronJobs": "Cron Jobs",
     "terminal": "Terminal AI+",
@@ -1504,6 +1504,7 @@
       "label": "Queued messages",
       "action": "Queue",
       "remove": "Remove from queue",
+      "interrupt": "Stop the current output and send this message",
       "reclaim": "Edit queued message",
       "reclaimOverwriteTitle": "Replace current draft?",
       "reclaimOverwrite": "The composer already has text or attachments. Taking this queued message back will replace them.",
@@ -2508,7 +2509,7 @@
     "goToChat": "Send to chat"
   },
   "channels": {
-    "title": "Channels",
+    "title": "IM Bots",
     "pageSubtitle": "Configure message channels for the current expert",
     "description": "Manage and configure message channels",
     "label_qq": "QQ",

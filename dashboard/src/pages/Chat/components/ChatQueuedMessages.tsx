@@ -1,4 +1,4 @@
-import { Paperclip, X } from "lucide-react";
+import { Paperclip, X, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { QueuedChatItem } from "../hooks/useChatMessageQueue";
 import styles from "../index.module.less";
@@ -7,6 +7,8 @@ interface ChatQueuedMessagesProps {
   items: QueuedChatItem[];
   onRemove: (id: string) => void;
   onReclaim: (id: string) => void;
+  /** Stop the in-flight turn and send this item now (single chats only). */
+  onInterrupt?: (id: string) => void;
 }
 
 function previewText(item: QueuedChatItem): string {
@@ -17,6 +19,7 @@ export default function ChatQueuedMessages({
   items,
   onRemove,
   onReclaim,
+  onInterrupt,
 }: ChatQueuedMessagesProps) {
   const { t } = useTranslation();
 
@@ -65,6 +68,17 @@ export default function ChatQueuedMessages({
                 </span>
               )}
             </button>
+            {onInterrupt && (
+              <button
+                type="button"
+                className={styles.queuedMessageRemove}
+                onClick={() => onInterrupt(item.id)}
+                aria-label={t("chat.queue.interrupt")}
+                title={t("chat.queue.interrupt")}
+              >
+                <Zap size={14} />
+              </button>
+            )}
             <button
               type="button"
               className={styles.queuedMessageRemove}

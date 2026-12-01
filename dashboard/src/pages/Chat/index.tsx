@@ -33,6 +33,7 @@ import {
 } from "./chatQuickEntries";
 import { useChatSend, type ChatSendOverrides } from "./hooks/useChatSend";
 import {
+  threadQueueKey,
   useChatMessageQueue,
   type ChatQueueFlushContext,
   type QueuedChatItem,
@@ -823,8 +824,13 @@ function ChatPageInner() {
       (id) => id.trim() && id !== (activeAgent?.agent_id ?? ""),
     );
 
+  const interruptingRef = useRef(false);
+
   const shouldDeferQueueFlush = useCallback(
     (threadId: string) => {
+      // An interrupt is mid-flight: cancelStream cleared isStreaming before the
+      // replacement turn flipped it back on, so hold the rest of the queue.
+      if (interruptingRef.current) return true;
       const snap = chatStore.getSnapshot(threadId);
       if (hasPendingHitl(snap.messages)) return true;
       if (!isTeamChat) return false;
@@ -839,6 +845,7 @@ function ChatPageInner() {
     enqueue: enqueueQueued,
     remove: removeQueued,
     reclaim: reclaimQueued,
+    requeueFront,
     clear: clearQueued,
   } = useChatMessageQueue({
     agentId: resolvedAgentId,
@@ -847,6 +854,40 @@ function ChatPageInner() {
     onFlush: flushQueuedItem,
     shouldDeferFlush: shouldDeferQueueFlush,
   });
+
+  const interruptQueuedItem = useCallback(
+    (id: string) => {
+      if (!activeThreadId) return;
+      const item = reclaimQueued(id);
+      if (!item) return;
+      const ctx: ChatQueueFlushContext = {
+        agentId: resolvedAgentId ?? "",
+        threadId: activeThreadId,
+        queueKey: threadQueueKey(resolvedAgentId, activeThreadId),
+      };
+      // Cancel and send in the same tick. sendTurn flips isStreaming back on
+      // synchronously for text-only sends; the deferral flag covers the async
+      // paths (attachments upload first) so a second queued item cannot slip out.
+      interruptingRef.current = true;
+      cancelStream();
+      if (!flushQueuedItem(item, ctx)) {
+        interruptingRef.current = false;
+        requeueFront(ctx.queueKey, item);
+      }
+    },
+    [
+      activeThreadId,
+      resolvedAgentId,
+      reclaimQueued,
+      requeueFront,
+      cancelStream,
+      flushQueuedItem,
+    ],
+  );
+
+  useEffect(() => {
+    if (isStreaming) interruptingRef.current = false;
+  }, [isStreaming]);
 
   const {
     handleNewChat: startNewChat,
@@ -1231,6 +1272,9 @@ function ChatPageInner() {
   );
 
   const hasMessages = messages.length > 0;
+  // Team rooms mix several speakers and an approval pause must not be discarded
+  // by a cancel, so the interrupt action stays single-chat only.
+  const canInterruptQueued = isStreaming && !isTeamChat && !hasPendingHitlPause;
   // On hard refresh / deep-link into a thread, messages start empty. Showing
   // Welcome until history returns looks like a full page flash. Keep the list
   // shell while that thread is still hydrating.
@@ -1797,6 +1841,9 @@ function ChatPageInner() {
               queuedItems={queuedItems}
               onRemoveQueued={removeQueued}
               onReclaimQueued={reclaimQueued}
+              onInterruptQueued={
+                canInterruptQueued ? interruptQueuedItem : undefined
+              }
               onCancel={cancelStream}
               onNewChat={handleNewChat}
               isStreaming={isStreaming}

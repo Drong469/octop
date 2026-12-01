@@ -289,7 +289,7 @@
     "agents": "专家",
     "providers": "Providers",
     "models": "模型",
-    "channels": "通道",
+    "channels": "IM机器人",
     "sessions": "会话",
     "cronJobs": "定时任务",
     "terminal": "终端 AI+",
@@ -1504,6 +1504,7 @@
       "label": "排队中的消息",
       "action": "排队",
       "remove": "从队列移除",
+      "interrupt": "中断当前输出并发送此消息",
       "reclaim": "取回编辑",
       "reclaimOverwriteTitle": "替换当前草稿？",
       "reclaimOverwrite": "输入框里已有内容或附件，取回排队消息会覆盖它们。",
@@ -2508,7 +2509,7 @@
     "goToChat": "发送到聊天"
   },
   "channels": {
-    "title": "通道",
+    "title": "IM机器人",
     "pageSubtitle": "配置当前专家的消息通道",
     "description": "管理和配置消息频道",
     "label_qq": "QQ",

@@ -312,6 +312,7 @@ export function useChatMessageQueue({
     enqueue,
     remove,
     reclaim,
+    requeueFront,
     clear,
   };
 }

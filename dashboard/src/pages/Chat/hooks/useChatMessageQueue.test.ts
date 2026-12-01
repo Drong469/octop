@@ -2,7 +2,9 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CHAT_QUEUE_MAX_ITEMS,
+  threadQueueKey,
   useChatMessageQueue,
+  type QueuedChatItem,
 } from "./useChatMessageQueue";
 
 describe("useChatMessageQueue", () => {
@@ -76,6 +78,47 @@ describe("useChatMessageQueue", () => {
 
     rerender({ threadId: "t1" });
     expect(result.current.items[0]?.text).toBe("one");
+  });
+
+  it("requeueFront puts a reclaimed item back at the head", () => {
+    const onFlush = vi.fn();
+    const { result } = renderHook(() =>
+      useChatMessageQueue({
+        agentId: "agent-1",
+        threadId: "thread-1",
+        isStreaming: true,
+        onFlush,
+        subscribeStreamEnd: () => () => undefined,
+        isThreadStreaming: idleStreaming,
+      }),
+    );
+
+    act(() => {
+      result.current.enqueue({ text: "first" });
+      result.current.enqueue({ text: "second" });
+    });
+
+    const target = result.current.items[1]!;
+    let taken: QueuedChatItem | undefined;
+    act(() => {
+      taken = result.current.reclaim(target.id) ?? undefined;
+    });
+    expect(taken?.text).toBe("second");
+    expect(result.current.items.map((item) => item.text)).toEqual(["first"]);
+
+    act(() => {
+      if (taken) {
+        result.current.requeueFront(
+          threadQueueKey("agent-1", "thread-1"),
+          taken,
+        );
+      }
+    });
+    expect(result.current.items.map((item) => item.text)).toEqual([
+      "second",
+      "first",
+    ]);
+    expect(onFlush).not.toHaveBeenCalled();
   });
 
   it("flushes the head item when streaming ends", () => {
