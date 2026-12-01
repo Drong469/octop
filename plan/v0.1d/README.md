@@ -32,3 +32,4 @@
 | 003 | `003-knowledge-graph-port.md` | 知识库图谱移植：考察与实施进展 |
 | 004 | `004-team-live-indicator-residue.md` | 团队会话「正在回答」残留：定位与暂缓决定 |
 | 005 | `005-interrupt-and-send.md` | 中断并发送：上游 steer 核对与本地实现 |
+| 006 | `006-wallpaper-appearance.md` | 壁纸外观（Beta）：事实与决策 |
