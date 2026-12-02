@@ -3870,6 +3870,9 @@
   },
   "chatWelcome": {
     "greeting": "嗨！你专属的智能伙伴来啦～",
+    "greetingLead": "嗨！",
+    "greetingRest": "你专属的智能伙伴来啦～",
+    "companionAction": "让角色做个动作",
     "teamHeading": "#{{name}}",
     "teamNameFallback": "团队",
     "mascotSwitchHint": "点一下换个表情～",

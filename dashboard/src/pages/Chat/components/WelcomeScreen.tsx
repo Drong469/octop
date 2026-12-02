@@ -2,8 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useWelcomeQuickCardsLayout } from "../hooks/useWelcomeQuickCardsLayout";
 import WelcomeQuickCards, { WelcomeQuickCardProbe } from "./WelcomeQuickCards";
 import styles from "../index.module.less";
-// Same mascot art as the shared empty states (see ``assets/mascot.ts``).
-import { OCTOP_EMPTY_MASCOT_SRC as MASCOT_SRC } from "../../../assets/mascot";
+import PixelCompanion from "./PixelCompanion";
 
 export interface WelcomeQuickCard {
   title: string;
@@ -17,6 +16,7 @@ export interface WelcomeQuickCard {
 
 interface WelcomeScreenProps {
   onPromptClick: (text: string, options?: { prefill?: boolean }) => void;
+  agentId?: string | null;
   agentName?: string | null;
   welcomeSuffix?: string | null;
   quickCards: WelcomeQuickCard[];
@@ -26,6 +26,7 @@ interface WelcomeScreenProps {
 
 export default function WelcomeScreen({
   onPromptClick,
+  agentId,
   agentName,
   welcomeSuffix,
   quickCards,
@@ -46,25 +47,31 @@ export default function WelcomeScreen({
   } = useWelcomeQuickCardsLayout(quickCards);
 
   const showMascot = !hideMascot && !autoHideMascot;
+  const companion = showMascot ? (
+    <PixelCompanion key={agentId ?? ""} agentId={agentId} leading={isTeam} />
+  ) : null;
 
   return (
     <div className={styles.welcome} ref={welcomeRef}>
       <div className={styles.welcomeInner}>
         <div className={styles.welcomeHeading} ref={headingRef}>
-          {showMascot && (
-            <img
-              className={styles.welcomeMascot}
-              src={MASCOT_SRC}
-              alt=""
-              draggable={false}
-            />
-          )}
           <h1 className={styles.welcomeTitle}>
-            {isTeam
-              ? t("chatWelcome.teamHeading", {
+            {isTeam ? (
+              <>
+                {companion}
+                {t("chatWelcome.teamHeading", {
                   name: agentName?.trim() || t("chatWelcome.teamNameFallback"),
-                })
-              : t("chatWelcome.greeting")}
+                })}
+              </>
+            ) : companion ? (
+              <>
+                {t("chatWelcome.greetingLead")}
+                {companion}
+                {t("chatWelcome.greetingRest")}
+              </>
+            ) : (
+              t("chatWelcome.greeting")
+            )}
           </h1>
           <p className={styles.welcomeSubtitle}>
             {isTeam ? (

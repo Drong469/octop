@@ -1,0 +1,55 @@
+.companion {
+  display: inline-block;
+  width: 48px;
+  height: 64px;
+  font: inherit;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  vertical-align: -14px;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* 中文「！」是全角标点，字身框右侧留白约 15px，左移半个字身收掉。 */
+.tight {
+  margin-left: -0.5em;
+}
+
+/* 团队标题没有前导文字，角色放行首，用正常外间距。 */
+.leading {
+  margin: 0 0.25em 0 0;
+}
+
+.sprite {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  background-size: 576px 128px;
+  image-rendering: pixelated;
+  animation: companion-idle 2s steps(12) infinite;
+}
+
+@keyframes companion-idle {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: -576px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sprite {
+    animation: none;
+  }
+}
