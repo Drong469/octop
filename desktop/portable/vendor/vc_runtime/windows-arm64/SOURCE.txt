@@ -1,0 +1,24 @@
+Microsoft Visual C++ 2015-2022 Redistributable (Arm64)
+======================================================
+
+Files
+  msvcp140.dll
+  msvcp140_1.dll
+
+Version
+  14.44.35211.0
+
+Source
+  https://aka.ms/vs/17/release/vc_redist.arm64.exe
+  Extracted from the redistributable's payload cabinet; not installed on the host.
+
+Why
+  onnxruntime (pulled in by fastembed) links MSVCP140.dll and MSVCP140_1.dll.
+  python-build-standalone ships only VCRUNTIME140*.dll, so a machine without the
+  ARM64 VC++ Redistributable cannot import fastembed. These copies are staged at
+  runtime/vc_runtime/ and loaded only after a normal import fails, so hosts that
+  already provide the runtime are unaffected.
+
+License
+  Microsoft Visual C++ Redistributable files may be redistributed with the
+  application that uses them. They must not be distributed standalone.

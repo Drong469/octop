@@ -70,12 +70,67 @@ def runtime_pip_allowed() -> bool:
     }
 
 
+_VC_RUNTIME_DIRNAME = "vc_runtime"
+_vc_runtime_state: bool | None = None
+
+
+def _bundled_vc_runtime_dir() -> Path | None:
+    """Locate the packaged MSVCP140 copies (green package only)."""
+    candidates = [Path(sys.executable).parent / _VC_RUNTIME_DIRNAME]
+    green_root = os.environ.get("OCTOP_GREEN_ROOT", "").strip()
+    if green_root:
+        candidates.append(Path(green_root) / "runtime" / _VC_RUNTIME_DIRNAME)
+    for candidate in candidates:
+        if (candidate / "msvcp140.dll").is_file():
+            return candidate
+    return None
+
+
+def _enable_bundled_vc_runtime(exc: ImportError) -> bool:
+    """Retry with the packaged VC++ runtime on this process's DLL search path.
+
+    onnxruntime links MSVCP140(.|_1).dll; hosts without the ARM64 redistributable
+    fail to import fastembed. Nothing is added on hosts where the first import
+    succeeds, so an installed runtime keeps winning.
+    """
+    global _vc_runtime_state
+    if _vc_runtime_state is not None:
+        return _vc_runtime_state
+    _vc_runtime_state = False
+    if os.name != "nt":
+        return False
+    add_dll_directory = getattr(os, "add_dll_directory", None)
+    if add_dll_directory is None:
+        return False
+    runtime_dir = _bundled_vc_runtime_dir()
+    if runtime_dir is None:
+        return False
+    try:
+        add_dll_directory(str(runtime_dir))
+    except OSError:
+        logger.warning("bundled VC runtime %s could not be enabled: %s", runtime_dir, exc)
+        return False
+    logger.warning(
+        "local embedding import failed (%s); retrying with bundled VC runtime %s",
+        exc,
+        runtime_dir,
+    )
+    purge_import_cache(("fastembed", "onnxruntime"))
+    _vc_runtime_state = True
+    return True
+
+
 def local_embedding_deps_available() -> bool:
     """True when fastembed can be imported (preferred local embedding runtime)."""
     try:
         import fastembed  # noqa: F401
-    except ImportError:
-        return False
+    except ImportError as exc:
+        if not _enable_bundled_vc_runtime(exc):
+            return False
+        try:
+            import fastembed  # noqa: F401
+        except ImportError:
+            return False
     return True
 
 

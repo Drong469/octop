@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from types import SimpleNamespace
 
@@ -474,3 +475,54 @@ async def test_probe_local_model_reports_stall_instead_of_hanging(monkeypatch) -
     assert result["ok"] is False
     assert result["stage"] == "load"
     assert "timed out" in result["error"]
+
+
+def test_bundled_vc_runtime_dir_reads_green_root(tmp_path, monkeypatch) -> None:
+    from octop.infra.agents.providers import onnx_service as mod
+
+    runtime_dir = tmp_path / "runtime" / "vc_runtime"
+    runtime_dir.mkdir(parents=True)
+    (runtime_dir / "msvcp140.dll").write_bytes(b"")
+    monkeypatch.setattr(mod.sys, "executable", str(tmp_path / "runtime" / "python.exe"))
+    monkeypatch.setenv("OCTOP_GREEN_ROOT", str(tmp_path))
+
+    assert mod._bundled_vc_runtime_dir() == runtime_dir
+
+
+def test_local_embedding_deps_skips_bundled_runtime_when_import_works(
+    monkeypatch,
+) -> None:
+    from octop.infra.agents.providers import onnx_service as mod
+
+    monkeypatch.setitem(sys.modules, "fastembed", SimpleNamespace())
+    monkeypatch.setattr(mod, "_vc_runtime_state", None)
+    retried: list[ImportError] = []
+    monkeypatch.setattr(
+        mod,
+        "_enable_bundled_vc_runtime",
+        lambda exc: retried.append(exc) or True,
+    )
+
+    assert mod.local_embedding_deps_available() is True
+    assert retried == []
+
+
+@pytest.mark.skipif(os.name != "nt", reason="DLL search directories are Windows-only")
+def test_bundled_vc_runtime_retry_adds_packaged_dir(tmp_path, monkeypatch) -> None:
+    from octop.infra.agents.providers import onnx_service as mod
+
+    runtime_dir = tmp_path / "runtime" / "vc_runtime"
+    runtime_dir.mkdir(parents=True)
+    (runtime_dir / "msvcp140.dll").write_bytes(b"")
+    monkeypatch.setattr(mod.sys, "executable", str(tmp_path / "runtime" / "python.exe"))
+    monkeypatch.setattr(mod, "_vc_runtime_state", None)
+    added: list[str] = []
+    monkeypatch.setattr(
+        mod.os,
+        "add_dll_directory",
+        lambda path: added.append(path),
+        raising=False,
+    )
+
+    assert mod._enable_bundled_vc_runtime(ImportError("DLL load failed")) is True
+    assert added == [str(runtime_dir)]

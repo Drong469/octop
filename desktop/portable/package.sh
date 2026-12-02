@@ -234,6 +234,19 @@ assemble_one() {
   mkdir -p "${staging}/packages"
   cp -a "$runtime" "${staging}/runtime"
 
+  # onnxruntime links MSVCP140(.|_1).dll, which python-build-standalone does not
+  # ship. Stage the redistributable copies; the app loads them only when a plain
+  # import fails, so hosts that already have the runtime are unaffected.
+  if [[ "$plat" == windows-* ]]; then
+    local vc_dir="${REPO_ROOT}/desktop/portable/vendor/vc_runtime/${plat}"
+    if [[ ! -f "${vc_dir}/msvcp140.dll" || ! -f "${vc_dir}/msvcp140_1.dll" ]]; then
+      echo "[package] ${plat}: ERROR bundled VC runtime missing under ${vc_dir}" >&2
+      exit 1
+    fi
+    mkdir -p "${staging}/runtime/vc_runtime"
+    cp -a "${vc_dir}/." "${staging}/runtime/vc_runtime/"
+  fi
+
   local common_args=(
     --target "${staging}/packages"
     --python-platform "$pyplat"
