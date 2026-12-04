@@ -7,10 +7,11 @@
 # Violators will be held liable under applicable laws.
 #
 # Author: Tencent Lighthouse Team
-"""Feishu / Lark Open Platform — scan-to-create app via lark-oapi.
+"""Feishu / Lark Open Platform — scan-to-create app.
 
-Uses ``lark_oapi.register_app`` (OAuth 2.0 Device Authorization Grant,
-RFC 8628). Requires ``lark-oapi>=1.5.5``.
+Uses the local device-authorization flow (RFC 8628) in ``feishu_registration``
+instead of importing ``lark_oapi``: that package initializer loads 280 API
+modules and blocks this subprocess for minutes on a cold start.
 
 Usage:
     python -m octop.infra.gateway.bot_creators.feishu_bot_creator init
@@ -21,7 +22,6 @@ Usage:
 from __future__ import annotations
 
 import contextlib
-import importlib.metadata
 import json
 import os
 import ssl
@@ -31,16 +31,18 @@ import urllib.request
 import uuid
 from typing import Any
 
-import lark_oapi as lark
-from lark_oapi.scene.registration.errors import (
+from octop.infra.gateway.bot_creators.feishu_registration import (
     AppAccessDeniedError,
     AppExpiredError,
     RegisterAppError,
+    register_app,
 )
 
 _reconfigure = getattr(sys.stdout, "reconfigure", None)
 if callable(_reconfigure):
-    _reconfigure(write_through=True)
+    # The desktop backend spawns this script without PYTHONIOENCODING; the
+    # Windows locale codec (GBK) cannot encode the emoji in finish messages.
+    _reconfigure(write_through=True, encoding="utf-8", errors="replace")
 
 PLATFORM = "feishu"
 
@@ -49,22 +51,21 @@ _PLATFORM_CONFIGS = {
         "open_base": "https://open.feishu.cn",
         "accounts_domain": "https://accounts.feishu.cn",
         "lark_domain": "https://accounts.larksuite.com",
-        "default_greeting": "Hi，我是你刚刚使用 Octop 创建的飞书机器人，你现在可以跟我聊天了！",
-        "app_desc": "由 Octop 一键创建的飞书机器人",
+        "default_greeting": "Hi，我是你刚刚使用 元控智能 创建的飞书机器人，你现在可以跟我聊天了！",
+        "app_desc": "由 元控智能 一键创建的飞书机器人",
         "state_file_prefix": "octop-feishu-bot",
     },
     "lark": {
         "open_base": "https://open.larksuite.com",
         "accounts_domain": "https://accounts.larksuite.com",
         "lark_domain": "https://accounts.larksuite.com",
-        "default_greeting": "Hi, I'm the bot you just created with Octop. You can chat with me now!",
-        "app_desc": "Lark bot created by Octop",
+        "default_greeting": "Hi, I'm the bot you just created with MetaControl. You can chat with me now!",
+        "app_desc": "Lark bot created by MetaControl",
         "state_file_prefix": "octop-lark-bot",
     },
 }
 
 STATE_DIR = "/tmp"
-MIN_LARK_OAPI = (1, 5, 5)
 
 
 def _pcfg(key: str) -> Any:
@@ -89,7 +90,7 @@ def _emit(action: str, level: str, step: str, message: str, **extra: Any) -> Non
         "ts": int(time.time()),
     }
     record.update(extra)
-    print(json.dumps(record, ensure_ascii=False), flush=True)
+    print(json.dumps(record, ensure_ascii=True), flush=True)
 
 
 def _log_info(step: str, message: str, **extra: Any) -> None:
@@ -114,24 +115,6 @@ def _emit_finish(message: str, data: dict[str, Any]) -> None:
 
 def _emit_error(step: str, message: str) -> None:
     _emit("finish", "error", step, message)
-
-
-def _parse_version(raw: str) -> tuple[int, ...]:
-    parts: list[int] = []
-    for chunk in raw.split("."):
-        digits = ""
-        for ch in chunk:
-            if ch.isdigit():
-                digits += ch
-            else:
-                break
-        if digits:
-            parts.append(int(digits))
-    return tuple(parts)
-
-
-def _lark_oapi_version() -> str:
-    return importlib.metadata.version("lark-oapi")
 
 
 def _open_base_for_brand(tenant_brand: str | None) -> str:
@@ -229,7 +212,7 @@ def register_feishu_app(*, avatar_url: str = "", greeting: str = "") -> dict[str
     app_preset: dict[str, Any] = {"desc": str(_pcfg("app_desc"))}
     if avatar:
         app_preset["avatar"] = avatar
-    result = lark.register_app(
+    result = register_app(
         on_qr_code=_on_qr_code,
         on_status_change=_on_status_change,
         source="octop",
@@ -275,16 +258,7 @@ def register_feishu_app(*, avatar_url: str = "", greeting: str = "") -> dict[str
 
 
 def cmd_init() -> None:
-    _log_info("init", "Checking lark-oapi...")
-    try:
-        version = _lark_oapi_version()
-    except importlib.metadata.PackageNotFoundError:
-        _emit_error("init", "lark-oapi not installed. Run `pip install 'lark-oapi>=1.5.5'`.")
-        sys.exit(1)
-    if _parse_version(version) < MIN_LARK_OAPI:
-        _emit_error("init", f"lark-oapi {version} is too old; need >= 1.5.5")
-        sys.exit(1)
-    _log_success("init", f"lark-oapi {version} ready")
+    _log_success("init", "built-in registration flow ready")
     sys.exit(0)
 
 

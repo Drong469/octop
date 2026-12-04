@@ -386,7 +386,7 @@ octop-browser==1.0.0
     # via
     #   octop
     #   octop-harness
-octop-gateway==1.0.0
+octop-gateway==1.0.5
     # via octop
 octop-harness==1.0.5
     # via octop
@@ -801,4 +801,3 @@ yarl==1.24.2
     # via aiohttp
 zstandard==0.25.0
     # via langsmith
-uv==0.12.22

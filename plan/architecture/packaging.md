@@ -19,7 +19,7 @@ pyproject.toml ──uv build──► octop-*.whl
                    ├─ uv pip install --target packages/   （windows 另补 pywin32 DLL、officecli.exe）
                    ├─ stage_embedding_model.py → embedding_models/（仅 windows，b24 起）
                    ├─ compile_boot_path.py  → packages/__pycache__（只编启动路径）
-                   ├─ prune_vendor.py       → 删 lark_oapi、botocore/data 只留 s3+sts
+                   ├─ prune_vendor.py       → botocore/data 只留 s3+sts
                    ├─ zip_modules.py        → packages/modules.zip（启动路径的 package 副本）
                    └─ VERSION.txt           → 写 octop_version
                    ▼
@@ -33,7 +33,7 @@ pyproject.toml ──uv build──► octop-*.whl
 | 步骤 | 脚本 | 前置条件 |
 |---|---|---|
 | 预编译 | `desktop/portable/compile_boot_path.py` | 只能在同一平台 staging 上跑（跨平台产物的 pyc magic 不对）；探针要 import 到 `build_app()`，否则漏掉约 581 个路由模块 |
-| 裁剪 | `desktop/portable/prune_vendor.py` | **强制步骤**，失败即 `exit 1`；启动路径若 import 了 `lark_oapi` 会先断言失败再动文件 |
+| 裁剪 | `desktop/portable/prune_vendor.py` | **强制步骤**，失败即 `exit 1`；只裁 `botocore/data`，保留 `lark_oapi` |
 | 打 zip | `desktop/portable/zip_modules.py` | 名单来自上一步产出的启动路径 pyc，不写死；启动模块 <2,500 直接报错退出 |
 
 跨平台组装（`plat != host`）时，预编译与 `modules.zip` 都自动跳过——字节码与解释器版本绑定。

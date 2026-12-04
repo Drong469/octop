@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
@@ -12,7 +13,7 @@ from octop.infra.agents.manager import AgentManager
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.services import build_shared_services
-from octop.infra.gateway.gateway import Gateway
+from octop.infra.gateway.gateway import Gateway, _with_qq_command_compat
 from octop.infra.utils.paths import PathLayout
 
 
@@ -55,6 +56,25 @@ async def test_register_success_sets_runtime_connected(tmp_path: Path) -> None:
     assert status.reason is None
     assert gw._channel_manager.add_channel.await_args is not None
     assert gw._channel_manager.add_channel.await_args.kwargs["processor"] is not gw._processor
+    config = gw._channel_manager.add_channel.await_args.args[1]
+    assert config["dedup_db_path"] == str(tmp_path / "feishu-dedup.sqlite")
+
+
+@pytest.mark.asyncio
+async def test_register_feishu_keeps_explicit_dedup_path(tmp_path: Path) -> None:
+    gw = _make_gateway(tmp_path)
+    gw._channel_manager = MagicMock()
+    gw._channel_manager.add_channel = AsyncMock()
+    gw._channel_manager.get_channel = MagicMock(return_value=MagicMock())
+    gw._processor = MagicMock()
+    explicit = str(tmp_path / "custom-dedup.sqlite")
+    row = _fake_row()
+    row.config_json = json.dumps({"app_id": "x", "app_secret": "y", "dedup_db_path": explicit})
+
+    await gw._register_channel(row)
+
+    config = gw._channel_manager.add_channel.await_args.args[1]
+    assert config["dedup_db_path"] == explicit
 
 
 @pytest.mark.asyncio
@@ -88,6 +108,8 @@ async def test_register_qq_defaults_to_stream_processor(tmp_path: Path) -> None:
 
     assert gw._channel_manager.add_channel.await_args is not None
     assert gw._channel_manager.add_channel.await_args.kwargs["processor"] is gw._processor
+    config = gw._channel_manager.add_channel.await_args.args[1]
+    assert config["group_context"]["owner_commands_only"] is False
 
 
 @pytest.mark.asyncio
@@ -175,3 +197,16 @@ async def test_probe_weixin_without_token_fails_before_start(tmp_path: Path) -> 
     result = await gw._probe_row(row, locale="zh")
     assert result["ok"] is False
     assert "Token" in result["error"]
+
+
+def test_qq_command_compat_pins_owner_commands_off() -> None:
+    assert _with_qq_command_compat({})["group_context"] == {"owner_commands_only": False}
+    assert _with_qq_command_compat({"group_context": '{"visibility":"auto","history_limit":5}'})[
+        "group_context"
+    ] == {
+        "visibility": "auto",
+        "history_limit": 5,
+        "owner_commands_only": False,
+    }
+    explicit = {"owner_commands_only": True, "owner_ids": ["u1"]}
+    assert _with_qq_command_compat({"group_context": explicit})["group_context"] == explicit

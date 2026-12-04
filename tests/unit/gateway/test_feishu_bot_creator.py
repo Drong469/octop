@@ -1,4 +1,4 @@
-"""Unit tests for Feishu scan-to-create (lark-oapi register_app)."""
+"""Unit tests for Feishu scan-to-create (local registration flow)."""
 
 from __future__ import annotations
 
@@ -6,9 +6,12 @@ import json
 from typing import Any
 
 import pytest
-from lark_oapi.scene.registration.errors import AppAccessDeniedError, RegisterAppError
 
 from octop.infra.gateway.bot_creators import feishu_bot_creator as creator
+from octop.infra.gateway.bot_creators.feishu_registration import (
+    AppAccessDeniedError,
+    RegisterAppError,
+)
 from octop.infra.gateway.bot_creators.feishu_runner import extract_feishu_credentials
 
 
@@ -67,7 +70,7 @@ def test_register_feishu_app_maps_sdk_result(monkeypatch: pytest.MonkeyPatch) ->
             }
         )
 
-    monkeypatch.setattr(creator.lark, "register_app", fake_register_app)
+    monkeypatch.setattr(creator, "register_app", fake_register_app)
     monkeypatch.setattr(creator, "_send_greeting", fake_send)
     monkeypatch.setattr(creator, "_save_state", lambda _data: None)
 
@@ -92,7 +95,7 @@ def test_cmd_create_denied(
     def fake_register(**_kwargs: Any) -> dict[str, Any]:
         raise AppAccessDeniedError("access_denied", "user cancelled")
 
-    monkeypatch.setattr(creator.lark, "register_app", fake_register)
+    monkeypatch.setattr(creator, "register_app", fake_register)
     with pytest.raises(SystemExit) as exc:
         creator.cmd_create()
     assert exc.value.code == 1
@@ -104,7 +107,7 @@ def test_cmd_create_denied(
 
 
 def test_register_feishu_app_rejects_none_result(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(creator.lark, "register_app", lambda **_kwargs: None)
+    monkeypatch.setattr(creator, "register_app", lambda **_kwargs: None)
     monkeypatch.setattr(creator, "_save_state", lambda _data: None)
     with pytest.raises(RegisterAppError, match=r"missing_credentials"):
         creator.register_feishu_app()
@@ -116,15 +119,9 @@ def test_cmd_create_register_error(
     def fake_register(**_kwargs: Any) -> dict[str, Any]:
         raise RegisterAppError("unsupported_auth_method", "client_secret missing")
 
-    monkeypatch.setattr(creator.lark, "register_app", fake_register)
+    monkeypatch.setattr(creator, "register_app", fake_register)
     with pytest.raises(SystemExit) as exc:
         creator.cmd_create()
     assert exc.value.code == 1
     payload = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert payload["step"] == "create_app"
-
-
-def test_parse_version() -> None:
-    assert creator._parse_version("1.5.5") >= creator.MIN_LARK_OAPI
-    assert creator._parse_version("1.5.4") < creator.MIN_LARK_OAPI
-    assert creator._parse_version("1.7.0") >= creator.MIN_LARK_OAPI

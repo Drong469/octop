@@ -9,9 +9,24 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import octop
 from octop.infra.utils.subprocess_io import parse_subprocess_json_lines
 
 ALLOWED_PLATFORMS = frozenset({"feishu", "lark"})
+
+
+def bot_creator_env() -> dict[str, str]:
+    """Environment for bot-creator subprocesses.
+
+    The green build runs ``runtime/python.exe`` with ``packages/`` only on the
+    parent's ``sys.path``; the child needs it too, or ``import lark_oapi``
+    fails when the scan-to-create flow starts.
+    """
+    env = {**os.environ, "PYTHONUNBUFFERED": "1"}
+    package_root = Path(octop.__file__).resolve().parent.parent
+    existing = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = f"{package_root}{os.pathsep}{existing}" if existing else str(package_root)
+    return env
 
 
 def bot_creator_script(name: str) -> Path:
@@ -43,7 +58,7 @@ def start_feishu_creator(
         cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
-        env={**os.environ, "PYTHONUNBUFFERED": "1"},
+        env=bot_creator_env(),
         shell=False,
     )
 

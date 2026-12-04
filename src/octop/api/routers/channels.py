@@ -22,7 +22,10 @@ from pydantic import BaseModel, ValidationError
 from octop.api.common.agent import require_agent_owner_row
 from octop.api.deps import get_server, require_permission
 from octop.infra.errors import ErrorCode, OctopError
-from octop.infra.gateway.bot_creators.feishu_runner import extract_feishu_credentials
+from octop.infra.gateway.bot_creators.feishu_runner import (
+    bot_creator_env,
+    extract_feishu_credentials,
+)
 from octop.infra.gateway.channels import dingtalk_registration, qr_bind
 from octop.infra.gateway.gateway import ChannelKind
 from octop.infra.utils.locale import DEFAULT_LOCALE, resolve_request_locale
@@ -822,7 +825,7 @@ async def feishu_bot_creator_start(
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            env={**os.environ, "PYTHONUNBUFFERED": "1"},
+            env=bot_creator_env(),
             shell=False,
         )
         async with state["lock"]:

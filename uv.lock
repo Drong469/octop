@@ -2505,7 +2505,7 @@ wheels = [
 
 [[package]]
 name = "octop"
-version = "0.12.0103"
+version = "0.12.206"
 source = { editable = "." }
 dependencies = [
     { name = "acme" },
@@ -2613,7 +2613,7 @@ requires-dist = [
     { name = "mss", marker = "extra == 'desktop'", specifier = ">=9.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
     { name = "octop-browser", specifier = "==1.0.0" },
-    { name = "octop-gateway", specifier = "==1.0.0" },
+    { name = "octop-gateway", specifier = "==1.0.5" },
     { name = "octop-harness", extras = ["all"], specifier = "==1.0.5" },
     { name = "octop-memory", specifier = "==1.0.2" },
     { name = "ollama", specifier = ">=0.6.3" },
@@ -2680,7 +2680,7 @@ wheels = [
 
 [[package]]
 name = "octop-gateway"
-version = "1.0.0"
+version = "1.0.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -2698,9 +2698,9 @@ dependencies = [
     { name = "websockets" },
     { name = "wecom-aibot-sdk" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/94/6c/b24f7d8d9f975a7dbe47bcd616429d5a0d75153b2dc0866d6136e653b2db/octop_gateway-1.0.0.tar.gz", hash = "sha256:3630e9f9d40014d961bf8839c19759a676da6e311057df064885fc69cdd789fa", size = 608199, upload-time = "2026-09-24T09:52:46.666Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b7/28/dacc7dc7d66f98fe4316add491fb43485733b87d86ad673051dceb78311e/octop_gateway-1.0.5.tar.gz", hash = "sha256:9261bfda0e962132998adb95ae0ac445c8cb6e16fd223d02d8c760690e527ccf", size = 730903, upload-time = "2026-11-26T04:14:09.58Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/20/77/c6d42986b1140c148da0f4777bbff31d189179f2bc69ac276392a73f8589/octop_gateway-1.0.0-py3-none-any.whl", hash = "sha256:bb4aeee8b8bbf683f15d29f8adcff9f5c4963544276c56dca858b01eed78ecaa", size = 160304, upload-time = "2026-09-24T09:52:45.299Z" },
+    { url = "https://files.pythonhosted.org/packages/a1/4b/ce94aa5dd0248adc92d2bd577cd41efe19e3937e1edd4091f136aeef1552/octop_gateway-1.0.5-py3-none-any.whl", hash = "sha256:79a14e55f86b1d1e33ae012b673e0672243e0bf46d5a3e9dad3b7186e453d03f", size = 225988, upload-time = "2026-11-26T04:14:08.238Z" },
 ]
 
 [[package]]

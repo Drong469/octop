@@ -44,6 +44,29 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+
+def _with_qq_command_compat(config: dict[str, Any]) -> dict[str, Any]:
+    """Keep QQ group slash commands working after octop-gateway 1.0.5.
+
+    ``1.0.5`` defaults ``owner_commands_only`` to true and rejects commands
+    from senders outside ``owner_ids``. The dashboard has no owner field yet,
+    so an empty list would disable every command; pin the previous behaviour.
+    """
+    raw = config.get("group_context")
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except json.JSONDecodeError:
+            raw = None
+    merged = dict(raw) if isinstance(raw, dict) else {}
+    if "owner_commands_only" in merged:
+        return config
+    merged["owner_commands_only"] = False
+    updated = dict(config)
+    updated["group_context"] = merged
+    return updated
+
+
 # Re-export for api/cli importers
 __all__ = [
     "ChannelCreateSpec",
@@ -684,6 +707,10 @@ class Gateway:
         if not self._channel_manager or not self._processor:
             return
         config = self._config_from_row(row)
+        if row.kind == "feishu":
+            config = self._with_feishu_dedup_path(config)
+        elif row.kind == "qq":
+            config = _with_qq_command_compat(config)
         from octop.infra.agents.teams.service import is_team_agent  # noqa: PLC0415
 
         team_host = False
@@ -731,6 +758,25 @@ class Gateway:
                 f"channel {row.channel_id} config must be a JSON object",
             )
         return raw
+
+    def _with_feishu_dedup_path(self, config: dict[str, Any]) -> dict[str, Any]:
+        """Point Feishu dedup at this install's data directory.
+
+        The channel library only opens its SQLite store when a path is set;
+        without one, message ids stay in memory and a restart forgets them, so
+        redelivered events are answered twice.
+        """
+        if str(config.get("dedup_db_path") or "").strip():
+            return config
+        paths = getattr(self._agent_manager, "paths", None)
+        root = getattr(paths, "root", None)
+        if root is None:
+            from octop.infra.utils.paths import PathLayout  # noqa: PLC0415
+
+            root = PathLayout.from_env().root
+        updated = dict(config)
+        updated["dedup_db_path"] = str(root / "feishu-dedup.sqlite")
+        return updated
 
     async def _unregister(self, channel_id: str) -> None:
         if not self._channel_manager:

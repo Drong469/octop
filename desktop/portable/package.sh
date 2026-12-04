@@ -109,14 +109,15 @@ compile_staged_packages() {
     "${staging}/packages" || {
     echo "[package] ${plat}: WARNING boot-path precompile failed — first launch will compile those modules" >&2
   }
-  rm -rf "$scratch_home"
+  # The scratch home only holds compile caches; a failed delete must not abort
+  # packaging (sandboxed shells may refuse to remove it).
+  rm -rf "$scratch_home" || true
   elapsed=$(( $(date +%s) - started ))
   echo "[package] ${plat}: bytecode precompiled in ${elapsed}s" >&2
 }
 
 # Drop vendor payloads we do not ship (plan 008). Mandatory: a silent skip would
-# let the size creep back. The script asserts the boot path never imports
-# lark_oapi and aborts before touching anything if it does.
+# let the size creep back.
 prune_vendor_payloads() {
   local plat="$1"
   local staging="$2"
@@ -126,7 +127,7 @@ prune_vendor_payloads() {
     echo "[package] ${plat}: ERROR no interpreter for vendor prune (${py})" >&2
     exit 1
   fi
-  echo "[package] ${plat}: pruning vendor payloads (lark_oapi, botocore data)" >&2
+  echo "[package] ${plat}: pruning vendor payloads (botocore data)" >&2
   if ! OCTOP_GREEN="${staging}" "$py" "${REPO_ROOT}/desktop/portable/prune_vendor.py" \
     "${staging}/packages"; then
     echo "[package] ${plat}: ERROR vendor prune failed" >&2

@@ -159,8 +159,9 @@ New-Item -ItemType Directory -Force -Path $env:OCTOP_HOME | Out-Null
 & "$st\runtime\python.exe" desktop\portable\prune_vendor.py "$st\packages"
 ```
 
-实测（b21）：51s，输出 `lark_oapi removed=0; botocore/data removed=0 ... packages files now=25684`。
-0 是因为 b18 已经裁过，脚本幂等。它会先跑一遍真实启动路径的断言——**只要启动路径 import 了 `lark_oapi` 就拒绝删除并退出**，所以我从不加 `--skip-boot-check`。
+实测（b21）：51s，输出 `botocore/data removed=0 ... packages files now=25684`。0 是因为 b18 已经裁过，脚本幂等。
+
+`lark_oapi` 自 0.12.0204 起不再裁剪（飞书通道恢复），脚本只处理 `botocore/data`。
 
 ### 第 6 步：打启动路径模块包
 
@@ -211,6 +212,7 @@ print('entries', len(names), 'testzip', 'ok' if z.testzip() is None else 'BAD',
 
 b21 的结果：`entries 33001 testzip ok roots ['Octop-windows-amd64'] missing [] lark False`。
 0.11.2005 的结果：`entries 34166 testzip ok roots ['Octop-windows-amd64'] missing [] lark False`；同批 `compile_boot_path` 输出 `precompiled=4239 failed=0`，`verify_imports OK`。
+0.12.0204 起飞书通道恢复，`lark` 应为 `True`。
 b24 起额外看 `embedding_onnx 1`——为 0 说明模型没进包（第 2b 步漏了或 `$st\embedding_models` 路径写错）。
 
 ### 第 9 步：出安装器
@@ -274,7 +276,7 @@ git checkout -- desktop/src/go.mod
 | `testzip` | ok |
 | 根层 | 只有 `Octop-windows-amd64` |
 | 关键文件 6 个 | 全在 |
-| zip 内 `packages/lark_oapi/` | 不存在 |
+| zip 内 `packages/lark_oapi/` | 存在（0.12.0204 起飞书通道恢复） |
 | `modules.zip` 条目 | 4,000 上下（b21：4,257） |
 | 安装包体积 | 与上一包相差 <20MB（b21/b23：225.4MB） |
 | 安装后首启 | 不劣于上一包；口径见 `measure-startup.md` |

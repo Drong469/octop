@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyQqChannelSaveConfig,
-  DEFAULT_CHANNEL_DISPLAY_CONFIG,
   DEFAULT_QQ_GROUP_CONTEXT_CONFIG,
   normalizeQqGroupContextConfig,
   partitionChannelKeys,
@@ -10,6 +9,18 @@ import {
   CHANNEL_FIELDS,
   normalizeChannelFieldValue,
 } from "./constants";
+
+describe("Feishu configuration", () => {
+  it("exposes Feishu with the credentials the channel requires", () => {
+    expect(CHANNEL_KEYS).toContain("feishu");
+    expect(
+      CHANNEL_FIELDS.feishu?.find((f) => f.name === "app_id"),
+    ).toMatchObject({ required: true });
+    expect(
+      CHANNEL_FIELDS.feishu?.find((f) => f.name === "app_secret"),
+    ).toMatchObject({ required: true, type: "password" });
+  });
+});
 
 describe("Discord configuration", () => {
   it("exposes Discord in more channels and keeps configured bots visible", () => {

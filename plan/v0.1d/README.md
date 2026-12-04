@@ -34,3 +34,4 @@
 | 005 | `005-interrupt-and-send.md` | 中断并发送：上游 steer 核对与本地实现 |
 | 006 | `006-wallpaper-appearance.md` | 壁纸外观（Beta）：事实与决策 |
 | 007 | `007-welcome-pixel-companion.md` | 欢迎页像素伙伴：事实与本期范围 |
+| 008 | `008-feishu-channel-restore.md` | 飞书通道恢复：事实与改动清单 |

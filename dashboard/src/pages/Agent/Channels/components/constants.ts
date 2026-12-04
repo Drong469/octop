@@ -39,8 +39,7 @@ export const CHANNEL_KEYS: ChannelKey[] = [
   "weixin",
   "qq",
   "wecom",
-  // "feishu" is intentionally absent: lark_oapi is pruned from the package
-  // (plan 008), so enabling the channel would raise ImportError at runtime.
+  "feishu",
   "yuanbao",
   "dingtalk",
   "telegram",
