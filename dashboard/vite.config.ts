@@ -3,6 +3,7 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 
 import { fontScalePlugin } from "./vite-plugins/postcss-font-scale";
 import { FONT_SCALE_STEPS } from "./src/styles/appearanceStorage";
+import { precompress } from "./vite/precompress.ts";
 
 /**
  * Inject the scale ladder into the first-paint script so `index.html` never
@@ -117,7 +118,7 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         maxParallelFileOps: 3,
         output: {
-          entryFileNames: "assets/index.[hash].js",
+          entryFileNames: "assets/app-entry.[hash].js",
           chunkFileNames: "assets/[name].[hash].js",
           assetFileNames: "assets/[name].[hash].[ext]",
           manualChunks(id) {
@@ -130,7 +131,6 @@ export default defineConfig(({ mode }) => {
               // production with "Cannot access 'FastColor' before initialization".
               if (id.includes("rc-")) return "vendor-antd";
               if (id.includes("/antd/")) return "vendor-antd";
-              if (id.includes("antd-style")) return "vendor-antd";
               if (id.includes("@ant-design")) return "vendor-antd";
               if (id.includes("@xterm")) return "vendor-xterm";
               // mermaid + deps are dynamically imported — skip manualChunks so
@@ -158,11 +158,7 @@ export default defineConfig(({ mode }) => {
               )
                 return undefined;
               if (id.includes("lucide-react")) return "vendor-icons";
-              if (
-                id.includes("i18next") ||
-                id.includes("ahooks") ||
-                id.includes("jszip")
-              )
+              if (id.includes("i18next") || id.includes("jszip"))
                 return "vendor-utils";
             }
           },
@@ -172,16 +168,6 @@ export default defineConfig(({ mode }) => {
     esbuild: {
       drop: isProd ? ["debugger"] : [],
       pure: isProd ? ["console.log", "console.debug", "console.info"] : [],
-      // Disable identifier mangling to work around @xterm/xterm@6.0.0 crash in
-      // production builds: the lib ships as pre-minified ESM with a closure
-      // inside `InputHandler.requestMode` that breaks when esbuild renames
-      // the outer parameter `i` during re-minification. See
-      // https://github.com/xtermjs/xterm.js/issues/5800 — first DCS/CSI mode
-      // query from tools like vim / htop / less / opencode triggers
-      // "Uncaught ReferenceError: i is not defined" and all further input
-      // is dropped. Identifier mangling saves very little vs whitespace /
-      // dead-code removal, which remain on.
-      minifyIdentifiers: false,
     },
     define: {
       BASE_URL: JSON.stringify(apiBaseUrl),
@@ -212,14 +198,18 @@ export default defineConfig(({ mode }) => {
           "apple-touch-icon.png",
         ],
         workbox: {
-          // Precache hashed entry + vendor chunks. Do NOT precache index.html:
-          // Cache-First on the shell pins a stale HTML that points at deleted
-          // hashes after deploy (white screen until a hard refresh).
+          // Precache hashed entry + core vendor chunks only. Do NOT match
+          // `assets/index.*.js` (which matches every lazy route page) and do
+          // NOT precache index.html (Cache-First pins stale shells after deploy).
           globPatterns: [
-            "assets/index.*.js",
-            "assets/vendor-*.js",
-            "assets/*.{css,woff2}",
+            "assets/app-entry.*.js",
+            "assets/vendor-react.*.js",
+            "assets/vendor-antd.*.js",
+            "assets/vendor-utils.*.js",
+            "assets/vendor-icons.*.js",
+            "assets/*.woff2",
           ],
+          globIgnores: ["**/*.br", "**/*.gz"],
           // vendor-antd (incl. the ColorPicker color engine) exceeds the
           // 2 MiB workbox default; raise the precache limit so it stays
           // offline-available instead of silently skipped.
@@ -293,6 +283,7 @@ export default defineConfig(({ mode }) => {
         },
       }),
       ...extraPlugins,
+      precompress(),
     ],
     css: {
       postcss: {

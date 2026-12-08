@@ -105,10 +105,13 @@ def _retrieve_context_sync(
             for document in services.knowledge_repo.list_documents(kb_id)
             if document.status == "ready" and not document.is_dir
         }
-        for hit in KnowledgeIndex(kb_id).search(query_vectors[0], k=k):
-            document = ready_documents.get(hit.doc_id)
-            if document is not None:
-                ranked.append((base, hit, document))
+        if ready_documents:
+            # Filter before the top-k cut so stale chunks of non-ready documents
+            # cannot take every candidate slot.
+            hits = KnowledgeIndex(kb_id).search(
+                query_vectors[0], k=k, doc_ids=ready_documents.keys()
+            )
+            ranked.extend((base, hit, ready_documents[hit.doc_id]) for hit in hits)
         if use_graph:
             expansion = _expand(services, kb_id, query or "")
             facts.extend(expansion.facts)

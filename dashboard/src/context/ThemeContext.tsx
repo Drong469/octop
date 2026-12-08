@@ -4,6 +4,7 @@ import {
   useState,
   useEffect,
   useCallback,
+  useMemo,
   type ReactNode,
 } from "react";
 import {
@@ -219,22 +220,36 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setFontScaleState(normalizeFontScale(index));
   }, []);
 
+  const contextValue = useMemo(
+    () => ({
+      mode,
+      preference,
+      setPreference,
+      palette,
+      setPalette,
+      customColor,
+      setCustomColor,
+      toggle,
+      isDark: isDarkMode(mode),
+      fontScale,
+      setFontScale,
+    }),
+    [
+      mode,
+      preference,
+      setPreference,
+      palette,
+      setPalette,
+      customColor,
+      setCustomColor,
+      toggle,
+      fontScale,
+      setFontScale,
+    ],
+  );
+
   return (
-    <ThemeContext.Provider
-      value={{
-        mode,
-        preference,
-        setPreference,
-        palette,
-        setPalette,
-        customColor,
-        setCustomColor,
-        toggle,
-        isDark: isDarkMode(mode),
-        fontScale,
-        setFontScale,
-      }}
-    >
+    <ThemeContext.Provider value={contextValue}>
       {children}
     </ThemeContext.Provider>
   );

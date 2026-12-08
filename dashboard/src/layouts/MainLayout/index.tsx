@@ -1,12 +1,13 @@
 import { Layout } from "antd";
 import { lazy, Suspense, useEffect, useState, useCallback } from "react";
-import { Routes, Route, useLocation } from "react-router-dom";
+import { Routes, Route, useLocation, useNavigate } from "react-router-dom";
 import Sidebar from "../Sidebar";
 import SettingsCenterLayout from "../SettingsCenterLayout";
 import { isSettingsPath } from "../settingsNav";
 import Header from "../Header";
 import RailEdgeControl from "../../components/RailEdgeControl";
 import PageLoading from "../../components/PageLoading";
+import GlobalErrorBoundary from "../../components/ErrorBoundary";
 import { ServiceRestartProvider } from "../../context/ServiceRestartContext";
 import { BackupOperationProvider } from "../../context/BackupOperationContext";
 import PwaUpdatePrompt from "../../components/PwaUpdatePrompt";
@@ -58,6 +59,7 @@ function ChatWithKey() {
 
 export default function MainLayout() {
   const location = useLocation();
+  const navigate = useNavigate();
   const currentPath = location.pathname;
   const selectedKey = resolveSelectedKey(currentPath);
   const isMobile = useIsMobile();
@@ -164,18 +166,28 @@ export default function MainLayout() {
     return () => window.removeEventListener(EXPAND_CHAT_RAIL_EVENT, handler);
   }, [collapsed, isMinimalLayout, persistNavCollapsed, setChatSidebarOpen]);
 
+  const handleRouteErrorHome = useCallback(() => {
+    navigate("/chat");
+  }, [navigate]);
+
   const routes = (
-    <Suspense fallback={<PageLoading />}>
-      <Routes>
-        {routeConfigs.map((rc) => {
-          let el = rc.useWrapper ? <ChatWithKey /> : rc.element;
-          if (!rc.useWrapper && routeNeedsPermission(rc.path)) {
-            el = <RequirePermission>{el}</RequirePermission>;
-          }
-          return <Route key={rc.path} path={rc.path} element={el} />;
-        })}
-      </Routes>
-    </Suspense>
+    <GlobalErrorBoundary
+      resetKey={currentPath}
+      compact
+      onHome={handleRouteErrorHome}
+    >
+      <Suspense fallback={<PageLoading />}>
+        <Routes>
+          {routeConfigs.map((rc) => {
+            let el = rc.useWrapper ? <ChatWithKey /> : rc.element;
+            if (!rc.useWrapper && routeNeedsPermission(rc.path)) {
+              el = <RequirePermission>{el}</RequirePermission>;
+            }
+            return <Route key={rc.path} path={rc.path} element={el} />;
+          })}
+        </Routes>
+      </Suspense>
+    </GlobalErrorBoundary>
   );
 
   const isChatRoute = isChatPath(currentPath);
@@ -273,9 +285,7 @@ export default function MainLayout() {
               overflow: "hidden",
             }}
           >
-            {isMobile && inSettings && (
-              <SettingsCenterLayout variant="bar" />
-            )}
+            {isMobile && inSettings && <SettingsCenterLayout variant="bar" />}
 
             {isMobile &&
               !(

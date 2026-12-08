@@ -56,7 +56,7 @@ export function useChatComposerResources(
 ) {
   const user = useCurrentUser();
   const currentUserId = user?.id ?? null;
-  const { agents } = useAgent();
+  const { agents, loading: agentsLoading } = useAgent();
   const expert = agents.find((item) => item.agent_id === resolvedAgentId);
   const expertDefaultMode = parseConversationMode(
     expert?.config?.conversation_mode,
@@ -73,6 +73,25 @@ export function useChatComposerResources(
   const expertKbKey = (expertKnowledgeBaseIds ?? []).join("\0");
   const isNewSession = !activeThreadId || isPendingThread(activeThreadId);
   const composerTouchedRef = useRef(false);
+  const [connectorCatalog, setConnectorCatalog] = useState<{
+    agentId: string | null | undefined;
+    ready: boolean;
+  } | null>(null);
+  const connectorsReady =
+    !agentsLoading &&
+    (teamHost ||
+      (connectorCatalog !== null &&
+        connectorCatalog.agentId === (resolvedAgentId ?? null) &&
+        connectorCatalog.ready));
+  const sessionSourceRef = useRef<{
+    agentId: string | null | undefined;
+    isNew: boolean;
+    promotedThreadId: string | null;
+  }>({
+    agentId: resolvedAgentId,
+    isNew: isNewSession,
+    promotedThreadId: null,
+  });
   const [selectedConnectors, setSelectedConnectors] = useState<string[]>([]);
   const [selectedKnowledgeBaseIds, setSelectedKnowledgeBaseIds] = useState<
     string[]
@@ -122,6 +141,7 @@ export function useChatComposerResources(
 
   useEffect(() => {
     composerTouchedRef.current = false;
+    setConnectorCatalog(null);
     // Selections are remembered per expert (localStorage below); never carry
     // the previous expert's in-memory selection across the switch. Connectors
     // get the same reset so their per-agent saved prefs resolve cleanly.
@@ -130,8 +150,31 @@ export function useChatComposerResources(
   }, [resolvedAgentId]);
 
   useEffect(() => {
+    const prev = sessionSourceRef.current;
+    if (prev.agentId !== resolvedAgentId || isNewSession) {
+      sessionSourceRef.current = {
+        agentId: resolvedAgentId,
+        isNew: isNewSession,
+        promotedThreadId: null,
+      };
+    } else if (prev.isNew && !isNewSession && activeThreadId) {
+      // Sending the first turn promotes a new chat (null / __pending__) into a
+      // real thread id. Keep the new chat's applied expert defaults instead of
+      // reverting to stale per-agent localStorage on turn 2.
+      sessionSourceRef.current = {
+        agentId: resolvedAgentId,
+        isNew: false,
+        promotedThreadId: activeThreadId,
+      };
+    } else if (prev.promotedThreadId !== activeThreadId) {
+      sessionSourceRef.current = {
+        agentId: resolvedAgentId,
+        isNew: false,
+        promotedThreadId: null,
+      };
+    }
     if (isNewSession) composerTouchedRef.current = false;
-  }, [isNewSession]);
+  }, [resolvedAgentId, activeThreadId, isNewSession]);
 
   // 会话覆盖 > 会话记录 > 偏好模型（星标）> 可用列表第一个。
   // 「自动」已移除：选择器始终指向一个可用模型，多模态兼容切换仍由后端完成。
@@ -218,6 +261,7 @@ export function useChatComposerResources(
       return;
     }
     let cancelled = false;
+    const agentKey = resolvedAgentId ?? null;
     const loadConnectors = () => {
       void connectorsApi
         .listInstances(remoteBridge ? resolvedAgentId : undefined)
@@ -242,12 +286,19 @@ export function useChatComposerResources(
                 ? i.default_open === true
                 : i.default_open === true && i.owner_user_id === currentUserId,
             }));
+          setConnectorCatalog((current) =>
+            current && current.agentId === agentKey && current.ready
+              ? current
+              : { agentId: agentKey, ready: true },
+          );
           setChatConnectors(options);
           const allowed = new Set(options.map((o) => o.mcp_server_name));
           const defaults = withDefaultOpenKnowledgeBases(
             options.filter((o) => o.default_open).map((o) => o.mcp_server_name),
             expertMcpServers ?? [],
           );
+          const ignoreSaved =
+            isNewSession || sessionSourceRef.current.promotedThreadId !== null;
           setSelectedConnectors((prev) =>
             resolveInitialConnectors({
               prev,
@@ -259,11 +310,15 @@ export function useChatComposerResources(
                 : false,
               defaults,
               allowed,
-              ignorePrev: isNewSession && !composerTouchedRef.current,
-              ignoreSaved: isNewSession,
+              ignorePrev: !composerTouchedRef.current,
+              ignoreSaved,
               preferPrev: composerTouchedRef.current,
             }),
           );
+        })
+        .catch(() => {
+          // Leave connectorsReady false on load error so turns omit
+          // payload.mcp_servers and fall back to server-side agent defaults.
         });
     };
     loadConnectors();
@@ -330,6 +385,8 @@ export function useChatComposerResources(
             bridgeDefaults,
             (expertKnowledgeBaseIds ?? []).filter((id) => allowed.has(id)),
           );
+          const ignoreSaved =
+            isNewSession || sessionSourceRef.current.promotedThreadId !== null;
           setSelectedKnowledgeBaseIds((previous) => {
             const base = resolveInitialConnectors({
               // resolver is selection-generic (string ids)
@@ -342,8 +399,8 @@ export function useChatComposerResources(
                 : false,
               defaults,
               allowed,
-              ignorePrev: isNewSession && !composerTouchedRef.current,
-              ignoreSaved: isNewSession,
+              ignorePrev: !composerTouchedRef.current,
+              ignoreSaved,
               preferPrev: composerTouchedRef.current,
             });
             return pendingId &&
@@ -447,6 +504,7 @@ export function useChatComposerResources(
         return;
       }
       composerTouchedRef.current = true;
+      setConnectorCatalog({ agentId: resolvedAgentId ?? null, ready: true });
       setSelectedConnectors(names);
       if (resolvedAgentId) saveConnectors(resolvedAgentId, names);
     },
@@ -586,6 +644,7 @@ export function useChatComposerResources(
     hitlPolicy,
     handleHitlPolicyChange,
     selectedConnectors,
+    connectorsReady,
     selectedKnowledgeBaseIds,
     chatConnectors,
     chatKnowledgeBases,

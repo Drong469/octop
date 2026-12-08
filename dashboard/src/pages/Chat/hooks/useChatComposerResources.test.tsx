@@ -10,6 +10,19 @@
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const { agentState } = vi.hoisted(() => ({
+  agentState: {
+    agents: [
+      { agent_id: "expertA", knowledge_base_ids: ["k1"] },
+      { agent_id: "expertB", knowledge_base_ids: ["k3"] },
+    ] as {
+      agent_id: string;
+      knowledge_base_ids?: string[];
+      mcp_servers?: string[];
+    }[],
+  },
+}));
+
 vi.mock("../../../api/modules/connectors", () => ({
   connectorsApi: {
     listInstances: vi.fn().mockResolvedValue([
@@ -66,14 +79,13 @@ vi.mock("../../../hooks/useCurrentUser", () => ({
 }));
 vi.mock("../../../context/AgentContext", () => ({
   useAgent: () => ({
-    agents: [
-      { agent_id: "expertA", knowledge_base_ids: ["k1"] },
-      { agent_id: "expertB", knowledge_base_ids: ["k3"] },
-    ],
+    agents: agentState.agents,
+    loading: false,
   }),
 }));
 
 import { useChatComposerResources } from "./useChatComposerResources";
+import { connectorsApi } from "../../../api/modules/connectors";
 import { providerApi } from "../../../api/modules/provider";
 import { preferencesApi } from "../../../api/modules/preferences";
 
@@ -223,5 +235,130 @@ describe("useChatComposerResources — default model", () => {
     await waitFor(() =>
       expect(result.current.selectedModel).toBe("DeepSeek/deepseek-flash"),
     );
+  });
+});
+
+describe("useChatComposerResources — connectorsReady & new-chat promotion (#3209)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    agentState.agents = [
+      { agent_id: "expertA", knowledge_base_ids: ["k1"] },
+      { agent_id: "expertB", knowledge_base_ids: ["k3"] },
+    ];
+    vi.mocked(connectorsApi.listInstances).mockResolvedValue([
+      {
+        status: "active",
+        has_credentials: true,
+        mcp_server_name: "c1",
+        display_name: "C1",
+        owner_user_id: 7,
+        kind: "mcp",
+      },
+      {
+        status: "active",
+        has_credentials: true,
+        mcp_server_name: "c2",
+        display_name: "C2",
+        owner_user_id: 7,
+        kind: "mcp",
+      },
+    ] as never);
+  });
+
+  it("reports connectorsReady false until the expert's connector catalog resolves", async () => {
+    let releaseConnectors!: (instances: unknown) => void;
+    vi.mocked(connectorsApi.listInstances).mockReturnValue(
+      new Promise((resolve) => {
+        releaseConnectors = resolve;
+      }) as never,
+    );
+    agentState.agents = [
+      { agent_id: "expertA", mcp_servers: ["c1"] },
+      { agent_id: "expertB", mcp_servers: ["c2"] },
+    ];
+
+    const { result, rerender } = renderHook(
+      ({ agentId }: { agentId: string }) =>
+        useChatComposerResources(agentId, null),
+      { initialProps: { agentId: "expertA" } },
+    );
+
+    expect(result.current.connectorsReady).toBe(false);
+    expect(result.current.selectedConnectors).toEqual([]);
+
+    await act(async () => {
+      releaseConnectors([
+        {
+          status: "active",
+          has_credentials: true,
+          mcp_server_name: "c1",
+          display_name: "C1",
+          owner_user_id: 7,
+          kind: "mcp",
+        },
+        {
+          status: "active",
+          has_credentials: true,
+          mcp_server_name: "c2",
+          display_name: "C2",
+          owner_user_id: 7,
+          kind: "mcp",
+        },
+      ]);
+    });
+
+    await waitFor(() => {
+      expect(result.current.connectorsReady).toBe(true);
+      expect(result.current.selectedConnectors).toEqual(["c1"]);
+    });
+
+    vi.mocked(connectorsApi.listInstances).mockReturnValue(
+      new Promise(() => undefined) as never,
+    );
+    rerender({ agentId: "expertB" });
+    expect(result.current.connectorsReady).toBe(false);
+  });
+
+  it("keeps connectorsReady false when connector loading fails", async () => {
+    vi.mocked(connectorsApi.listInstances).mockRejectedValue(
+      new Error("offline"),
+    );
+    agentState.agents = [{ agent_id: "expertA", mcp_servers: ["c1"] }];
+
+    const { result } = renderHook(() =>
+      useChatComposerResources("expertA", null),
+    );
+
+    await waitFor(() => expect(connectorsApi.listInstances).toHaveBeenCalled());
+    expect(result.current.connectorsReady).toBe(false);
+  });
+
+  it("keeps newly applied expert MCP defaults when a new chat promotes to a real thread", async () => {
+    localStorage.setItem("octop:chat-connectors:expertA", JSON.stringify([]));
+    agentState.agents = [{ agent_id: "expertA", mcp_servers: ["c1"] }];
+
+    const { result, rerender } = renderHook(
+      ({ threadId }: { threadId: string | null }) =>
+        useChatComposerResources("expertA", threadId),
+      { initialProps: { threadId: null as string | null } },
+    );
+
+    await waitFor(() => {
+      expect(result.current.connectorsReady).toBe(true);
+      expect(result.current.selectedConnectors).toEqual(["c1"]);
+    });
+
+    // First turn creates __pending__, then resolves to thr_new.
+    rerender({ threadId: "__pending__" });
+    rerender({ threadId: "thr_new" });
+
+    await waitFor(() =>
+      expect(result.current.selectedConnectors).toEqual(["c1"]),
+    );
+
+    // Navigating to an older thread still respects saved preference.
+    rerender({ threadId: "thr_old" });
+    act(() => window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(result.current.selectedConnectors).toEqual([]));
   });
 });

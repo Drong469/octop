@@ -8,6 +8,12 @@ import {
 
 interface Props {
   children: ReactNode;
+  /** When this key changes (e.g. route pathname), reset an active error state. */
+  resetKey?: string;
+  /** Render inside a content pane instead of full viewport height. */
+  compact?: boolean;
+  /** Custom home navigation handler (falls back to full navigation to /chat). */
+  onHome?: () => void;
 }
 
 interface State {
@@ -36,6 +42,21 @@ export default class GlobalErrorBoundary extends Component<Props, State> {
     return { hasError: true, error, chunkReloading: null };
   }
 
+  componentDidUpdate(prevProps: Props) {
+    if (
+      this.state.hasError &&
+      this.props.resetKey !== undefined &&
+      prevProps.resetKey !== this.props.resetKey
+    ) {
+      this.setState({
+        hasError: false,
+        error: null,
+        retryCount: 0,
+        chunkReloading: null,
+      });
+    }
+  }
+
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     if (tryReloadOnStaleChunk(error)) {
       this.setState({ chunkReloading: true });
@@ -56,6 +77,16 @@ export default class GlobalErrorBoundary extends Component<Props, State> {
   };
 
   handleHome = () => {
+    if (this.props.onHome) {
+      this.setState({
+        hasError: false,
+        error: null,
+        retryCount: 0,
+        chunkReloading: null,
+      });
+      this.props.onHome();
+      return;
+    }
     window.location.href = "/chat";
   };
 
@@ -73,12 +104,24 @@ export default class GlobalErrorBoundary extends Component<Props, State> {
       const canRetry = !isChunkError && this.state.retryCount < MAX_RETRIES;
       return (
         <div
-          style={{
-            display: "flex",
-            justifyContent: "center",
-            alignItems: "center",
-            minHeight: "100dvh",
-          }}
+          role="alert"
+          style={
+            this.props.compact
+              ? {
+                  display: "flex",
+                  justifyContent: "center",
+                  alignItems: "center",
+                  minHeight: "100%",
+                  height: "100%",
+                  width: "100%",
+                }
+              : {
+                  display: "flex",
+                  justifyContent: "center",
+                  alignItems: "center",
+                  minHeight: "100dvh",
+                }
+          }
         >
           <Result
             status="error"

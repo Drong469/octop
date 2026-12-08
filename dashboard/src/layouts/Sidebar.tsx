@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -20,8 +27,9 @@ import {
   isChatPath,
 } from "./chatHistoryRail";
 import type { MinimalNavPane } from "./layoutModeStorage";
-import MinimalRecordsHost from "./MinimalRecordsHost";
 import SidebarCollapsedIconNav from "./SidebarCollapsedIconNav";
+
+const MinimalRecordsHost = lazy(() => import("./MinimalRecordsHost"));
 // 008: the minimal settings pane (and its toggle) was removed — settings now
 // live in the settings center. Import kept for reversible restore.
 // import SidebarMinimalPaneToggle from "./SidebarMinimalPaneToggle";
@@ -606,7 +614,11 @@ export default function Sidebar({
         className={styles.minimalRecordsPane}
         hidden={isRailCollapsed}
       >
-        {!onChatPath ? <MinimalRecordsHost /> : null}
+        {!onChatPath ? (
+          <Suspense fallback={null}>
+            <MinimalRecordsHost />
+          </Suspense>
+        ) : null}
       </div>
     </div>
   );

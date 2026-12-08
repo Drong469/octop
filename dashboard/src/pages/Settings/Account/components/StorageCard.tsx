@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "antd";
-import { FolderOpenOutlined } from "@ant-design/icons";
+import { FolderOpen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/antdMessage";
 import {
@@ -155,7 +155,7 @@ export default function StorageSection() {
           <Button
             type="text"
             size="small"
-            icon={<FolderOpenOutlined />}
+            icon={<FolderOpen size={14} />}
             disabled={!desktop}
             onClick={() => void handleOpenFolder()}
           >

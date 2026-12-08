@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 import time
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field, replace
@@ -49,8 +50,15 @@ class TrajectoryService:
         self._bus = bus
         self._inflight: dict[str, _ThreadInFlight] = {}
         self._metrics_cache: dict[str, _CachedMetrics] = {}
+        # Turns run concurrently and their writes are off the event loop.
+        # Re-entrant: a user chunk finishes the open turn from inside observe.
+        self._write_lock = threading.RLock()
 
     def observe_chunk(self, agent_id: str, thread_id: str, chunk: dict[str, Any]) -> None:
+        with self._write_lock:
+            self._observe_chunk(agent_id, thread_id, chunk)
+
+    def _observe_chunk(self, agent_id: str, thread_id: str, chunk: dict[str, Any]) -> None:
         try:
             events = project_harness_chunk(chunk, agent_id=agent_id, thread_id=thread_id, seq=0)
             for event in events:
@@ -78,9 +86,10 @@ class TrajectoryService:
 
     def replace_store(self, store: TrajectoryStore) -> None:
         """Point append/list at a rebound control-plane pool."""
-        self._store = store
-        self._inflight.clear()
-        self._metrics_cache.clear()
+        with self._write_lock:
+            self._store = store
+            self._inflight.clear()
+            self._metrics_cache.clear()
 
     def list_events(
         self,
@@ -117,6 +126,10 @@ class TrajectoryService:
         return value
 
     def has_kind(self, thread_id: str, kind: str) -> bool:
+        with self._write_lock:
+            return self._has_kind(thread_id, kind)
+
+    def _has_kind(self, thread_id: str, kind: str) -> bool:
         state = self._inflight.setdefault(thread_id, _ThreadInFlight())
         if kind == "system" and state.system_seen is not None:
             return state.system_seen
@@ -130,12 +143,17 @@ class TrajectoryService:
             yield json.dumps(asdict(event), ensure_ascii=False)
 
     def delete_for_thread(self, thread_id: str) -> int:
-        self._inflight.pop(thread_id, None)
-        self._metrics_cache.pop(thread_id, None)
-        return self._store.delete_for_thread(thread_id)
+        with self._write_lock:
+            self._inflight.pop(thread_id, None)
+            self._metrics_cache.pop(thread_id, None)
+            return self._store.delete_for_thread(thread_id)
 
     def finish_turn(self, thread_id: str, usage: dict[str, Any] | None = None) -> None:
         """Persist final in-flight snapshots and release per-turn aggregation state."""
+        with self._write_lock:
+            self._finish_turn(thread_id, usage)
+
+    def _finish_turn(self, thread_id: str, usage: dict[str, Any] | None = None) -> None:
         state = self._inflight.get(thread_id)
         if state is None:
             return

@@ -6,6 +6,7 @@ import "./pwa-prompt";
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import { initI18n } from "./i18n";
+import { isDesktopShell } from "./utils/desktopChrome";
 import {
   clearChunkReloadFlag,
   installChunkLoadRecovery,
@@ -71,9 +72,19 @@ void initI18n()
     console.error("[initI18n]", err);
   });
 
-// Register SW as early as possible so beforeinstallprompt can fire before the
-// user clicks the header install button (deferring to "load" caused a race).
+// Defer Service Worker registration until after initial load so precaching
+// does not compete with critical-path assets on constrained connections.
+// beforeinstallprompt is already captured synchronously by ./pwa-prompt above.
 // In DEV this only clears stale workers — it never registers (see sw-register).
-if (typeof window !== "undefined") {
-  void import("./sw-register").then(({ registerSW }) => registerSW());
+// The desktop shell serves its own packaged Dashboard and must never register a
+// Service Worker that could cache a stale frontend independently of the shell.
+if (typeof window !== "undefined" && !isDesktopShell()) {
+  const startSW = () => {
+    void import("./sw-register").then(({ registerSW }) => registerSW());
+  };
+  if (document.readyState === "complete") {
+    window.setTimeout(startSW, 0);
+  } else {
+    window.addEventListener("load", startSW, { once: true });
+  }
 }

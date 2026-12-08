@@ -1,16 +1,16 @@
 # 001 · 上游更新核对与移植交接
 
-> 2026-12-08（已对照 `upstream` 实码复核并记录 P0 / P1 实施进展）。最新核对引用：`upstream/main` = `1fad0751`（1.0.3b9，2026-12-03），`upstream/develop` = `39534fc8`（2026-12-07 21:36，未发版）。本地基线 `664c1fb3`（1.0.2b7，2026-10-12），P0 完成后基线 `0e356cef`。上游引用会继续变化，后续批次执行前重新 fetch。
+> 2026-12-08（已对照 `upstream` 实码复核并记录 P0 / P1 / P2 实施进展）。最新核对引用：`upstream/main` = `1fad0751`（1.0.3b9，2026-12-03），`upstream/develop` = `39534fc8`（2026-12-07 21:36，未发版）。本地基线 `664c1fb3`（1.0.2b7，2026-10-12），P0 完成后基线 `0e356cef`，P1 完成后基线 `c4fafe67`。上游引用会继续变化，后续批次执行前重新 fetch。
 
 ## 一句话
 
-上游从 1.0.2b7 到 1.0.3b9 共 452 个提交、12 个版本标签，`develop` 另有 21 个未发版提交。**P0（飞书与通道可用性闭环）** 与 **P1（Windows / 安全 / SQLite 并发加固与通道可观测性）** 均按可控范围手工摘取落地；后续推进 P2 知识库与对话稳定性修复，大功能与 `octop-harness 1.0.14` 升级暂缓。
+上游从 1.0.2b7 到 1.0.3b9 共 452 个提交、12 个版本标签，`develop` 另有 21 个未发版提交。**P0（飞书与通道可用性闭环）** 与 **P1（Windows / 安全 / SQLite 并发加固与通道可观测性）** 已提交并推送；**P2（知识库修复、对话写入不阻塞与前端首屏性能）** 按可控范围手工摘取落地至工作区，大功能与 `octop-harness 1.0.14` 升级暂缓。
 
 ## 0. 当前状态
 
 | 项 | 值 |
 |---|---|
-| 分支 / P0 已提交基线 | `main` / `0e356cef`（本批 P1 改动于工作区验证后待提交） |
+| 分支 / 已提交基线 | `main` / `c4fafe67`（P0 `0e356cef`、P1 `c4fafe67` 已提交推送；P2 改动于工作区待验收提交） |
 | 本仓库版本 | `0.12.0206` |
 | 相对基线的提交数 | `upstream/main` 452；`upstream/develop` 473 |
 | 依赖 | `octop-harness==1.0.5`、`octop-memory==1.0.2`、`octop-gateway==1.0.6`、`octop-browser==1.0.0`、`httpx[socks]>=0.27`（`socksio==1.0.0`） |
@@ -109,7 +109,7 @@
 
 ---
 
-### P1（第二批 · 已移植至工作区）：Windows / 安全 / SQLite 防雷与通道可观测性
+### P1（第二批 · 已提交 `c4fafe67`）：Windows / 安全 / SQLite 防雷与通道可观测性
 
 目标文件相对基线几乎零分叉，无 DB 迁移。
 
@@ -131,15 +131,15 @@
 
 ---
 
-### P2（第三批）：知识库修复、对话稳定性与性能
+### P2（第三批 · 已移植至工作区）：知识库修复、对话稳定性与首屏性能
 
-| 项目 | 上游依据 | 说明与本地适配要点 |
+| 项目 | 上游依据 | 落地内容与本地适配说明 |
 |---|---|---|
-| 知识库修复批 | `7d4355f9`、`f362e1de`、`53a7d7c2`、`10054515`、`d3208900`、`a502331f` | 图谱续建、文档原子写、路径校验、只检索 ready 文档、xlsx 属性容错、文档读取移出事件循环。本仓库已移植图谱（`50d3a274`、`516850b8`、`00ea2816`），但**本地无 `src/octop/infra/knowledge/blobs.py`**，摘取 `f362e1de` 时仅取 `files.py` 与测试 |
-| 聊天写入时前端刷新卡住 | `e8d13a0b` | 轨迹序列化不再占用服务 SPA 的事件循环；改 `src/octop/infra/history/trajectory/service.py` 等文件，**本地无 `src/octop/infra/agents/file_checkpoints.py`，摘取时剔除该文件** |
-| MCP 会话防掉落与同步 `ask_agent` 挂载 | `d886e74a`（12-05） | 防止聊天过程中会话级 MCP 意外掉落；本地 `agents/manager.py`、`team_manager.py`、`useChatComposerResources.ts`、`useChatSend.ts`、`Chat/index.tsx` 均存在 |
-| 后台注册通道 | 本仓库方案，上游未做 | `create_channel`/`update_channel` 立即返回，卡片显示“连接中”，按 `channel_id` 去重并跟踪 task；视第一批实测决定是否提前 |
-| 前端首屏性能 | `97d447a4`、`796e1ab1` | 静态资源预压缩、路由拆分、PDF 懒加载、依赖裁剪；改 `dashboard/vite.config.ts`、`vite/precompress.ts`、`src/octop/api/app.py`、`App.tsx`。与本仓库 dashboard 改造冲突中等 |
+| 知识库修复 6 项 | `7d4355f9`、`f362e1de`、`53a7d7c2`、`10054515`、`a502331f`、`d3208900` | 只检索 `ready` 文档（`index.py`/`retrieve.py`）；`write_bytes_atomic()` 原子落盘（**本地无 `blobs.py`，仅改 `files.py`**）；拒绝 `.`/`..` 重命名并返回 `KNOWLEDGE_PATH_INVALID`（400）；`parse.py` 修复 xlsx 元数据异常；`get_text_document` 移出事件循环；图谱续建与段落级缓存复用（`graph_store.py`/`graph_extract.py`/`graph.py` 保留本地纯 SQLite 架构，前端 `KnowledgeGraphModal.tsx` 增加剩余段落花费确认 Popconfirm 与免重跑提示，**跳过上游 PG 图谱集成测试**） |
+| 聊天写入时前端刷新不卡死 | `e8d13a0b` 子集 | WS 大帧转存、桌面/移动端流帧与轨迹/会话/用量 SQLite 写入通过 `_offloop` / `asyncio.to_thread` 移出事件循环，`LiveTrajectoryBus` 增加跨线程 `call_soon_threadsafe` 扇出，`TrajectoryService` 增加 `_write_lock`（**本地无 `file_checkpoints.py` 与 `_pending_system_prompt`/`record_model_system_prompt`，对应分支已适配**） |
+| 会话级 MCP 防掉落（前端） | `d886e74a` 前端子集 | `useChatComposerResources.ts`、`useChatSend.ts`、`Chat/index.tsx` 增加 `connectorsReady` 与新会话升级保护（`sessionSourceRef`），目录未就绪时不传空 `mcp_servers` 覆盖后端默认配置，`ask`/`plan` 模式与显式取消选择仍显式传 `[]`；**本地无同步 `ask_agent` / `attach_managed_turn` 相关代码，不适用后端子集** |
+| 前端首屏性能高价值子集 | `97d447a4`、`796e1ab1` 子集 | 新增 `dashboard/vite/precompress.ts` 构建 `.br`/`.gz` 边车文件并在 `src/octop/api/app.py` 增加 `Accept-Encoding` 内容协商（保留本地 `is_dashboard_asset_path`）；裁剪无用/可替代依赖（移除 `antd-style`、`ahooks`、`@mermaid-js/parser`、`react-json-view-lite`、`build` 并移除图标库 `@ant-design/icons` 导入，同步 `package-lock.json`）；`vite.config.ts` 改为 `app-entry.[hash].js`、收紧 SW 预缓存清单与 `globIgnores`、去掉 `minifyIdentifiers: false`；`main.tsx` 延后至 `load` 后注册 SW 且桌面壳跳过注册；路由页、`PdfDocumentPreview`、`MinimalRecordsHost` 懒加载；`ThemeContext` 与 `themeConfig` 记忆化；`MainLayout` 路由级 `GlobalErrorBoundary`（基于本地 `Result` 错误页扩展 `resetKey`/`compact`/`onHome`）。**跳过 `AvatarDropdown`、旧吉祥物/SVG 压缩及弹窗/暗色视觉微调** |
+| 后台注册通道 | 本仓库原计划，本批裁撤 | 已从第三批移除，按需再行单独评估 |
 
 ---
 
@@ -203,19 +203,19 @@
 2. 飞书扫码服务端自动绑定 + 状态隔离（保留本地 `feishu_registration.py`、`bot_creator_env()` 与 `_send_greeting`）。
 3. 通道变更后 DM 会话重绑（保留本地飞书去重与 QQ 群命令注入）。
 
-### 第二批：Windows / 安全 / SQLite 防雷与通道可观测性（P1 · 已落地待提交）
+### 第二批：Windows / 安全 / SQLite 防雷与通道可观测性（P1 · 已完成 `c4fafe67`）
 
 1. 四个低风险补丁（元宝脱敏、可选依赖不降级、备份跳过 `-shm`、`httpx[socks]` 及便携包 `socksio==1.0.0`）。
 2. 中文 Windows（GBK）编码修复（`39534fc8` 子集）。
 3. SQLite 连接池与知识库并发加固（P1-3A：`pool.py`、`index.py`、`graph_store.py`）。
 4. 通道健康计数（`22057cc9` 子集，前端遵循服务器时区展示）。
 
-### 第三批：知识库与对话稳定性（P2）
+### 第三批：知识库、对话稳定性与首屏性能（P2 · 已落地待验收提交）
 
-1. 知识库修复批（剔除 `blobs.py`）。
-2. 聊天写入时前端刷新卡住（`e8d13a0b`，剔除 `file_checkpoints.py`）。
-3. MCP 会话防掉落与同步 `ask_agent` 挂载（`d886e74a`）。
-4. 按需补充后台注册通道与前端首屏性能（`97d447a4`、`796e1ab1`）。
+1. 知识库修复 6 项（剔除 `blobs.py` 与 PG 测试）。
+2. 聊天写入时前端刷新不卡死（`e8d13a0b` 子集，剔除 `file_checkpoints.py`）。
+3. 会话级 MCP 防掉落（`d886e74a` 前端子集）。
+4. 前端首屏性能高价值子集（`97d447a4`、`796e1ab1`：`.br`/`.gz` 预压缩与内容协商、依赖裁剪、路由与 PDF 懒加载、主题记忆化、路由级错误边界、SW 延后与桌面跳过；后台注册通道已从 P2 裁撤）。
 
 ### 第四批：大依赖与功能评估（P3）
 
@@ -311,8 +311,8 @@ UV_DEFAULT_INDEX=https://pypi.org/simple uv lock
 
 ## 9. 未决问题
 
-1. 第三批（P2）中“前端首屏性能（`97d447a4`、`796e1ab1`）”的静态资源预压缩（`.br`/`.gz`）与依赖瘦身范围（是否移除 `antd-style` / `ahooks` 并同步 `package-lock.json`）。
-2. Token 四视图（及入口位置）、脚本定时任务、工作区回退及 `harness 1.0.14` 独立验证分支是否排入后续范围。
+1. **第四批（P3）范围确认**：Token 四视图（及入口位置）、脚本定时任务、`octop doctor db` CLI、工作区按轮回退及 `octop-harness 1.0.14` + `octop-memory 1.0.8` 独立验证分支是否排入后续范围。
+2. P2 已在工作区落地，待集成验证与评审后统一提交；若桌面端 Wails 壳后续需要打包验收，另行按打包流程出包。
 
 ## 10. 参考
 
