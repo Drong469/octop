@@ -342,6 +342,9 @@ def test_feishu_bot_creator_start_without_pkill_mock(mock_server_and_user):
 
 def test_feishu_bot_creator_start_returns_pid(mock_server_and_user):
     """feishu/bot-creator/start should launch subprocess and return pid."""
+    from octop.api.routers import channels as ch_module
+
+    ch_module._feishu_creator_states.clear()
     server, user = mock_server_and_user
 
     mock_proc = MagicMock()
@@ -366,10 +369,118 @@ def test_feishu_bot_creator_start_returns_pid(mock_server_and_user):
     data = resp.json()
     assert data["status"] == "started"
     assert data["pid"] == 1234
+    ch_module._feishu_creator_states.clear()
+
+
+def test_feishu_bot_creator_start_keeps_the_scan_in_progress(mock_server_and_user):
+    """Opening the drawer again must not kill the device code the user is confirming."""
+    server, user = mock_server_and_user
+    from octop.api.routers import channels as ch_module
+
+    ch_module._feishu_creator_states.clear()
+    mock_proc = MagicMock()
+    mock_proc.pid = 4321
+    mock_proc.poll.return_value = None
+
+    with (
+        patch("octop.api.routers.channels.subprocess.Popen", return_value=mock_proc) as popen,
+        patch(
+            "octop.api.routers.channels._bot_creator_script",
+            return_value="/fake/feishu_bot_creator.py",
+        ),
+        patch("octop.api.routers.channels.asyncio.to_thread", new_callable=AsyncMock),
+    ):
+        app = _make_app(server, user)
+        client = TestClient(app)
+        first = client.post("/agents/agent1/channels/feishu/bot-creator/start", json={})
+        second = client.post("/agents/agent1/channels/feishu/bot-creator/start", json={})
+        replaced = client.post(
+            "/agents/agent1/channels/feishu/bot-creator/start",
+            json={"replace": True},
+        )
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert second.json()["pid"] == 4321
+    assert popen.call_count == 2
+    assert replaced.json()["pid"] == 4321
+    mock_proc.kill.assert_called_once()
+    ch_module._feishu_creator_states.clear()
+
+
+def test_feishu_scan_lines_keep_a_partial_json_line():
+    from octop.api.routers.channels import _split_creator_lines
+
+    pending = bytearray(b'{"action":"show_qrcode"}\n{"action":"fin')
+    first = _split_creator_lines(pending, flush=False)
+    assert first == [{"action": "show_qrcode"}]
+    assert bytes(pending) == b'{"action":"fin'
+    rest = _split_creator_lines(pending, flush=True)
+    assert rest[0]["action"] == "log"
+
+
+def test_bind_scanned_feishu_updates_the_existing_channel():
+    import asyncio
+    from types import SimpleNamespace
+
+    from octop.api.routers.channels import _bind_scanned_feishu
+
+    row = SimpleNamespace(
+        kind="feishu",
+        channel_id="ch-feishu",
+        config_json='{"app_id":"old","open_id":"ou_old","show_thinking":true}',
+    )
+    updated: dict[str, object] = {}
+
+    class _Gateway:
+        def list_channels(self, agent_id: str) -> list[SimpleNamespace]:
+            assert agent_id == "agent1"
+            return [row]
+
+        async def update_channel(self, channel_id: str, **kwargs: object) -> SimpleNamespace:
+            updated["channel_id"] = channel_id
+            updated.update(kwargs)
+            return row
+
+        async def create_channel(self, spec: object) -> SimpleNamespace:
+            raise AssertionError(spec)
+
+    server = SimpleNamespace(app_runtime=SimpleNamespace(gateway=_Gateway()))
+    bound = asyncio.run(_bind_scanned_feishu(server, "agent1", 1, "cli_new", "secret", "ou_new"))
+    assert bound.channel_id == "ch-feishu"
+    assert updated["enabled"] == 1
+    config = __import__("json").loads(str(updated["config_json"]))
+    assert config["app_id"] == "cli_new"
+    assert config["app_secret"] == "secret"
+    assert config["open_id"] == "ou_new"
+    assert config["show_thinking"] is True
+
+
+def test_feishu_bot_creator_stop_detaches_running_process(mock_server_and_user):
+    """feishu/bot-creator/stop detaches without killing a running scan."""
+    from octop.api.routers import channels as ch_module
+
+    ch_module._feishu_creator_states.clear()
+    server, user = mock_server_and_user
+    mock_proc = MagicMock()
+    mock_proc.pid = 7788
+    mock_proc.poll.return_value = None
+    ch_module._get_feishu_state("agent1")["proc"] = mock_proc
+
+    app = _make_app(server, user)
+    client = TestClient(app)
+    resp = client.post("/agents/agent1/channels/feishu/bot-creator/stop")
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "detached"
+    mock_proc.kill.assert_not_called()
+    ch_module._feishu_creator_states.clear()
 
 
 def test_feishu_bot_creator_stop_not_running(mock_server_and_user):
     """feishu/bot-creator/stop returns not_running when no process."""
+    from octop.api.routers import channels as ch_module
+
+    ch_module._feishu_creator_states.clear()
     server, user = mock_server_and_user
     app = _make_app(server, user)
     client = TestClient(app)

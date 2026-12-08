@@ -180,6 +180,8 @@ export const channelApi = {
       platform?: "feishu" | "lark";
       avatar_url?: string;
       greeting?: string;
+      /** Cancel the scan that is already waiting and show a new QR code. */
+      replace?: boolean;
     },
   ) =>
     request<{ status: string; pid: number }>(
@@ -207,6 +209,8 @@ export const channelApi = {
       qr_url?: string;
       app_id?: string;
       app_secret?: string;
+      open_id?: string;
+      channel_id?: string;
       return_code?: number;
     }>(`/agents/${agentId}/channels/feishu/bot-creator/poll`, {
       method: "POST",

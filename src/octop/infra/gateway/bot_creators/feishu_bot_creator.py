@@ -24,8 +24,10 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import ssl
 import sys
+import tempfile
 import time
 import urllib.request
 import uuid
@@ -65,7 +67,8 @@ _PLATFORM_CONFIGS = {
     },
 }
 
-STATE_DIR = "/tmp"
+STATE_DIR = tempfile.gettempdir()
+_SAFE_SCOPE_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 def _pcfg(key: str) -> Any:
@@ -73,7 +76,9 @@ def _pcfg(key: str) -> Any:
 
 
 def _state_file() -> str:
-    return os.path.join(STATE_DIR, f"{_pcfg('state_file_prefix')}-creator-state.json")
+    raw_scope = os.environ.get("OCTOP_FEISHU_CREATOR_SCOPE", "").strip()
+    scope = raw_scope if _SAFE_SCOPE_RE.match(raw_scope) else str(os.getpid())
+    return os.path.join(STATE_DIR, f"{_pcfg('state_file_prefix')}-creator-state-{scope}.json")
 
 
 def _save_state(data: dict[str, Any]) -> None:
@@ -205,7 +210,9 @@ def _on_status_change(info: dict[str, Any]) -> None:
         _log_info("login", "Waiting for scan confirmation...")
 
 
-def register_feishu_app(*, avatar_url: str = "", greeting: str = "") -> dict[str, Any]:
+def register_feishu_app(
+    *, avatar_url: str = "", greeting: str = "", send_greeting: bool = True
+) -> dict[str, Any]:
     """Run ``lark.register_app`` and return finish data (app_id / app_secret / …)."""
     avatar = avatar_url.strip()
     greeting_text = greeting.strip() or str(_pcfg("default_greeting"))
@@ -240,10 +247,11 @@ def register_feishu_app(*, avatar_url: str = "", greeting: str = "") -> dict[str
     bot_name = str(result.get("app_name") or result.get("name") or "")
     manage_url = f"{open_base}/app/{app_id}"
 
-    if open_id:
-        _send_greeting(app_id, app_secret, open_id, open_base=open_base, greeting=greeting_text)
-    else:
-        _log_warn("owner", "open_id not obtained, skipping greeting")
+    if send_greeting:
+        if open_id:
+            _send_greeting(app_id, app_secret, open_id, open_base=open_base, greeting=greeting_text)
+        else:
+            _log_warn("owner", "open_id not obtained, skipping greeting")
 
     finish = {
         "app_id": app_id,
@@ -266,7 +274,7 @@ def cmd_create(avatar_url: str = "", greeting: str = "") -> None:
     platform_label = "Lark" if PLATFORM == "lark" else "飞书"
     _log_info("login", f"Starting {platform_label} scan-to-create flow...")
     try:
-        finish = register_feishu_app(avatar_url=avatar_url, greeting=greeting)
+        finish = register_feishu_app(avatar_url=avatar_url, greeting=greeting, send_greeting=False)
     except AppAccessDeniedError as exc:
         _emit_error("login", f"User denied authorization: {exc.description}")
         sys.exit(1)
@@ -288,6 +296,20 @@ def cmd_create(avatar_url: str = "", greeting: str = "") -> None:
         f"✅ {created}. Manage URL: {manage_url}",
         finish,
     )
+
+    open_id = str(finish.get("open_id") or "")
+    if open_id:
+        open_base = _open_base_for_brand(str(finish.get("tenant_brand") or ""))
+        greeting_text = greeting.strip() or str(_pcfg("default_greeting"))
+        _send_greeting(
+            str(finish["app_id"]),
+            str(finish["app_secret"]),
+            open_id,
+            open_base=open_base,
+            greeting=greeting_text,
+        )
+    else:
+        _log_warn("owner", "open_id not obtained, skipping greeting")
 
 
 def cmd_cleanup() -> None:

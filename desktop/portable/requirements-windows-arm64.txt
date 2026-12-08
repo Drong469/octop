@@ -386,7 +386,7 @@ octop-browser==1.0.0
     # via
     #   octop
     #   octop-harness
-octop-gateway==1.0.5
+octop-gateway==1.0.6
     # via octop
 octop-harness==1.0.5
     # via octop

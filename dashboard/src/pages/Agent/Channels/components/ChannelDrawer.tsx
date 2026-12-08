@@ -129,6 +129,7 @@ type QrPhase =
       phase: "feishu_done";
       appId: string;
       appSecret: string;
+      openId?: string;
       botName?: string;
       manageUrl?: string;
     }
@@ -785,14 +786,17 @@ export function ChannelDrawer({
   };
 
   // ── Feishu Flow ─────────────────────────────────────────────────────────
-  const startFeishuCreator = async (platform: "feishu" | "lark" = "feishu") => {
+  const startFeishuCreator = async (
+    platform: "feishu" | "lark" = "feishu",
+    replace = false,
+  ) => {
     stopPolling();
     setQrState({
       phase: "feishu_creating",
       message: t("channels.feishuCreating"),
     });
     try {
-      await channelApi.feishuBotCreatorStart(agentId, { platform });
+      await channelApi.feishuBotCreatorStart(agentId, { platform, replace });
     } catch (e: unknown) {
       setQrState({
         phase: "error",
@@ -800,7 +804,7 @@ export function ChannelDrawer({
       });
       return;
     }
-    const timer = setInterval(async () => {
+    const pollOnce = async () => {
       try {
         const poll = await channelApi.feishuBotCreatorPoll(agentId);
         if (poll.qr_url) {
@@ -820,6 +824,8 @@ export function ChannelDrawer({
             phase: "feishu_done",
             appId: poll.app_id,
             appSecret: poll.app_secret,
+            openId:
+              typeof data.open_id === "string" ? data.open_id : poll.open_id,
             botName: data.bot_name as string | undefined,
             manageUrl: data.manage_url as string | undefined,
           });
@@ -836,6 +842,10 @@ export function ChannelDrawer({
       } catch {
         // keep polling
       }
+    };
+    void pollOnce();
+    const timer = setInterval(() => {
+      void pollOnce();
     }, 1500);
     pollTimerRef.current = timer;
   };
@@ -1060,6 +1070,7 @@ export function ChannelDrawer({
         config: mergeDisplayConfig({
           app_id: s.appId,
           app_secret: s.appSecret,
+          ...(s.openId ? { open_id: s.openId } : {}),
         }),
       };
     } else if (s.phase === "yuanbao_done") {
@@ -1573,7 +1584,7 @@ export function ChannelDrawer({
               marginTop: 4,
               visibility: s.phase === "feishu_qr" ? "visible" : "hidden",
             }}
-            onClick={() => void startFeishuCreator()}
+            onClick={() => void startFeishuCreator("feishu", true)}
           >
             {t("channels.qrRegenerate")}
           </Button>
@@ -1588,6 +1599,7 @@ export function ChannelDrawer({
           mergeDisplayConfig({
             app_id: s.appId,
             app_secret: s.appSecret,
+            ...(s.openId ? { open_id: s.openId } : {}),
           }),
           true,
         );
@@ -1624,7 +1636,7 @@ export function ChannelDrawer({
             message={s.reason}
             style={{ width: "100%", marginBottom: 12 }}
           />
-          <Button onClick={() => void startFeishuCreator()}>
+          <Button onClick={() => void startFeishuCreator("feishu", true)}>
             {t("channels.qrRegenerate")}
           </Button>
         </div>

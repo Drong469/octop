@@ -9,6 +9,7 @@ import { message } from "@/utils/antdMessage";
 import { RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { request } from "../../../api/request";
 import { CardSkeleton } from "../../../components/Skeleton";
 import {
   ChannelCard,
@@ -253,22 +254,38 @@ export default function ChannelsPanel({ agentId }: ChannelsPanelProps) {
   );
 
   const handleCardClick = useCallback(
-    (key: ChannelKey) => {
+    async (key: ChannelKey) => {
       const row = channelByKind.get(key);
       if (row) {
         void openEdit(row);
-      } else {
-        openCreate(key);
+        return;
       }
+      if (key === "feishu" && agentId) {
+        try {
+          const latest = await request<ChannelRow[]>(
+            `/agents/${agentId}/channels`,
+          );
+          const bound = latest?.find((item) => item.kind === "feishu");
+          if (bound) {
+            void fetchChannels();
+            void openEdit(bound);
+            return;
+          }
+        } catch {
+          // Fall through to create flow if pre-check fails.
+        }
+      }
+      openCreate(key);
     },
-    [channelByKind, openCreate, openEdit],
+    [agentId, channelByKind, fetchChannels, openCreate, openEdit],
   );
 
   const handleDrawerClose = useCallback(() => {
     setDrawerOpen(false);
     setEditing(null);
     setDrawerInitialValues(undefined);
-  }, []);
+    void fetchChannels();
+  }, [fetchChannels]);
 
   const handleProvisioned = useCallback(() => {
     message.success(t("channels.dingtalkBindSuccess"));

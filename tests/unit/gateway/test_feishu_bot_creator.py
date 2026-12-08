@@ -125,3 +125,40 @@ def test_cmd_create_register_error(
     assert exc.value.code == 1
     payload = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert payload["step"] == "create_app"
+
+
+def test_state_file_is_scoped_by_agent(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OCTOP_FEISHU_CREATOR_SCOPE", "ETYE0Z")
+    path_a = creator._state_file()
+    monkeypatch.setenv("OCTOP_FEISHU_CREATOR_SCOPE", "3P278J")
+    path_b = creator._state_file()
+    assert path_a != path_b
+    assert path_a.endswith("octop-feishu-bot-creator-state-ETYE0Z.json")
+
+
+def test_cmd_create_emits_finish_before_sending_greeting(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def fake_register(**_kwargs: Any) -> dict[str, Any]:
+        return {
+            "client_id": "cli_new",
+            "client_secret": "sec_new",
+            "app_name": "Bot",
+            "user_info": {"open_id": "ou_1", "tenant_brand": "feishu"},
+        }
+
+    observed_stdout_before_send: list[str] = []
+
+    def fake_send(*_args: Any, **_kwargs: Any) -> None:
+        observed_stdout_before_send.append(capsys.readouterr().out)
+
+    monkeypatch.setattr(creator, "register_app", fake_register)
+    monkeypatch.setattr(creator, "_save_state", lambda _data: None)
+    monkeypatch.setattr(creator, "_send_greeting", fake_send)
+
+    creator.cmd_create()
+
+    assert len(observed_stdout_before_send) == 1
+    events = [json.loads(line) for line in observed_stdout_before_send[0].strip().splitlines()]
+    assert events[-1]["action"] == "finish"
+    assert events[-1]["data"]["app_id"] == "cli_new"

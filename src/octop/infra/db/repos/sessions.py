@@ -219,6 +219,34 @@ class SessionRepo:
             ).fetchall()
         return [SessionRow.from_row(r) for r in rows]
 
+    def assign_dm_channel(self, *, agent_id: str, channel_type: str, channel_id: str) -> None:
+        """Point this expert's direct-message sessions at the current binding.
+
+        One expert keeps a single row per channel kind. Saving that row rewrites
+        ``channel_id`` on its ``dm`` sessions. Group sessions and
+        ``channel_metadata`` stay as the platform sent them.
+        """
+        if not agent_id or not channel_type or not channel_id:
+            return
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE sessions SET channel_id = ?, updated_at = ? "
+                "WHERE agent_id = ? AND channel_type = ? AND channel_chat_type = ?",
+                (channel_id, now_ts(), agent_id, channel_type, "dm"),
+            )
+
+    def clear_dm_channel(self, *, agent_id: str, channel_type: str, channel_id: str) -> None:
+        """Drop a deleted binding from direct-message sessions of that kind."""
+        if not agent_id or not channel_type or not channel_id:
+            return
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE sessions SET channel_id = NULL, updated_at = ? "
+                "WHERE agent_id = ? AND channel_type = ? AND channel_chat_type = ? "
+                "AND channel_id = ?",
+                (now_ts(), agent_id, channel_type, "dm", channel_id),
+            )
+
     def list_by_agent(self, agent_id: str, *, limit: int = 20) -> list[SessionRow]:
         """Query all sessions for an agent, ordered by most-recent activity (descending).
 
