@@ -1,6 +1,6 @@
 # 001 · Linux 服务端可行性验证
 
-> 2026-11-23 至 2026-11-24。环境与步骤见 `../runbooks/deploy-linux-server.md`，本文只记判断与未决问题。
+> 2026-11-23 至 2026-11-24。环境与步骤见 `../../runbooks/deploy-linux-server.md`，本文只记判断与未决问题。
 
 ## 背景
 
@@ -17,7 +17,7 @@
 
 ## 做了什么
 
-在 VMware 虚拟机上装 Ubuntu 24.04.3 Server，按 `../runbooks/deploy-linux-server.md` 的步骤
+在 VMware 虚拟机上装 Ubuntu 24.04.3 Server，按 `../../runbooks/deploy-linux-server.md` 的步骤
 部署了完整后端，走完首次初始化向导，并额外配了一个 Samba 共享目录（为后续共享知识库做准备）。
 
 ## 结论

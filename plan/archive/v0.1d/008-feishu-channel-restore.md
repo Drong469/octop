@@ -89,7 +89,7 @@ A 方案（只恢复入口、不升包）能让飞书跑通，但 `1.0.0` 的飞
 |---|---|---|
 | 9 | `plan/runbooks/build-windows-amd64.md` | 第 5 步标题与说明改为「只裁 botocore/data」；zipcheck 的 `lark` 字段改为预期 `True`（或删掉该字段）；验收表改为「`packages/lark_oapi/` 存在」 |
 | 10 | `plan/architecture/packaging.md` | 第 22 行的裁剪说明；第 36 行去掉「启动路径 import lark_oapi 就断言失败」 |
-| 11 | `plan/v0.1d/README.md` | 索引加 008 行（已完成） |
+| 11 | `plan/archive/v0.1d/README.md` | 索引加 008 行（已完成） |
 
 ## 回归清单
 

@@ -154,7 +154,7 @@ INFO:     Uvicorn running on http://0.0.0.0:8088
 ```bash
 sudo apt install -y samba
 sudo mkdir -p /srv/kb && sudo chown <user>:<user> /srv/kb
-# 在 /etc/samba/smb.conf 末尾追加共享段，见 plan/v0.1d/001 的实测配置
+# 在 /etc/samba/smb.conf 末尾追加共享段，见 plan/archive/v0.1d/001 的实测配置
 printf '<pwd>\n<pwd>\n' | script -qc 'sudo smbpasswd -a -s <user>' /dev/null
 sudo systemctl restart smbd
 ```
