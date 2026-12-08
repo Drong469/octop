@@ -937,5 +937,8 @@
       "bind_failed": "The directory rejected the bind DN or password",
       "search_failed": "The directory refused the user search"
     }
+  },
+  "workspace_archive": {
+    "skipped_sqlite_shm": "Skipped {count} SQLite shared-memory file(s). SQLite rebuilds them from the database and WAL."
   }
 }

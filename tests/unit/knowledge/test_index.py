@@ -39,3 +39,13 @@ def test_list_doc_chunks_returns_ordinals_in_order(tmp_path, monkeypatch) -> Non
 
     assert index.list_doc_chunks("doc-1") == [(0, "first"), (1, "second")]
     assert index.list_doc_chunks("missing") == []
+
+
+def test_index_enables_wal_and_busy_timeout(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    index = KnowledgeIndex("kb-wal")
+    with index._connect() as conn:
+        timeout = conn.execute("PRAGMA busy_timeout").fetchone()[0]
+        journal = conn.execute("PRAGMA journal_mode").fetchone()[0]
+    assert timeout == 30_000
+    assert str(journal).lower() == "wal"

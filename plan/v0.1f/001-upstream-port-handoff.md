@@ -1,24 +1,23 @@
 # 001 · 上游更新核对与移植交接
 
-> 2026-12-08（已对照 `upstream` 实码复核并修订）。最新核对引用：`upstream/main` = `1fad0751`（1.0.3b9，2026-12-03），`upstream/develop` = `39534fc8`（2026-12-07 21:36，未发版）。本地基线 `664c1fb3`（1.0.2b7，2026-10-12），当前 `HEAD` = `0aeb6590`。上游引用会继续变化，执行前重新 fetch。
+> 2026-12-08（已对照 `upstream` 实码复核并记录 P0 / P1 实施进展）。最新核对引用：`upstream/main` = `1fad0751`（1.0.3b9，2026-12-03），`upstream/develop` = `39534fc8`（2026-12-07 21:36，未发版）。本地基线 `664c1fb3`（1.0.2b7，2026-10-12），P0 完成后基线 `0e356cef`。上游引用会继续变化，后续批次执行前重新 fetch。
 
 ## 一句话
 
-上游从 1.0.2b7 到 1.0.3b9 共 452 个提交、12 个版本标签，`develop` 另有 21 个未发版提交。首要任务是先完成**飞书与通道可用性闭环**（`octop-gateway` 1.0.6、飞书扫码服务端自动绑定与 Windows 临时目录隔离、通道变更后 DM 会话重绑），再推进 Windows / 安全 / SQLite 防雷包与通道健康计数，随后跟进知识库与对话稳定性修复；大功能与 `octop-harness 1.0.14` 升级暂缓。
+上游从 1.0.2b7 到 1.0.3b9 共 452 个提交、12 个版本标签，`develop` 另有 21 个未发版提交。**P0（飞书与通道可用性闭环）** 与 **P1（Windows / 安全 / SQLite 并发加固与通道可观测性）** 均按可控范围手工摘取落地；后续推进 P2 知识库与对话稳定性修复，大功能与 `octop-harness 1.0.14` 升级暂缓。
 
 ## 0. 当前状态
 
 | 项 | 值 |
 |---|---|
-| 分支 / HEAD | `main` / `0aeb6590` |
+| 分支 / P0 已提交基线 | `main` / `0e356cef`（本批 P1 改动于工作区验证后待提交） |
 | 本仓库版本 | `0.12.0206` |
-| 相对基线的提交数 | 本仓库 139；`upstream/main` 452；`upstream/develop` 473 |
-| 依赖 | `octop-harness==1.0.5`、`octop-memory==1.0.2`、`octop-gateway==1.0.5`、`octop-browser==1.0.0` |
+| 相对基线的提交数 | `upstream/main` 452；`upstream/develop` 473 |
+| 依赖 | `octop-harness==1.0.5`、`octop-memory==1.0.2`、`octop-gateway==1.0.6`、`octop-browser==1.0.0`、`httpx[socks]>=0.27`（`socksio==1.0.0`） |
 | 数据库迁移 | 本地已到 `022` |
 | 桌面壳 | Wails / Go（`desktop/src/cmd`、`Taskfile.yml`） |
-| 飞书状态 | 通道已恢复，扫码可出二维码；扫码成功后的服务端自动绑定、Windows 临时目录隔离、多通道事件循环与 DM 会话重绑尚未闭环 |
+| 飞书状态 | **P0 已闭环**（`gateway 1.0.6`、扫码服务端自动绑定与状态隔离、DM 会话重绑），P1 补充通道健康计数展示 |
 | 最新安装包 | `desktop/src/bin/new/v0.1d/` 下的 `0.12.0206` |
-| 代码提交 | `0aeb6590` 已推 `origin/main` 与 `mirror/main` |
 
 ## 1. 上游更新全景
 
@@ -52,7 +51,7 @@
 
 ## 3. 移植优先级
 
-### P0（第一批 · 首要任务）：飞书与通道可用性闭环
+### P0（第一批 · 已完成于 `0e356cef`）：飞书与通道可用性闭环
 
 上一版刚刚恢复飞书通道，先把这 3 项无迁移、低冲突的改造闭环，使扫码建通道、多通道并发与重建私聊连续可用。
 
@@ -110,25 +109,25 @@
 
 ---
 
-### P1（第二批）：Windows / 安全 / SQLite 防雷与通道可观测性
+### P1（第二批 · 已移植至工作区）：Windows / 安全 / SQLite 防雷与通道可观测性
 
 目标文件相对基线几乎零分叉，无 DB 迁移。
 
 | 顺位 | 项目 | 上游依据 | 改动内容与本地适配说明 |
 |---|---|---|---|
-| 1 | 四个低风险补丁 | `4a636828`、`5ff4063d`、`b27484a6`、`59b3ed5d` | 见下表（目标文件相对基线零分叉） |
-| 2 | 中文 Windows（GBK）编码修复 | `39534fc8` 子集（12-07） | 摘取 `src/octop/infra/utils/child_output.py`、`src/octop/infra/setup/self_update.py` 及迁移 SQL UTF-8 编码测试；**本地无 `src/octop/infra/backend/shell_output.py`，跳过该文件** |
-| 3 | SQLite 连接池加固与损坏恢复 | `cf363790` 子集（b8） | 摘取 `pool.py`（`SQLITE_BUSY_TIMEOUT_MS = 30_000`、`PRAGMA busy_timeout`、关闭前 `wal_checkpoint(TRUNCATE)`）、`sqlite_doctor.py`、`graph_store.py`、`index.py`，CLI 适配扁平结构为 `cli/db_cmd.py` 并在 `cli/main.py` 注册；**本地无 `src/octop/infra/agents/memory/sqlite_restore.py`，记忆恢复部分不适用** |
-| 4 | 通道健康计数 | `22057cc9` 子集（11-05） | 将通道 `health_metrics()` 合并进 `Gateway.runtime_status_to_dict` 并透出到 `/api/health`（`api/routers/health.py`）；前端改 `ChannelCard.tsx`、`useChannels.ts` 与双语文案；**本地无 `src/octop/infra/agents/memory/sqlite_storage.py`，不取记忆存储页 checkpoint 提示部分** |
+| 1 | 四个低风险补丁 | `4a636828`、`5ff4063d`、`b27484a6`、`59b3ed5d` | 见下表（`httpx[socks]` 同步更新 `pyproject.toml`、`uv.lock` 与两份 Windows 便携包 `requirements` 清单） |
+| 2 | 中文 Windows（GBK）编码修复 | `39534fc8` 子集（12-07） | 摘取 `src/octop/infra/utils/child_output.py`、`src/octop/infra/setup/self_update.py`（保留本地绿包适配）及 UTF-8 回归测试；**本地无 `src/octop/infra/backend/shell_output.py`，跳过该文件** |
+| 3 | SQLite 连接池与知识库并发加固（P1-3A） | `cf363790` 子集（b8） | 摘取 `pool.py`（`SQLITE_BUSY_TIMEOUT_MS = 30_000`、`PRAGMA busy_timeout`、关闭前 `wal_checkpoint(TRUNCATE)`）以及 `knowledge/index.py`、`knowledge/graph_store.py`（`WAL` + `busy_timeout = 30000`）；**`sqlite_doctor.py` / `octop doctor db` CLI 暂缓，本地无 `sqlite_restore.py` 不适用** |
+| 4 | 通道健康计数 | `22057cc9` 子集（11-05） | 将通道 `health_metrics()` 合并进 `Gateway.runtime_status_to_dict` 并透出到 `/api/health`（`api/routers/health.py`）；前端改 `ChannelCard.tsx`（时间使用 `useServerTimezone` + `formatServerDateTime` 遵循服务器时区规范）、`useChannels.ts` 与双语文案；**本地无 `src/octop/infra/agents/memory/sqlite_storage.py`，不取记忆存储页 checkpoint 提示部分** |
 
 #### P1-1 四个低风险补丁明细
 
 | 提交 | 文件 | 改动 |
 |---|---|---|
-| `4a636828` | `src/octop/infra/gateway/bot_creators/yuanbao_bot_creator.py` | 去掉扫码确认路径打印 `app_secret` |
+| `4a636828` | `src/octop/infra/gateway/bot_creators/yuanbao_bot_creator.py` | 去掉扫码确认路径打印 `app_secret` 与原始 `data` 字典 |
 | `5ff4063d` | `src/octop/infra/utils/runtime_packages.py`、`agents/providers/onnx_service.py`、`knowledge/ocr.py` | 可选依赖安装失败时不再回退到 `octop[extra]`，避免把运行中的 Octop 换成旧版本 |
-| `b27484a6` | `src/octop/infra/backup/workspace_archive.py`、i18n、测试 | 导入/导出跳过 `memory.sqlite-shm`，避免 Windows `OSError 22` |
-| `59b3ed5d` | `pyproject.toml`、`uv.lock` | 依赖改为 `httpx[socks]>=0.27`，SOCKS 代理下不再 `ImportError` |
+| `b27484a6` | `src/octop/infra/backup/workspace_archive.py`、`api/routers/workspace.py`、i18n、测试 | 导入/导出跳过 `memory.sqlite-shm` 与 `checkpoints.sqlite-shm`，避免 Windows `OSError 22` |
+| `59b3ed5d` | `pyproject.toml`、`uv.lock`、`desktop/portable/requirements-windows-{amd64,arm64}.txt` | 依赖改为 `httpx[socks]>=0.27`（引入 `socksio==1.0.0`），SOCKS 代理下不再 `ImportError` |
 
 ---
 
@@ -152,6 +151,7 @@
 | 工作区按轮快照/回退 | `572891bb` | 2,158 行；需要 harness 1.0.12+ 的按轮文件捕获；办公场景优先级低于 coding 场景 |
 | Token 四视图 | `de1b5a35` + `25364351` + 迁移 `027` | 约 8,300 行 + 前端重做；工作台入口在本仓库被隐藏，需先明确入口位置 |
 | 审批持久化/定时任务隔离/团队策略 | `0bfc1f53` 其余部分 | 5,386 行、84 文件、迁移 `028`；与无角色体系冲突，只取飞书子集 |
+| `octop doctor db` 损坏修复 CLI | `cf363790` 其余部分 | `sqlite_doctor.py` + `cli/db_cmd.py` 约 460 行；第二批先只合入 P1-3A 并发加固，CLI 工具按需再纳入 |
 | 远程备份 WebDAV/COS/S3 | `35c92b0e` | 4,356 行；有客户需求再做 |
 | WPS/KDocs 连接器 | `01e90ece` | 6,853 行；客户使用 WPS 时再评估 |
 | 权限收敛 | `5670016f`、`f74e7411` | 多用户/多租户才值得；单管理员安装优先级低 |
@@ -170,7 +170,7 @@
 |---|---|---|
 | `octop-harness` | `1.0.5` | `1.0.14` |
 | `octop-memory` | `1.0.2` | `1.0.8` |
-| `octop-gateway` | `1.0.5` | `1.0.6` |
+| `octop-gateway` | `1.0.6` | `1.0.6` |
 | `octop-browser` | `1.0.0` | `1.0.1` |
 
 工作区回退、审批、IM 多模态修复依赖 harness 1.0.12+；不要把这些功能直接套在 1.0.5 上。`harness 1.0.14` 的最低依赖同时要求 memory 1.0.8。
@@ -197,20 +197,18 @@
 
 ## 5. 建议实施顺序
 
-### 第一批：飞书与通道可用性闭环（P0）
+### 第一批：飞书与通道可用性闭环（P0 · 已完成 `0e356cef`）
 
 1. `octop-gateway` 1.0.5 → 1.0.6。
 2. 飞书扫码服务端自动绑定 + 状态隔离（保留本地 `feishu_registration.py`、`bot_creator_env()` 与 `_send_greeting`）。
 3. 通道变更后 DM 会话重绑（保留本地飞书去重与 QQ 群命令注入）。
 
-这一批不需要新迁移，不碰 dashboard 大改，集中闭环上一版恢复飞书后的全部关键链路问题。完成后实测保存通道耗时，再决定是否跟进后台注册通道。
+### 第二批：Windows / 安全 / SQLite 防雷与通道可观测性（P1 · 已落地待提交）
 
-### 第二批：Windows / 安全 / SQLite 防雷与通道可观测性（P1）
-
-1. 四个低风险补丁（元宝脱敏、可选依赖不降级、备份跳过 `-shm`、`httpx[socks]`）。
+1. 四个低风险补丁（元宝脱敏、可选依赖不降级、备份跳过 `-shm`、`httpx[socks]` 及便携包 `socksio==1.0.0`）。
 2. 中文 Windows（GBK）编码修复（`39534fc8` 子集）。
-3. SQLite 连接池加固与 `doctor db`（`cf363790` 子集，剔除 `sqlite_restore.py`）。
-4. 通道健康计数（`22057cc9` 子集，剔除 `sqlite_storage.py`）。
+3. SQLite 连接池与知识库并发加固（P1-3A：`pool.py`、`index.py`、`graph_store.py`）。
+4. 通道健康计数（`22057cc9` 子集，前端遵循服务器时区展示）。
 
 ### 第三批：知识库与对话稳定性（P2）
 
@@ -313,10 +311,8 @@ UV_DEFAULT_INDEX=https://pypi.org/simple uv lock
 
 ## 9. 未决问题
 
-1. 是否先按第一批（P0-1～P0-3）输出飞书通道可用性闭环的详细技术方案并实施？
-2. 第一批是否先不纳入“后台异步注册通道”，等前三项实测保存耗时后再定？
-3. 第二批中的 `cf363790` 是只做 `pool.py` 加固，还是连同 `sqlite_doctor.py` 与 `cli/db_cmd.py` 一起移植？
-4. Token 四视图（及入口位置）、脚本定时任务、工作区回退及 `harness 1.0.14` 独立验证分支是否排入本期范围？
+1. 第三批（P2）中“前端首屏性能（`97d447a4`、`796e1ab1`）”的静态资源预压缩（`.br`/`.gz`）与依赖瘦身范围（是否移除 `antd-style` / `ahooks` 并同步 `package-lock.json`）。
+2. Token 四视图（及入口位置）、脚本定时任务、工作区回退及 `harness 1.0.14` 独立验证分支是否排入后续范围。
 
 ## 10. 参考
 

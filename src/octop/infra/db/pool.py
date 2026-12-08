@@ -7,9 +7,11 @@ import re
 import sqlite3
 import threading
 from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
+
+SQLITE_BUSY_TIMEOUT_MS = 30_000
 
 
 def qmark_to_pyformat(sql: str) -> str:
@@ -45,9 +47,11 @@ class SqlitePool:
             isolation_level=None,
         )
         self._conn.row_factory = sqlite3.Row
+        self._conn.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._conn.execute("PRAGMA journal_mode = WAL")
         self._lock = threading.RLock()
+        self._closed = False
         if first_create and os.name == "posix":
             os.chmod(self.path, 0o600)
 
@@ -75,7 +79,14 @@ class SqlitePool:
                 raise
 
     def close(self) -> None:
-        self._conn.close()
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            if not self._conn.in_transaction:
+                with suppress(sqlite3.Error):
+                    self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            self._conn.close()
 
 
 class _CompatRow(Mapping[str, Any]):

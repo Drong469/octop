@@ -2537,6 +2537,8 @@
     "configSaved": "配置保存成功",
     "configFailed": "配置保存失败",
     "channelEnabled": "频道已启用",
+    "lastInbound": "最近收到 {{time}}",
+    "channelHealth": "重连 {{reconnect}} 次，丢弃过期 {{stale}}、重复 {{duplicate}}",
     "channelDisabled": "频道已停用",
     "channelType": "通道类型",
     "status": "状态",

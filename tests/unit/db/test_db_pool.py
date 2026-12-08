@@ -611,7 +611,9 @@ def test_v7_sqlite_sql_upgrades_legacy_text_pks(tmp_path: Path) -> None:
             "id, kb_id, filename, content_type, byte_size, created_at, updated_at) "
             "VALUES ('doc1', 'kb1', 'a.md', 'text/markdown', 1, 1, 1)"
         )
-        conn.executescript((migrations / "007_resource_identity_and_profile.sql").read_text(encoding="utf-8"))
+        conn.executescript(
+            (migrations / "007_resource_identity_and_profile.sql").read_text(encoding="utf-8")
+        )
 
     with pool.connect() as conn:
         version = conn.execute("SELECT version FROM _schema_version").fetchone()[0]
@@ -736,3 +738,23 @@ def test_transaction_completes_while_a_competing_writer_waits(
         keys = {row["k"] for row in conn.execute("SELECT k FROM scratch").fetchall()}
     assert keys == {"competitor", "ours"}
     competitor.close()
+
+
+def test_sqlite_pool_sets_busy_timeout_and_checkpoints_on_close(tmp_path: Path) -> None:
+    db_path = tmp_path / "octop.db"
+    pool = SqlitePool(db_path)
+    with pool.connect() as conn:
+        timeout = conn.execute("PRAGMA busy_timeout").fetchone()[0]
+        journal = conn.execute("PRAGMA journal_mode").fetchone()[0]
+    assert timeout == 30_000
+    assert str(journal).lower() == "wal"
+
+    with pool.transaction() as conn:
+        conn.execute("CREATE TABLE demo (id INTEGER PRIMARY KEY, val TEXT)")
+        conn.execute("INSERT INTO demo (val) VALUES ('x')")
+
+    wal_path = Path(f"{db_path}-wal")
+    assert wal_path.exists()
+    pool.close()
+    pool.close()  # idempotent
+    assert not wal_path.exists() or wal_path.stat().st_size == 0

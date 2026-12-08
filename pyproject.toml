@@ -28,6 +28,9 @@ dependencies = [
     "lark-oapi>=1.7.3",
     "octop-gateway==1.0.6",
     "cryptography>=41",
+    # The socks extra pulls in socksio. Without it httpx raises ImportError as
+    # soon as a client is built under a SOCKS ALL_PROXY, so every LLM call fails.
+    "httpx[socks]>=0.27",
     "scalar-fastapi>=1.0",
     "edge-tts>=6.1",
     "segno>=1.6",

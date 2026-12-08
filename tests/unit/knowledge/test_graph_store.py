@@ -206,3 +206,14 @@ def test_graphs_of_two_knowledge_bases_are_separate(
 
     assert second.exists() is False
     assert first.path != second.path
+
+
+def test_graph_store_enables_wal_and_busy_timeout(store: KnowledgeGraphStore) -> None:
+    conn = store._connect()
+    try:
+        timeout = conn.execute("PRAGMA busy_timeout").fetchone()[0]
+        journal = conn.execute("PRAGMA journal_mode").fetchone()[0]
+    finally:
+        conn.close()
+    assert timeout == 30_000
+    assert str(journal).lower() == "wal"

@@ -238,4 +238,49 @@ describe("<ChannelsPanel /> create-flow default", () => {
       );
     });
   });
+
+  it("renders channel health counters on card when last_inbound_at is present", async () => {
+    const row = {
+      id: "f1",
+      agent_id: "ag1",
+      kind: "feishu",
+      name: "feishu",
+      enabled: true,
+      runtime: {
+        connected: true,
+        last_inbound_at: 1700000000,
+        reconnect_count: 2,
+        dropped_stale: 1,
+        dropped_duplicate: 3,
+      },
+    };
+    api.mockImplementation(async () => [row]);
+
+    render(<ChannelsPanel agentId="ag1" />);
+
+    expect(
+      await screen.findByText(/channels\.lastInbound.*channels\.channelHealth/),
+    ).toBeInTheDocument();
+  });
+
+  it("hides channel health line when last_inbound_at is absent", async () => {
+    const row = {
+      id: "f2",
+      agent_id: "ag1",
+      kind: "feishu",
+      name: "feishu",
+      enabled: true,
+      runtime: {
+        connected: true,
+      },
+    };
+    api.mockImplementation(async () => [row]);
+
+    render(<ChannelsPanel agentId="ag1" />);
+
+    await screen.findByText("channels.connected");
+    expect(
+      screen.queryByText(/channels\.channelHealth/),
+    ).not.toBeInTheDocument();
+  });
 });

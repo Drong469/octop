@@ -210,3 +210,61 @@ def test_qq_command_compat_pins_owner_commands_off() -> None:
     }
     explicit = {"owner_commands_only": True, "owner_ids": ["u1"]}
     assert _with_qq_command_compat({"group_context": explicit})["group_context"] == explicit
+
+
+@pytest.mark.asyncio
+async def test_runtime_status_and_health_endpoint_surface_channel_metrics(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    from octop.api.routers.health import health
+
+    gw = _make_gateway(tmp_path)
+    gw._set_runtime_status("ch1", connected=True)
+    channel = MagicMock()
+    channel.channel_type = "feishu"
+    channel.health_metrics = lambda: {
+        "last_inbound_at": 1700000000,
+        "last_outbound_at": 1700000010,
+        "reconnect_count": 2,
+        "dropped_duplicate": 1,
+        "dropped_stale": 3,
+    }
+    gw._channel_manager = MagicMock()
+    gw._channel_manager.channel_ids = ["ch1"]
+    gw._channel_manager.get_channel = MagicMock(return_value=channel)
+
+    status = gw.get_runtime_status("ch1")
+    assert status is not None
+    status_dict = gw.runtime_status_to_dict("ch1")
+    assert status_dict is not None
+    assert status_dict["connected"] is True
+    assert status_dict["last_inbound_at"] == 1700000000
+    assert status_dict["reconnect_count"] == 2
+    assert status_dict["dropped_duplicate"] == 1
+    assert status_dict["dropped_stale"] == 3
+
+    report = gw.channel_health()
+    assert report == [
+        {
+            "id": "ch1",
+            "type": "feishu",
+            "connected": True,
+            "last_inbound_at": 1700000000,
+            "last_outbound_at": 1700000010,
+            "reconnect_count": 2,
+            "dropped_duplicate": 1,
+            "dropped_stale": 3,
+        }
+    ]
+
+    server = SimpleNamespace(
+        database_bound=True,
+        user_manager=None,
+        _started_at=123.0,
+        app_runtime=SimpleNamespace(
+            agent_registry=SimpleNamespace(list_rows=lambda: []),
+            gateway=gw,
+        ),
+    )
+    payload = await health(server=server)
+    assert payload["channels"] == report

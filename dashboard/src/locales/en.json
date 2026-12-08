@@ -2537,6 +2537,8 @@
     "configSaved": "Configuration saved successfully",
     "configFailed": "Failed to save configuration",
     "channelEnabled": "Channel enabled",
+    "lastInbound": "Last inbound {{time}}",
+    "channelHealth": "Reconnects {{reconnect}}, dropped stale {{stale}}, duplicate {{duplicate}}",
     "channelDisabled": "Channel disabled",
     "channelType": "Channel Type",
     "status": "Status",
