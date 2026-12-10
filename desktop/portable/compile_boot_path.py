@@ -9,14 +9,20 @@ Two lessons baked in (see plan/v0.1b/002-startup-speed.md):
     Write hash-based .pyc with unchecked validation instead: the portable tree
     is immutable, so no source check is needed.
 
-Usage: <portable python> compile_boot_path.py <staging>/packages
+Usage: <portable python> compile_boot_path.py [--no-clean] <staging>/packages
+
+By default, stale ``packages/**/__pycache__`` directories are removed before
+boot-path compilation so reused staging trees never leak outdated ``.pyc``
+files into ``packages/modules.zip``. Pass ``--no-clean`` to keep them.
 """
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import os
 import py_compile
+import shutil
 import site
 import sys
 from pathlib import Path
@@ -51,15 +57,37 @@ def _run_boot() -> None:
     asyncio.run(_start_stop())
 
 
-def main() -> int:
-    if len(sys.argv) < 2:
-        print("usage: compile_boot_path.py <packages-dir>", file=sys.stderr)
-        return 2
+def clean_pycache(packages: Path) -> tuple[int, int]:
+    """Remove stale __pycache__ trees before boot-path compilation."""
+    dirs_removed = 0
+    pyc_removed = 0
+    for cache_dir in sorted(packages.rglob("__pycache__")):
+        if not cache_dir.is_dir():
+            continue
+        pyc_removed += sum(1 for p in cache_dir.rglob("*.pyc") if p.is_file())
+        shutil.rmtree(cache_dir)
+        dirs_removed += 1
+    return dirs_removed, pyc_removed
 
-    packages = Path(sys.argv[1]).resolve()
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("packages", type=Path, help="Path to staging packages/ directory.")
+    parser.add_argument(
+        "--no-clean",
+        action="store_true",
+        help="Keep existing packages/**/__pycache__ before boot-path compilation.",
+    )
+    args = parser.parse_args(argv)
+
+    packages = args.packages.resolve()
     if not packages.is_dir():
         print(f"packages dir missing: {packages}", file=sys.stderr)
         return 2
+
+    if not args.no_clean:
+        dirs_removed, pyc_removed = clean_pycache(packages)
+        print(f"[compile-boot] cleaned stale __pycache__: dirs={dirs_removed} pyc={pyc_removed}")
 
     _bootstrap(packages)
     try:

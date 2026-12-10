@@ -93,8 +93,8 @@ token 用 fine-grained：**Repository access 必须显式勾选该私有仓库**
 
 | 项 | 期望 |
 |---|---|
-| 安装目录 | `%USERPROFILE%\.metactl\portable\VERSION.txt` 里 `octop_version` 是本次绿包版本 |
-| 启动优化在 | `packages\modules.zip` 存在，约 12~13MB |
+| 安装目录 | `%USERPROFILE%\.metactl\portable\VERSION.txt` 里 `octop_version` 是本次绿包版本；`$INSTDIR` 含旁挂 `Octop-windows-arm64.zip` 与 ~11–15 MB 主程序 |
+| 启动优化在 | `packages\modules.zip` 存在（约 12~14MB），`packages\lark_oapi.zip` + `.pth` 存在且无散 `packages\lark_oapi\` 目录 |
 | runtime 架构 | `runtime\python.exe -c "import platform;print(platform.machine())"` → `ARM64` |
 | 首启 | 按 `measure-startup.md` 记三次；与 amd64 同版本比不应差一个量级 |
 

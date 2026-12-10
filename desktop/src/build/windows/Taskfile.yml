@@ -30,29 +30,27 @@ tasks:
       PRODUCTION: '{{.PRODUCTION | default "false"}}'
 
   stage:portable:
-    summary: Copies the green zip to bundled/portable.zip for go:embed
+    summary: Validates the green zip and writes bundled/VERSION.txt for go:embed
     cmds:
       - cmd: >-
           powershell -NoProfile -Command
           "Remove-Item -Force 'bundled/portable.zip','bundled/VERSION.txt' -ErrorAction SilentlyContinue;
-          New-Item -ItemType Directory -Force bundled | Out-Null;
-          Copy-Item -Force '{{.PORTABLE_ZIP}}' 'bundled/portable.zip'"
+          New-Item -ItemType Directory -Force bundled | Out-Null"
         platforms: [windows]
       - cmd: |
           rm -f bundled/portable.zip bundled/VERSION.txt
           mkdir -p bundled
-          cp '{{.PORTABLE_ZIP}}' bundled/portable.zip
         platforms: [linux, darwin]
-      - cmd: python "{{.ROOT_DIR}}/build/check_portable_zip.py" bundled/portable.zip "{{.VERSION}}" --write-meta bundled/VERSION.txt
+      - cmd: python "{{.ROOT_DIR}}/build/check_portable_zip.py" "{{.PORTABLE_ZIP}}" "{{.VERSION}}" --write-meta bundled/VERSION.txt
         platforms: [windows]
-      - cmd: python3 "{{.ROOT_DIR}}/build/check_portable_zip.py" bundled/portable.zip "{{.VERSION}}" --write-meta bundled/VERSION.txt
+      - cmd: python3 "{{.ROOT_DIR}}/build/check_portable_zip.py" "{{.PORTABLE_ZIP}}" "{{.VERSION}}" --write-meta bundled/VERSION.txt
         platforms: [linux, darwin]
     vars:
       VERSION: '{{.VERSION | default "dev"}}'
       PORTABLE_ZIP: '{{.PORTABLE_ZIP | default (printf "../portable/release/Octop-portable-windows-%s-%s.zip" (.ARCH | default ARCH) (.VERSION | default "dev"))}}'
 
   package:
-    summary: Packages an NSIS installer with the portable runtime embedded
+    summary: Packages an NSIS installer with the portable runtime sidecar zip
     preconditions:
       - sh: test "{{.VERSION}}" != "dev"
         msg: "VERSION is required; read it from pyproject.toml (never package with the dev default)."
@@ -71,6 +69,7 @@ tasks:
         vars:
           ARCH: "{{.ARCH}}"
           VERSION: "{{.VERSION}}"
+          PORTABLE_ZIP: "{{.PORTABLE_ZIP}}"
       - cmd: >-
           powershell -NoProfile -Command
           "Remove-Item -Force '{{.BIN_DIR}}/{{.APP_NAME}}-Desktop-windows-{{.ARCH}}.zip' -ErrorAction SilentlyContinue;
@@ -85,7 +84,7 @@ tasks:
       ARCHIVE: '{{.BIN_DIR}}/{{.APP_NAME}}-desktop-windows-{{.ARCH}}-{{.VERSION}}.exe'
 
   create:nsis:installer:
-    summary: Wraps Octop.exe in an NSIS installer (Program Files + shortcuts)
+    summary: Wraps Octop.exe and its sidecar portable zip in an NSIS installer
     dir: build/windows/nsis
     preconditions:
       - sh: test "{{.VERSION}}" != "dev"
@@ -104,20 +103,25 @@ tasks:
       - cmd: python3 "{{.ROOT_DIR}}/build/stamp_version.py" nsis-defines "{{.VERSION}}" version_defines.nsh
         platforms: [linux, darwin]
       - cmd: >-
-          makensis
-          -DARG_WAILS_{{.ARG_FLAG}}_BINARY="{{.ROOT_DIR}}\{{.BIN_DIR}}\{{.APP_NAME}}.exe"
-          -DINSTALLER_OUTFILE="{{.ROOT_DIR}}\{{.ARCHIVE}}"
-          project.nsi
+          python -c 'import os, subprocess, sys; root, zip_arg, flag, binary, outfile = sys.argv[1:6]; zip_abs = os.path.abspath(os.path.join(root, zip_arg)); raise SystemExit(subprocess.call(["makensis", f"-DARG_WAILS_{flag}_BINARY={binary}", f"-DARG_WAILS_{flag}_PORTABLE_ZIP={zip_abs}", f"-DINSTALLER_OUTFILE={outfile}", "project.nsi"]))'
+          "{{.ROOT_DIR}}"
+          "{{.PORTABLE_ZIP}}"
+          "{{.ARG_FLAG}}"
+          "{{.ROOT_DIR}}\{{.BIN_DIR}}\{{.APP_NAME}}.exe"
+          "{{.ROOT_DIR}}\{{.ARCHIVE}}"
         platforms: [windows]
       - cmd: >-
-          makensis
-          -DARG_WAILS_{{.ARG_FLAG}}_BINARY="{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}.exe"
-          -DINSTALLER_OUTFILE="{{.ROOT_DIR}}/{{.ARCHIVE}}"
-          project.nsi
+          python3 -c 'import os, subprocess, sys; root, zip_arg, flag, binary, outfile = sys.argv[1:6]; zip_abs = os.path.abspath(os.path.join(root, zip_arg)); raise SystemExit(subprocess.call(["makensis", f"-DARG_WAILS_{flag}_BINARY={binary}", f"-DARG_WAILS_{flag}_PORTABLE_ZIP={zip_abs}", f"-DINSTALLER_OUTFILE={outfile}", "project.nsi"]))'
+          "{{.ROOT_DIR}}"
+          "{{.PORTABLE_ZIP}}"
+          "{{.ARG_FLAG}}"
+          "{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}.exe"
+          "{{.ROOT_DIR}}/{{.ARCHIVE}}"
         platforms: [linux, darwin]
     vars:
       ARCH: '{{.ARCH | default ARCH}}'
       VERSION: '{{.VERSION | default "dev"}}'
+      PORTABLE_ZIP: '{{.PORTABLE_ZIP | default (printf "../portable/release/Octop-portable-windows-%s-%s.zip" (.ARCH | default ARCH) (.VERSION | default "dev"))}}'
       # Display / outfile / registry keep pep440; INFO_FILEVERSION is numeric X.X.X.X.
       ARG_FLAG: '{{if eq (.ARCH | default ARCH) "amd64"}}AMD64{{else}}ARM64{{end}}'
       ARCHIVE: '{{.BIN_DIR}}/{{.APP_NAME}}-desktop-windows-{{.ARCH}}-{{.VERSION}}.exe'

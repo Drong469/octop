@@ -1,8 +1,8 @@
 # 启动链路
 
-> 最后核对：2026-11-23。文中数字都标了测法，**不同条件之间不可比**。
+> 最后核对：2026-12-10（阶段一 S1～S3 与阶段二 S4～S7 已合入；`v0.1f` 实测见 §1.1）。文中数字均标了测法，**不同条件之间不可比**。
 
-## 1. 三个场景，三个数
+## 1. 三个场景，三个数（历史 `b20` 基线）
 
 | 场景 | 后端就绪 | 测法 |
 |---|---|---|
@@ -13,6 +13,14 @@
 同一份代码、同一台机器，从 49.9s 到 9.9s 的差异全部来自"系统刚起来"与"文件第一次被读"，不是代码变化。
 
 > **对外只引用 33.5s**（真机、开机 5 分钟后那次）。§3 的 41.78s 是副本冷态、只用于分阶段归因，不与真机数字混用、不对外引用。
+
+### 1.1 `v0.1f` 端到端实测演进（2026-12-10，无火绒 / 仅 Defender，安装包口径）
+
+| 版本 | 说明 | 安装耗时 | 首次启动（含首次解压） | 安装 + 首启合计 | 热启动 |
+|---|---|---|---|---|---|
+| `0.12.0801` | 003 优化前基线 | `48.29s` | `74.54s` | **`122.83s`** | — |
+| `0.12.1001` | 阶段一（S1～S3） | `50.50s` | `58.00s` | **`108.50s`** | `8s` |
+| **`0.12.1002`** | **阶段二（S4～S7）** | **`2～3s`** | **`35.00s`** | **`37～38s`** | **`8s`** |
 
 ## 2. 端到端时序
 
@@ -27,8 +35,8 @@
    ├─ startOctop               ← 起 runtime/python.exe launch.py
    ├─ waitHealth(base, 5min)   ← 轮询后端 /api/health
    └─ showDashboard(base)
-      ├─ sleep 2.5s            ← 固定等待，历史遗留
-      └─ window.SetURL(base)   ← 换成后端托管的 dashboard
+      ├─ waitWebviewReady(2.5s) ← 就绪握手立即放行（0ms～2.5s 兜底）
+      └─ window.SetURL(base)    ← 换成后端托管的 dashboard
 ```
 
 后端侧（`launch.py` → `OctopServer.start()` → `build_app()`）：见下一节的分段。
@@ -69,9 +77,9 @@
 
 - `packages/modules.zip` 在 `sys.path` 里的位置：**领先 `packages/`、落后 runtime 自带 site-packages**。插到最前会让 `typing_extensions` 版本倒挂。
 - 数据根是 `~/.metactl`：壳在 `boot()` 里先 `migrateHome`（旧 `~/.octop` 整体改名，失败转复制并排除 `portable`）再 `ensurePortable`，见 ADR 010。
-- 磁盘上的 `.py` 必须保留：子进程、CLI、agent 现场生成的脚本都从磁盘 import。
+- 磁盘上的 `.py` 默认保留：子进程、CLI、agent 现场生成的脚本都从磁盘 import（仅 `lark_oapi` 作为纯飞书 SDK 归档至 `packages/lark_oapi.zip` + `.pth` 定向豁免，见 003 S6）。
 - 壳等后端就绪的唯一判据是 `/api/health` 可访问；端口写入 `~/.metactl/desktop-port`。
-- `waitHealth` 超时 5 分钟、`showDashboard` 前固定 `sleep 2.5s`——两者目前都在，改任一处都要重新跑 §6 的测量。
+- `waitHealth` 超时 5 分钟、`showDashboard` 使用 `waitWebviewReady(2.5s)` 就绪握手（最多兜底 2.5s），改任一处都要重新跑测量。
 
 ## 6. 埋点与已知误报
 
@@ -80,6 +88,6 @@
 | `desktop-port` 文件写入 | 后端就绪的可靠信号 |
 | 后端首条日志 | 只代表进程起来了，不代表能服务 |
 | 日志里的 `portable ready` | **会提前误报**：首装直接解压到最终目录，此时 `packages/` 还在解压 |
-| 壳内 splash 消失 | 等于 `SetURL` 已执行，受固定 2.5s 影响 |
+| 壳内 splash 消失 | 等于 `SetURL` 已执行，由 WebView2 就绪握手触发 |
 
 测量步骤与判读口径见 `plan/runbooks/measure-startup.md`。

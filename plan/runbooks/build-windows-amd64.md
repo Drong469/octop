@@ -83,11 +83,11 @@ Copy-Item desktop\portable\templates\start.sh  "$st\start.sh"  -Force
 Copy-Item desktop\portable\templates\README.txt "$st\README.txt" -Force
 ```
 
-**这一步会覆盖掉 no-op 的 `sw.js`**：`npm run build` 产物里是带 precache 的 workbox 版，`/MIR` 会把它同步进 staging，前端更新就会永远滞后一拍。同步完立刻换回绿包里的 no-op 版本：
+**这一步会覆盖掉 no-op 的 `sw.js`**：`npm run build` 产物里是带 precache 的 workbox 版，`/MIR` 会把它同步进 staging，前端更新就会永远滞后一拍。同步完立刻换回仓库内置的 no-op 版本并清理预压缩缓存：
 
 ```powershell
-Copy-Item 'C:\Users\Admin\.metactl\portable\packages\octop\dashboard\sw.js' `
-          "$st\packages\octop\dashboard\sw.js" -Force
+Copy-Item 'desktop\portable\noop-sw.js' "$st\packages\octop\dashboard\sw.js" -Force
+Remove-Item -Force "$st\packages\octop\dashboard\sw.js.br","$st\packages\octop\dashboard\sw.js.gz" -ErrorAction SilentlyContinue
 ```
 
 第 8 步自校验会打印 `sw_head`，看到 `// Octop desktop: no-op service worker.` 才算换回来了。
@@ -151,7 +151,7 @@ New-Item -ItemType Directory -Force -Path $env:OCTOP_HOME | Out-Null
 
 实测：169s，输出 `boot modules precompiled=4228 failed=0`，结束后 `packages` 下 5,089 个 pyc。
 
-这个脚本会**真跑一遍后端起服务**来收集"启动路径到底 import 了哪些模块"，所以慢；也因此不用手写清单。
+`compile_boot_path.py` 默认会在启动探测前自动递归清空 `packages/**/__pycache__`，避免增量复用 staging 时历代旧 `.pyc` 污染后续 `modules.zip`（排查场景可传 `--no-clean` 保留既有缓存）。这个脚本会**真跑一遍后端起服务**来收集"启动路径到底 import 了哪些模块"，所以慢；也因此不用手写清单。
 
 ### 第 5 步：裁剪 vendor
 
@@ -162,6 +162,14 @@ New-Item -ItemType Directory -Force -Path $env:OCTOP_HOME | Out-Null
 实测（b21）：51s，输出 `botocore/data removed=0 ... packages files now=25684`。0 是因为 b18 已经裁过，脚本幂等。
 
 `lark_oapi` 自 0.12.0204 起不再裁剪（飞书通道恢复），脚本只处理 `botocore/data`。
+
+### 第 5b 步：归档 `lark_oapi` 单包 zip（S6）
+
+```powershell
+& "$st\runtime\python.exe" desktop\portable\archive_packages.py "$st\packages"
+```
+
+**这一步必须排在第 6 步之前**：将纯 Python 的 `packages\lark_oapi\` 编译归档为 `packages\lark_oapi.zip` + `packages\lark_oapi.pth` 后删除磁盘散 `.py`（保留 `lark_oapi-*.dist-info`），避免被 `zip_modules.py` 双份打入 `modules.zip`，直接砍掉 10,727 个散文件。
 
 ### 第 6 步：打启动路径模块包
 
@@ -192,7 +200,7 @@ cd desktop\portable\release
 ```powershell
 $py = "$st\runtime\python.exe"
 @'
-import sys, zipfile
+import io, sys, zipfile
 z = zipfile.ZipFile(sys.argv[1]); names = z.namelist()
 roots = {n.split('/')[0] for n in names if '/' in n}
 need = ['Octop-windows-amd64/launch.py',
@@ -200,17 +208,27 @@ need = ['Octop-windows-amd64/launch.py',
         'Octop-windows-amd64/packages/octop/__init__.py',
         'Octop-windows-amd64/packages/octop/dashboard/index.html',
         'Octop-windows-amd64/packages/modules.zip',
+        'Octop-windows-amd64/packages/lark_oapi.zip',
+        'Octop-windows-amd64/packages/lark_oapi.pth',
         'Octop-windows-amd64/VERSION.txt']
+mod_entries = None
+if 'Octop-windows-amd64/packages/modules.zip' in names:
+    with zipfile.ZipFile(io.BytesIO(z.read('Octop-windows-amd64/packages/modules.zip'))) as mz:
+        mod_entries = len(mz.namelist())
 model_prefix = 'Octop-windows-amd64/embedding_models/'
-print('entries', len(names), 'testzip', 'ok' if z.testzip() is None else 'BAD',
+print('entries', len(names), 'pyc_count', sum(1 for n in names if n.endswith('.pyc')),
+      'modules_zip_entries', mod_entries,
+      'testzip', 'ok' if z.testzip() is None else 'BAD',
       'roots', sorted(roots), 'missing', [n for n in need if n not in names],
-      'lark', any(n.startswith('Octop-windows-amd64/packages/lark_oapi/') for n in names),
+      'lark_zip', 'Octop-windows-amd64/packages/lark_oapi.zip' in names,
+      'lark_pth', 'Octop-windows-amd64/packages/lark_oapi.pth' in names,
+      'lark_dir', any(n.startswith('Octop-windows-amd64/packages/lark_oapi/') for n in names),
       'embedding_onnx', sum(1 for n in names if n.startswith(model_prefix) and n.endswith('.onnx')))
 '@ | Out-File "$env:TEMP\zipcheck.py" -Encoding ascii
 & $py "$env:TEMP\zipcheck.py" (Resolve-Path Octop-portable-windows-amd64-1.0.2b24.zip)
 ```
 
-b21 的结果：`entries 33001 testzip ok roots ['Octop-windows-amd64'] missing [] lark False`。
+自校验建议同步核对：`pyc_count` 与第 4 步 `precompiled` 数量基本一致，`modules_zip_entries` 在 `4,200~4,500` 左右（不含旧 `.pyc` 与 `lark_oapi`），`lark_zip == True`、`lark_pth == True` 且 `lark_dir == False`。b21 的结果：`entries 33001 testzip ok roots ['Octop-windows-amd64'] missing [] lark False`。
 0.11.2005 的结果：`entries 34166 testzip ok roots ['Octop-windows-amd64'] missing [] lark False`；同批 `compile_boot_path` 输出 `precompiled=4239 failed=0`，`verify_imports OK`。
 0.12.0204 起飞书通道恢复，`lark` 应为 `True`。
 b24 起额外看 `embedding_onnx 1`——为 0 说明模型没进包（第 2b 步漏了或 `$st\embedding_models` 路径写错）。
@@ -242,7 +260,8 @@ wails3 task package ARCH=amd64 VERSION=$VERSION `
 | 登记 | 卸载键里多一个 `InstallScope`（`user` / `machine`），卸载器据此决定要不要提权 |
 | 升级 | 沿用原范围与原目录，弹出覆盖升级确认框（旧版本 → 新版本、目录）；选“否”退出，选“是”继续；日期版本低于已安装版本时拒绝降级。不显示范围/目录选择页 |
 | 卸载选项 | 交互卸载显示“卸载选项”页；默认不勾选，勾选后删除 `.metactl` 用户数据，不勾选只删除 `portable`；静默 `/S` 默认保留数据 |
-| zip 校验 | `stage:portable` 会用 `check_portable_zip.py` 校验 `PORTABLE_ZIP` 的 `octop_version` 必须等于 `VERSION` |
+| zip 校验与旁挂 | `stage:portable` 用 `check_portable_zip.py` 校验 `PORTABLE_ZIP` 的 `octop_version == VERSION` 并写入 `bundled/VERSION.txt`（仅 ~100 字节）；Windows 生产壳不再 `go:embed` 整份 `portable.zip`，主程序 exe 约 ~11–15 MB |
+| NSIS 旁挂与压缩 | `project.nsi` 启用 `SetCompress off`（`makensis` 数秒完成，避免安装期对 Deflate 绿包二次固实 LZMA 解压）；安装器将绿包释放为同目录 `$INSTDIR\Octop-windows-<arch>.zip`，覆盖安装自动清理旧 `Octop-portable-windows-*.zip` 并原地替换，卸载同步删除 |
 | 静默 | `/S` 默认机器级；`/currentuser`、`/allusers` 覆盖；已有安装时冲突参数被忽略 |
 
 ### 第 10 步：归档 + 收尾
@@ -275,9 +294,11 @@ git checkout -- desktop/src/go.mod
 |---|---|
 | `testzip` | ok |
 | 根层 | 只有 `Octop-windows-amd64` |
-| 关键文件 6 个 | 全在 |
-| zip 内 `packages/lark_oapi/` | 存在（0.12.0204 起飞书通道恢复） |
-| `modules.zip` 条目 | 4,000 上下（b21：4,257） |
+| 关键文件 | `launch.py`、`runtime/python.exe`、`packages/octop/...`、`packages/modules.zip`、`packages/lark_oapi.zip`、`packages/lark_oapi.pth`、`VERSION.txt` 全在 |
+| `lark_oapi` 归档形态 | `packages/lark_oapi.zip` + `.pth` 存在，散 `packages/lark_oapi/` 目录已清除（`lark_dir == False`） |
+| `modules.zip` 条目 | 4,200～4,500（不含旧 `.pyc` 与 `lark_oapi`） |
+| 安装目录（旁挂 S7） | `$INSTDIR` 含 ~11–15 MB `元控智能.exe` + `Octop-windows-amd64.zip`，无残留 `Octop-portable-windows-*.zip` |
+| 首启与飞书 | 首启 `%TEMP%` 无 `octop-portable-*.zip` 临时拷贝；飞书通道正常加载 `lark_oapi.zip` |
 | 安装包体积 | 与上一包相差 <20MB（b21/b23：225.4MB） |
 | 安装后首启 | 不劣于上一包；口径见 `measure-startup.md` |
 | 默认安装范围 | 全新机器双击：范围页默认选中「仅为我安装（推荐）」，装完落在 `%LOCALAPPDATA%\Programs\MetaControl`，HKCU 有 `InstallScope=user`，个人开始菜单 + 桌面有快捷方式，`Program Files` 无目录 |

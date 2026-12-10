@@ -454,6 +454,8 @@ func extractPortable(root string) error {
 	return nil
 }
 
+var executablePath = os.Executable
+
 func bundledPortableZip() (string, error) {
 	if override := os.Getenv("OCTOP_DESKTOP_PORTABLE_ZIP"); override != "" {
 		if _, err := os.Stat(override); err != nil {
@@ -461,7 +463,7 @@ func bundledPortableZip() (string, error) {
 		}
 		return override, nil
 	}
-	exe, err := os.Executable()
+	exe, err := executablePath()
 	if err != nil {
 		return "", err
 	}

@@ -135,6 +135,31 @@ prune_vendor_payloads() {
   fi
 }
 
+# Archive bulky pure-Python optional SDKs (e.g. lark_oapi) into single
+# zip archives before zip_modules.py scans packages/, preventing duplicate
+# packaging and cutting >10k loose files from the green zip (003 S6).
+archive_staged_packages() {
+  local plat="$1"
+  local staging="$2"
+  local host
+  host="$(host_plat)"
+  if [[ "$plat" != "$host" ]]; then
+    echo "[package] ${plat}: skipping archive_packages (cross assemble on ${host})" >&2
+    return 0
+  fi
+  local py
+  py="$(runtime_python "${staging}/runtime")"
+  if [[ ! -x "$py" && ! -f "$py" ]]; then
+    echo "[package] ${plat}: ERROR no interpreter for archive_packages (${py})" >&2
+    exit 1
+  fi
+  echo "[package] ${plat}: archiving standalone pure-Python packages" >&2
+  if ! "$py" "${REPO_ROOT}/desktop/portable/archive_packages.py" "${staging}/packages"; then
+    echo "[package] ${plat}: ERROR archive_packages failed" >&2
+    exit 1
+  fi
+}
+
 # Pack the startup path into packages/modules.zip (plan 007). Mandatory on the
 # host platform: without the archive a cold start pays per module file, which is
 # the dominant cost when a third-party antivirus is installed. Cross-assembled
@@ -407,6 +432,7 @@ assemble_one() {
 
   compile_staged_packages "$plat" "$staging"
   prune_vendor_payloads "$plat" "$staging"
+  archive_staged_packages "$plat" "$staging"
   zip_staged_packages "$plat" "$staging"
 
   local build_id="${OCTOP_BUILD_ID:-}"

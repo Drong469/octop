@@ -886,3 +886,86 @@ func TestBundledPortableMetaPrefersEmbeddedVersionText(t *testing.T) {
 		t.Fatalf("env override should win over embedded metadata text: %+v", meta)
 	}
 }
+
+func stubExecutableInTempDir(t *testing.T) string {
+	t.Helper()
+	instDir := t.TempDir()
+	fakeExe := filepath.Join(instDir, "Octop.exe")
+	if err := os.WriteFile(fakeExe, []byte("exe"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prevExe := executablePath
+	executablePath = func() (string, error) { return fakeExe, nil }
+	t.Cleanup(func() { executablePath = prevExe })
+	return instDir
+}
+
+func TestBundledPortableZipPrefersFixedNameOverVersioned(t *testing.T) {
+	t.Setenv("OCTOP_DESKTOP_PORTABLE_ZIP", "")
+
+	instDir := stubExecutableInTempDir(t)
+
+	plat := greenPlat()
+	versioned := filepath.Join(instDir, "Octop-portable-"+plat+"-0.12.1001.zip")
+	fixed := filepath.Join(instDir, "Octop-"+plat+".zip")
+	writeTestGreenZip(t, versioned, "0.12.1001")
+	writeTestGreenZip(t, fixed, "0.12.1002")
+
+	got, err := bundledPortableZip()
+	if err != nil {
+		t.Fatalf("bundledPortableZip with both zips failed: %v", err)
+	}
+	if got != fixed {
+		t.Fatalf("bundledPortableZip = %q, want fixed sidecar %q", got, fixed)
+	}
+
+	if err := os.Remove(fixed); err != nil {
+		t.Fatal(err)
+	}
+	got, err = bundledPortableZip()
+	if err != nil {
+		t.Fatalf("bundledPortableZip fallback to versioned failed: %v", err)
+	}
+	if got != versioned {
+		t.Fatalf("bundledPortableZip fallback = %q, want versioned %q", got, versioned)
+	}
+}
+
+func TestPortableZipOnDiskUsesSidecarWithoutTempCopy(t *testing.T) {
+	t.Setenv("OCTOP_DESKTOP_PORTABLE_ZIP", "")
+
+	tempRoot := t.TempDir()
+	t.Setenv("TMP", tempRoot)
+	t.Setenv("TEMP", tempRoot)
+	t.Setenv("TMPDIR", tempRoot)
+
+	prevZip := embeddedPortable
+	embeddedPortable = nil
+	t.Cleanup(func() { embeddedPortable = prevZip })
+
+	instDir := stubExecutableInTempDir(t)
+
+	sidecar := filepath.Join(instDir, "Octop-"+greenPlat()+".zip")
+	writeTestGreenZip(t, sidecar, "0.12.1002")
+
+	got, cleanup, err := portableZipOnDisk()
+	if err != nil {
+		t.Fatalf("portableZipOnDisk failed: %v", err)
+	}
+	if got != sidecar {
+		t.Fatalf("portableZipOnDisk = %q, want sidecar %q", got, sidecar)
+	}
+
+	spilled, err := filepath.Glob(filepath.Join(tempRoot, "octop-portable-*.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(spilled) != 0 {
+		t.Fatalf("unexpected temp zip spill: %v", spilled)
+	}
+
+	cleanup()
+	if _, err := os.Stat(sidecar); err != nil {
+		t.Fatalf("cleanup must not remove sidecar zip: %v", err)
+	}
+}

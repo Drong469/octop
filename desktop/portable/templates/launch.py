@@ -26,6 +26,20 @@ def _zip_usable(path: Path) -> bool:
         return False
 
 
+def _mount_zip_before_packages(packages: Path, archive: Path) -> None:
+    if not _zip_usable(archive):
+        return
+    archive_norm = os.path.normcase(os.path.abspath(str(archive)))
+    if any(p and os.path.normcase(os.path.abspath(p)) == archive_norm for p in sys.path):
+        return
+    try:
+        at = sys.path.index(str(packages))
+    except ValueError:
+        sys.path.insert(0, str(archive))
+    else:
+        sys.path.insert(at, str(archive))
+
+
 def _bootstrap() -> Path:
     root = Path(__file__).resolve().parent
     # ``octop.infra.agents.providers.onnx_service`` looks here for the bundled
@@ -61,14 +75,12 @@ def _bootstrap() -> Path:
     # of a few libraries (anyio, httpx, certifi, typing_extensions…), and on
     # disk those already shadow packages/. Putting the zip first would flip that
     # and mix versions (observed: typing_extensions downgraded under anyio).
-    modules_zip = packages / "modules.zip"
-    if _zip_usable(modules_zip):
-        try:
-            at = sys.path.index(str(packages))
-        except ValueError:
-            sys.path.insert(0, str(modules_zip))
-        else:
-            sys.path.insert(at, str(modules_zip))
+    _mount_zip_before_packages(packages, packages / "modules.zip")
+
+    # Optional single-package archives (e.g. lark_oapi.zip) also ship a .pth
+    # file for site.addsitedir(); mount explicitly here as a deduplicated
+    # safeguard without altering ordering ahead of site-packages.
+    _mount_zip_before_packages(packages, packages / "lark_oapi.zip")
 
     if sys.platform == "win32":
         dll_dir = packages / "pywin32_system32"

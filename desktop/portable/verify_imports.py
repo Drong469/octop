@@ -101,7 +101,10 @@ def main() -> int:
     pins = {**req_pins, **override_pins}
 
     errors: list[str] = []
-    for dist in ("langchain-core", "langchain-openai", "cryptography"):
+    check_dists = ["langchain-core", "langchain-openai", "cryptography"]
+    if "lark-oapi" in pins:
+        check_dists.append("lark-oapi")
+    for dist in check_dists:
         expected = pins.get(dist)
         if expected is None:
             continue
@@ -111,7 +114,10 @@ def main() -> int:
         elif got != expected:
             errors.append(f"{dist}: installed {got}, want {expected}")
 
-    for mod in _SMOKE_IMPORTS:
+    smoke_imports = list(_SMOKE_IMPORTS)
+    if "lark-oapi" in pins:
+        smoke_imports.extend(["lark_oapi", "lark_oapi.ws.client"])
+    for mod in smoke_imports:
         try:
             importlib.import_module(mod)
         except Exception as exc:

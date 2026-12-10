@@ -113,15 +113,24 @@ Var InstallScope
 !macroend
 
 !macro wails.files
+    Delete "$INSTDIR\Octop-portable-windows-*.zip"
     !ifdef SUPPORTS_AMD64
+        !ifndef ARG_WAILS_AMD64_PORTABLE_ZIP
+            !error "Missing ARG_WAILS_AMD64_PORTABLE_ZIP for amd64 installer"
+        !endif
         ${if} ${IsNativeAMD64}
             File "/oname=${PRODUCT_EXECUTABLE}" "${ARG_WAILS_AMD64_BINARY}"
+            File "/oname=Octop-windows-amd64.zip" "${ARG_WAILS_AMD64_PORTABLE_ZIP}"
         ${EndIf}
     !endif
 
     !ifdef SUPPORTS_ARM64
+        !ifndef ARG_WAILS_ARM64_PORTABLE_ZIP
+            !error "Missing ARG_WAILS_ARM64_PORTABLE_ZIP for arm64 installer"
+        !endif
         ${if} ${IsNativeARM64}
             File "/oname=${PRODUCT_EXECUTABLE}" "${ARG_WAILS_ARM64_BINARY}"
+            File "/oname=Octop-windows-arm64.zip" "${ARG_WAILS_ARM64_PORTABLE_ZIP}"
         ${EndIf}
     !endif
 !macroend
