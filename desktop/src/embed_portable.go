@@ -6,3 +6,4 @@ package main
 // beside the executable. macOS production copies the zip into Resources as
 // Octop-<plat>.zip.
 var embeddedPortable []byte
+var embeddedPortableMetaText string

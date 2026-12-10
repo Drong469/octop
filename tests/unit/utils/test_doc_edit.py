@@ -7,6 +7,8 @@ the generic ``/workspace/doc`` endpoints, plus the docx converter's
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from io import BytesIO
 from typing import Any
 from zipfile import BadZipFile
@@ -117,3 +119,16 @@ def test_to_markdown_empty_file_is_empty_document() -> None:
 def test_to_markdown_rejects_non_zip() -> None:
     with pytest.raises(BadZipFile):
         DocxDocConverter.to_markdown(b"this is not a docx zip")
+
+
+def test_importing_doc_edit_does_not_load_python_docx() -> None:
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys, octop.infra.utils.doc_edit; assert 'docx' not in sys.modules",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )

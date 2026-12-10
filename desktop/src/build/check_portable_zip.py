@@ -3,18 +3,36 @@
 
 from __future__ import annotations
 
+import argparse
 import sys
 import zipfile
 from pathlib import Path
 
 
-def main(argv: list[str]) -> int:
-    if len(argv) != 3:
-        print(f"usage: {argv[0]} <portable.zip> <expected-version>", file=sys.stderr)
-        return 2
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Validate bundled portable zip VERSION.txt and optionally extract it.",
+    )
+    parser.add_argument("portable_zip", type=Path, help="Path to portable archive (.zip)")
+    parser.add_argument("expected_version", help="Expected octop_version in VERSION.txt")
+    parser.add_argument(
+        "--write-meta",
+        type=Path,
+        default=None,
+        help="Write the extracted VERSION.txt text to this path for go:embed.",
+    )
+    parser.add_argument(
+        "--skip-version-check",
+        action="store_true",
+        help="Extract metadata without failing on expected_version mismatch.",
+    )
+    return parser.parse_args(argv)
 
-    zip_path = Path(argv[1])
-    expected = argv[2].strip()
+
+def main(argv: list[str]) -> int:
+    args = _parse_args(argv[1:])
+    zip_path: Path = args.portable_zip
+    expected = str(args.expected_version).strip()
     if not zip_path.is_file():
         print(f"portable zip not found: {zip_path}", file=sys.stderr)
         return 1
@@ -43,13 +61,20 @@ def main(argv: list[str]) -> int:
             actual = line.split("=", 1)[1].strip()
             break
 
-    if actual != expected:
+    if not args.skip_version_check and actual != expected:
         print(
             f"portable zip version mismatch: {zip_path} has {actual or '<missing>'}, "
             f"installer expects {expected}",
             file=sys.stderr,
         )
         return 1
+
+    if args.write_meta is not None:
+        args.write_meta.parent.mkdir(parents=True, exist_ok=True)
+        normalized = text.replace("\r\n", "\n")
+        if normalized and not normalized.endswith("\n"):
+            normalized += "\n"
+        args.write_meta.write_text(normalized, encoding="utf-8", newline="\n")
 
     print(f"portable zip version ok: {actual}")
     return 0

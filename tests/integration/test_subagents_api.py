@@ -79,6 +79,20 @@ async def test_catalog_list_non_empty(env: Any) -> None:
     assert "available_locales" in rows[0]
 
 
+async def test_catalog_cold_first_call_matches_subsequent_call(env: Any) -> None:
+    c, srv, auth, _aid = env
+    assert srv.subagent_catalog is not None
+    assert srv.subagent_catalog.loaded is False
+
+    first = await c.get("/api/subagent-catalog", headers=auth)
+    assert first.status_code == 200, first.text
+    assert srv.subagent_catalog.loaded is True
+
+    second = await c.get("/api/subagent-catalog", headers=auth)
+    assert second.status_code == 200, second.text
+    assert first.json() == second.json()
+
+
 async def test_catalog_list_localized(env: Any) -> None:
     c, _srv, auth, _aid = env
 

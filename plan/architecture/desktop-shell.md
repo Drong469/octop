@@ -10,7 +10,7 @@
 | 数据根迁移 | `migrate.go` | `boot()` 内先于 `ensurePortable`；旧 `~/.octop` 改名到 `~/.metactl`，失败转复制（排除 `portable`），见 ADR 010 |
 | 解压绿包 | `download.go`、`extract_tar.go`、`extract_split.go` | 三级回退，见 `packaging.md` §3 |
 | 选端口 / 起后端 | `process.go` | `chooseFreePort(8088)`；`os.Environ()` 为基底透传环境变量 |
-| 等就绪 / 切页面 | `main.go` | `waitHealth(base, 5min)` → `sleep 2.5s` → `SetURL(base)` |
+| 等就绪 / 切页面 | `main.go` | `waitHealth(base, 5min)` → `waitWebviewReady(2.5s)` → `SetURL(base)`；`GetBootStatus()` 与 `desktop:boot-status` 同步 Splash 阶段 |
 | 单实例 | `main.go` | `SingleInstance{UniqueID: "com.yuankong.octop.desktop"}`；第二次启动只唤醒已运行窗口后自身退出 |
 | 托盘 | `settings.go` + `main.go` | "最小化到托盘"默认关闭（`schemaVersion=2` 做了一次性迁移）；点 X 仍无条件 `hideToTray()` |
 | 无边框缩放 | `window_chrome.go` | 注入 JS 监听窗口四边 6 CSS px 带 → `wails:resize:<dir>`；最大化时由 `window.__octopMaximised` 关掉 |

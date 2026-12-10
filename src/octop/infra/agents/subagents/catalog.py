@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
@@ -166,10 +167,24 @@ class SubagentCatalog:
         self._divisions: dict[str, DivisionMeta] = {}
         self._subagents: dict[str, SubagentDefinition] = {}
         self._divisions_by_locale: dict[Locale, dict[str, DivisionMeta]] = {}
+        self._lock = threading.RLock()
+        self._loaded = False
 
     @property
     def root(self) -> Path:
         return self._root
+
+    @property
+    def loaded(self) -> bool:
+        return self._loaded
+
+    def ensure_loaded(self) -> None:
+        """Load the catalog once on demand; thread-safe across concurrent callers."""
+        if self._loaded:
+            return
+        with self._lock:
+            if not self._loaded:
+                self.refresh()
 
     def refresh(self) -> None:
         """Re-scan the library directory; quietly skip malformed entries.
@@ -182,122 +197,130 @@ class SubagentCatalog:
         :attr:`SubagentDefinition.contents` and exposed via
         ``name_for``/``description_for``/``content_for``.
         """
-        self._divisions = {}
-        self._subagents = {}
-        self._divisions_by_locale = {}
+        with self._lock:
+            if not self._library_root.exists():
+                self._divisions = {}
+                self._subagents = {}
+                self._divisions_by_locale = {}
+                self._loaded = True
+                return
 
-        if not self._library_root.exists():
-            return
+            # Per-locale discovery --------------------------------------------
+            per_locale_subagents: dict[Locale, dict[str, SubagentDefinition]] = {}
+            per_locale_divisions: dict[Locale, dict[str, DivisionMeta]] = {}
+            locales_present: list[Locale] = []
 
-        # Per-locale discovery ------------------------------------------------
-        per_locale_subagents: dict[Locale, dict[str, SubagentDefinition]] = {}
-        per_locale_divisions: dict[Locale, dict[str, DivisionMeta]] = {}
-        locales_present: list[Locale] = []
-
-        for locale in SUPPORTED_LOCALES:
-            locale_root = self._library_root / locale
-            if not locale_root.is_dir():
-                continue
-            locales_present.append(locale)
-            per_locale_divisions[locale] = _read_divisions(locale_root / "divisions.json")
-            per_locale_subagents[locale] = self._scan_locale(
-                locale, locale_root, per_locale_divisions[locale]
-            )
-
-        if not locales_present:
-            # Legacy flat layout fallback: scan <library_root>/<division>/*.md
-            # directly. This keeps a single-process developer workflow
-            # possible during the migration window.
-            legacy = self._scan_legacy_flat_layout()
-            if legacy:
-                self._subagents = legacy
-                logger.info(
-                    "subagent catalog loaded (legacy flat layout): %d agents",
-                    len(legacy),
+            for locale in SUPPORTED_LOCALES:
+                locale_root = self._library_root / locale
+                if not locale_root.is_dir():
+                    continue
+                locales_present.append(locale)
+                per_locale_divisions[locale] = _read_divisions(locale_root / "divisions.json")
+                per_locale_subagents[locale] = self._scan_locale(
+                    locale, locale_root, per_locale_divisions[locale]
                 )
-            return
 
-        self._divisions_by_locale = per_locale_divisions
-        self._divisions = _merge_divisions(per_locale_divisions)
+            if not locales_present:
+                # Legacy flat layout fallback: scan <library_root>/<division>/*.md
+                # directly. This keeps a single-process developer workflow
+                # possible during the migration window.
+                legacy_divisions, legacy_subagents = self._scan_legacy_flat_layout()
+                self._divisions = legacy_divisions
+                self._subagents = legacy_subagents
+                self._divisions_by_locale = {}
+                self._loaded = True
+                if legacy_subagents:
+                    logger.info(
+                        "subagent catalog loaded (legacy flat layout): %d agents",
+                        len(legacy_subagents),
+                    )
+                return
 
-        # Merge subagents ----------------------------------------------------
-        # Authoritative locale order: default first, then alphabetical.
-        priority = [
-            DEFAULT_LOCALE,
-            *(loc for loc in locales_present if loc != DEFAULT_LOCALE),
-        ]
-        # Re-order to honor priority.
-        ordered_locales = [loc for loc in priority if loc in locales_present]
+            new_divisions = _merge_divisions(per_locale_divisions)
 
-        merged: dict[str, SubagentDefinition] = {}
-        # First pass: seed the catalog with the authoritative locale so
-        # ``name`` / ``description`` / ``content`` carry a stable value.
-        for locale in ordered_locales:
-            if locale == DEFAULT_LOCALE:
-                merged.update(per_locale_subagents.get(locale, {}))
-                break
-        if not merged and ordered_locales:
-            # Default locale missing — fall back to the first available
-            # locale for the headline fields, then merge the rest as
-            # locale-specific overrides.
-            first = ordered_locales[0]
-            merged.update(per_locale_subagents[first])
+            # Merge subagents ------------------------------------------------
+            # Authoritative locale order: default first, then alphabetical.
+            priority = [
+                DEFAULT_LOCALE,
+                *(loc for loc in locales_present if loc != DEFAULT_LOCALE),
+            ]
+            # Re-order to honor priority.
+            ordered_locales = [loc for loc in priority if loc in locales_present]
 
-        # Second pass: for every locale, attach the per-locale body /
-        # frontmatter text to each known slug. New slugs (only present in
-        # a non-default locale) are added too.
-        # Track which locales each slug appears in while iterating.
-        locales_per_slug: dict[str, set[Locale]] = {}
-        for locale in ordered_locales:
-            for slug, defn in per_locale_subagents.get(locale, {}).items():
-                locales_per_slug.setdefault(slug, set()).add(locale)
-                if slug in merged:
-                    target = merged[slug]
-                    merged[slug] = self._extend_with_locale(target, defn, locale)
-                else:
-                    merged[slug] = defn
-                    if locale == FALLBACK_LOCALE:
-                        logger.info(
-                            "subagent %r only present in locale %r; using it as authoritative",
-                            slug,
-                            locale,
-                        )
+            merged: dict[str, SubagentDefinition] = {}
+            # First pass: seed the catalog with the authoritative locale so
+            # ``name`` / ``description`` / ``content`` carry a stable value.
+            for locale in ordered_locales:
+                if locale == DEFAULT_LOCALE:
+                    merged.update(per_locale_subagents.get(locale, {}))
+                    break
+            if not merged and ordered_locales:
+                # Default locale missing — fall back to the first available
+                # locale for the headline fields, then merge the rest as
+                # locale-specific overrides.
+                first = ordered_locales[0]
+                merged.update(per_locale_subagents[first])
 
-        # Stamp available_locales onto each summary.
-        rebuilt: dict[str, SubagentDefinition] = {}
-        for slug, defn in merged.items():
-            available = tuple(sorted(locales_per_slug.get(slug, ())))
-            new_summary = SubagentSummary(
-                slug=defn.summary.slug,
-                division=defn.summary.division,
-                name=defn.summary.name,
-                description=defn.summary.description,
-                emoji=defn.summary.emoji,
-                color=defn.summary.color,
-                source_path=defn.summary.source_path,
-                available_locales=available,
+            # Second pass: for every locale, attach the per-locale body /
+            # frontmatter text to each known slug. New slugs (only present in
+            # a non-default locale) are added too.
+            # Track which locales each slug appears in while iterating.
+            locales_per_slug: dict[str, set[Locale]] = {}
+            for locale in ordered_locales:
+                for slug, defn in per_locale_subagents.get(locale, {}).items():
+                    locales_per_slug.setdefault(slug, set()).add(locale)
+                    if slug in merged:
+                        target = merged[slug]
+                        merged[slug] = self._extend_with_locale(target, defn, locale)
+                    else:
+                        merged[slug] = defn
+                        if locale == FALLBACK_LOCALE:
+                            logger.info(
+                                "subagent %r only present in locale %r; using it as authoritative",
+                                slug,
+                                locale,
+                            )
+
+            # Stamp available_locales onto each summary.
+            rebuilt: dict[str, SubagentDefinition] = {}
+            for slug, defn in merged.items():
+                available = tuple(sorted(locales_per_slug.get(slug, ())))
+                new_summary = SubagentSummary(
+                    slug=defn.summary.slug,
+                    division=defn.summary.division,
+                    name=defn.summary.name,
+                    description=defn.summary.description,
+                    emoji=defn.summary.emoji,
+                    color=defn.summary.color,
+                    source_path=defn.summary.source_path,
+                    available_locales=available,
+                )
+                rebuilt[slug] = SubagentDefinition(
+                    summary=new_summary,
+                    content=defn.content,
+                    contents=dict(defn.contents),
+                    names=dict(defn.names),
+                    descriptions=dict(defn.descriptions),
+                )
+            self._divisions_by_locale = per_locale_divisions
+            self._divisions = new_divisions
+            self._subagents = rebuilt
+            self._loaded = True
+
+            logger.info(
+                "subagent catalog loaded: %d agents across %d divisions (locales: %s)",
+                len(rebuilt),
+                len(new_divisions),
+                ",".join(locales_present),
             )
-            rebuilt[slug] = SubagentDefinition(
-                summary=new_summary,
-                content=defn.content,
-                contents=dict(defn.contents),
-                names=dict(defn.names),
-                descriptions=dict(defn.descriptions),
-            )
-        self._subagents = rebuilt
 
-        logger.info(
-            "subagent catalog loaded: %d agents across %d divisions (locales: %s)",
-            len(rebuilt),
-            len(self._divisions),
-            ",".join(locales_present),
-        )
-
-    def _scan_legacy_flat_layout(self) -> dict[str, SubagentDefinition]:
+    def _scan_legacy_flat_layout(
+        self,
+    ) -> tuple[dict[str, DivisionMeta], dict[str, SubagentDefinition]]:
         """Scan the pre-i18n layout (library/<division>/*.md) once."""
-        self._divisions = _read_divisions(self._root / "divisions.json")
+        divisions = _read_divisions(self._root / "divisions.json")
         out: dict[str, SubagentDefinition] = {}
-        for div_id in sorted(self._divisions):
+        for div_id in sorted(divisions):
             div_dir = self._library_root / div_id
             if not div_dir.is_dir():
                 continue
@@ -310,7 +333,7 @@ class SubagentCatalog:
                     slug = self._resolve_collision(out, defn, fpath, div_id)
                     defn = self._with_slug(defn, slug)
                 out[slug] = defn
-        return out
+        return divisions, out
 
     def _scan_locale(
         self,
@@ -466,6 +489,7 @@ class SubagentCatalog:
         per-locale label set is also returned under ``labels`` so the
         dashboard can show the user-preferred string client-side.
         """
+        self.ensure_loaded()
         key = _norm(locale)
         per_locale = self._divisions_by_locale or {DEFAULT_LOCALE: self._divisions}
         locale_divs = (
@@ -505,6 +529,7 @@ class SubagentCatalog:
         query: str | None = None,
         locale: Locale | str | None = None,
     ) -> list[SubagentSummary]:
+        self.ensure_loaded()
         rows = [d.summary for d in self._subagents.values()]
         if division:
             rows = [s for s in rows if s.division == division]
@@ -546,9 +571,11 @@ class SubagentCatalog:
         return out
 
     def get(self, slug: str) -> SubagentDefinition | None:
+        self.ensure_loaded()
         return self._subagents.get(slug)
 
     def get_division(self, division_id: str) -> DivisionMeta | None:
+        self.ensure_loaded()
         return self._divisions.get(division_id)
 
 

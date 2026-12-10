@@ -23,6 +23,14 @@ var assets embed.FS
 
 const trayDoubleClick = 400 * time.Millisecond
 
+// BootStatus is the latest desktop startup stage snapshot for the splash UI.
+type BootStatus struct {
+	Message string `json:"message"`
+	Hint    string `json:"hint"`
+	Slow    bool   `json:"slow"`
+	IsError bool   `json:"isError"`
+}
+
 // App is the Wails service bound to the shell UI.
 type App struct {
 	app            *application.App
@@ -33,6 +41,11 @@ type App struct {
 	cmd            *exec.Cmd
 	mu             sync.Mutex
 	quitting       bool
+
+	statusMu         sync.RWMutex
+	bootStatus       BootStatus
+	webviewReady     chan struct{}
+	webviewReadyOnce sync.Once
 
 	trayClickMu    sync.Mutex
 	lastTrayClick  time.Time
@@ -158,11 +171,106 @@ func jsonString(s string) string {
 	return string(b)
 }
 
-func (a *App) setStatus(msg string) {
+func (a *App) markWebviewReady() {
+	if a.webviewReady == nil {
+		return
+	}
+	a.webviewReadyOnce.Do(func() {
+		close(a.webviewReady)
+	})
+}
+
+func (a *App) waitWebviewReady(timeout time.Duration) bool {
+	if a.webviewReady == nil {
+		if timeout > 0 {
+			time.Sleep(timeout)
+		}
+		return false
+	}
+	select {
+	case <-a.webviewReady:
+		return true
+	case <-time.After(timeout):
+		return false
+	}
+}
+
+// GetBootStatus returns the latest startup status and signals that the main
+// splash WebView has completed JS initialization.
+func (a *App) GetBootStatus() BootStatus {
+	a.markWebviewReady()
+	a.statusMu.RLock()
+	defer a.statusMu.RUnlock()
+	return a.bootStatus
+}
+
+var slowBootCopyKeys = []string{
+	copyStatusFirstExtract,
+	copyStatusBackupDatabase,
+	copyStatusUpdatingRuntime,
+	copyStatusInstallingUpdate,
+	copyStatusMigrating,
+}
+
+func (a *App) bootLocale() Locale {
+	if a.store != nil {
+		return a.store.get().Locale
+	}
+	return LocaleZH
+}
+
+func matchesCopyTemplate(msg string, tmpl string) bool {
+	if !strings.Contains(tmpl, "%s") {
+		return msg == tmpl
+	}
+	before, after, ok := strings.Cut(tmpl, "%s")
+	if !ok {
+		return msg == tmpl
+	}
+	return len(msg) >= len(before)+len(after) &&
+		strings.HasPrefix(msg, before) &&
+		strings.HasSuffix(msg, after)
+}
+
+func isSlowBootMessage(msg string) bool {
+	for _, key := range slowBootCopyKeys {
+		for _, loc := range []Locale{LocaleZH, LocaleEN} {
+			if matchesCopyTemplate(msg, lookupDesktopCopy(loc, key)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (a *App) publishBootStatus(st BootStatus) {
+	a.statusMu.Lock()
+	a.bootStatus = st
+	a.statusMu.Unlock()
 	if a.app == nil {
 		return
 	}
-	a.app.Event.Emit("desktop:status", msg)
+	a.app.Event.Emit("desktop:boot-status", st)
+}
+
+func (a *App) setStatus(msg string) {
+	slow := isSlowBootMessage(msg)
+	hintKey := copyHintNormal
+	if slow {
+		hintKey = copyHintSlow
+	}
+	a.publishBootStatus(BootStatus{
+		Message: msg,
+		Hint:    desktopText(a.bootLocale(), hintKey),
+		Slow:    slow,
+	})
+}
+
+func (a *App) setErrorStatus(msg string) {
+	a.publishBootStatus(BootStatus{
+		Message: msg,
+		IsError: true,
+	})
 }
 
 func (a *App) boot() {
@@ -173,7 +281,7 @@ func (a *App) boot() {
 	if url := os.Getenv("OCTOP_DESKTOP_URL"); url != "" {
 		a.setStatus(desktopText(locale, copyStatusConnecting))
 		if err := waitHealth(locale, url, 60*time.Second); err != nil {
-			a.setStatus(err.Error())
+			a.setErrorStatus(err.Error())
 			return
 		}
 		a.showDashboard(url)
@@ -181,11 +289,11 @@ func (a *App) boot() {
 	}
 	a.setStatus(desktopText(locale, copyStatusCheckingRuntime))
 	if err := migrateHome(locale, a.setStatus); err != nil {
-		a.setStatus(err.Error())
+		a.setErrorStatus(err.Error())
 		return
 	}
 	if err := ensurePortable(locale, a.setStatus); err != nil {
-		a.setStatus(err.Error())
+		a.setErrorStatus(err.Error())
 		return
 	}
 	root := portableDir()
@@ -197,7 +305,7 @@ func (a *App) boot() {
 	if existing := findRunningDashboard(host, preferred); existing != "" {
 		a.setStatus(desktopText(locale, copyStatusUsingExisting))
 		if err := waitHealth(locale, existing, 30*time.Second); err != nil {
-			a.setStatus(err.Error())
+			a.setErrorStatus(err.Error())
 			return
 		}
 		a.showDashboard(existing)
@@ -209,11 +317,11 @@ func (a *App) boot() {
 		var bind cannotBindError
 		switch {
 		case errors.As(err, &busy):
-			a.setStatus(desktopText(locale, copyErrorNoFreePort, busy.From, busy.To))
+			a.setErrorStatus(desktopText(locale, copyErrorNoFreePort, busy.From, busy.To))
 		case errors.As(err, &bind):
-			a.setStatus(desktopText(locale, copyErrorCannotBind, bind.Host, bind.Port, bind.Err.Error()))
+			a.setErrorStatus(desktopText(locale, copyErrorCannotBind, bind.Host, bind.Port, bind.Err.Error()))
 		default:
-			a.setStatus(err.Error())
+			a.setErrorStatus(err.Error())
 		}
 		return
 	}
@@ -222,7 +330,7 @@ func (a *App) boot() {
 	a.cmd = cmd
 	a.mu.Unlock()
 	if err != nil {
-		a.setStatus(err.Error())
+		a.setErrorStatus(err.Error())
 		return
 	}
 	base := dashboardURL(host, port)
@@ -233,7 +341,7 @@ func (a *App) boot() {
 	// too tight and surfaced as a false "service not ready" error right after
 	// install; 5m leaves headroom for slower machines.
 	if err := waitHealth(locale, base, 5*time.Minute); err != nil {
-		a.setStatus(err.Error())
+		a.setErrorStatus(err.Error())
 		return
 	}
 	if err := writeDesktopPort(port); err != nil {
@@ -253,9 +361,9 @@ func (a *App) showDashboard(base string) {
 	// A fast health probe (attaching to an already-running backend) can beat
 	// Win32 window + WebView2 initialization; SetURL nil-panics inside Wails
 	// Navigate until the webview is live, which flash-crashes the shell.
-	// The splash screen (window URL "/") is up meanwhile, so the wait is
-	// invisible to the user.
-	time.Sleep(2500 * time.Millisecond)
+	// Wait for the main splash webview signal (capped at 2.5s as fallback)
+	// instead of sleeping unconditionally on every launch.
+	a.waitWebviewReady(2500 * time.Millisecond)
 	a.window.SetURL(base)
 	a.scheduleDragOverlay()
 	s := a.store.get()
@@ -387,8 +495,9 @@ func main() {
 
 	store := &settingsStore{cur: loadSettings()}
 	api := &App{
-		store: store,
-		sleep: &sleepGuard{},
+		store:        store,
+		sleep:        &sleepGuard{},
+		webviewReady: make(chan struct{}),
 	}
 
 	app := application.New(application.Options{
@@ -474,7 +583,10 @@ func main() {
 		}
 		api.hideToTray()
 	})
-	installDragOverlay := func(_ *application.WindowEvent) { api.scheduleDragOverlay() }
+	installDragOverlay := func(_ *application.WindowEvent) {
+		api.markWebviewReady()
+		api.scheduleDragOverlay()
+	}
 	win.OnWindowEvent(events.Mac.WebViewDidFinishNavigation, installDragOverlay)
 	win.OnWindowEvent(events.Windows.WebViewNavigationCompleted, installDragOverlay)
 	win.OnWindowEvent(events.Linux.WindowLoadFinished, installDragOverlay)

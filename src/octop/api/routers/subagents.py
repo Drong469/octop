@@ -20,6 +20,7 @@ Per-agent:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any, cast
 
@@ -82,6 +83,13 @@ def _require_catalog(server: Any) -> Any:
     return catalog
 
 
+async def _ensure_catalog(server: Any) -> Any:
+    catalog = _require_catalog(server)
+    if not getattr(catalog, "loaded", True):
+        await asyncio.to_thread(catalog.ensure_loaded)
+    return catalog
+
+
 def _resolve_install_locale(
     *,
     user: Any,
@@ -105,7 +113,7 @@ async def list_subagent_divisions(
     _: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> list[dict[str, Any]]:
-    catalog = _require_catalog(server)
+    catalog = await _ensure_catalog(server)
     return cast(list[dict[str, Any]], catalog.list_divisions())
 
 
@@ -120,7 +128,7 @@ async def list_subagent_catalog(
     _: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> list[dict[str, Any]]:
-    catalog = _require_catalog(server)
+    catalog = await _ensure_catalog(server)
     locale_filter = normalize_locale(locale) if locale else None
     rows = catalog.list_summaries(division=division, query=q, locale=locale_filter)
     out: list[dict[str, Any]] = []
@@ -137,7 +145,7 @@ async def get_subagent_catalog_item(
     _: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    catalog = _require_catalog(server)
+    catalog = await _ensure_catalog(server)
     item = catalog.get(slug)
     if item is None:
         raise OctopError(ErrorCode.NOT_FOUND, f"subagent {slug!r} not found")
@@ -191,7 +199,7 @@ async def install_subagent(
         )
 
     require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
-    catalog = _require_catalog(server)
+    catalog = await _ensure_catalog(server)
     item = catalog.get(slug)
     if item is None:
         raise OctopError(ErrorCode.NOT_FOUND, f"subagent {slug!r} not found")

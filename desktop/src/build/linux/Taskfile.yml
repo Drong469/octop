@@ -26,10 +26,11 @@ tasks:
       - task: stage:portable
         vars:
           PORTABLE_ZIP: "{{.PORTABLE_ZIP}}"
+          VERSION: "{{.VERSION}}"
       - task: build
         vars:
           PRODUCTION: "true"
-      - rm -f {{.ARCHIVE}} bundled/portable.zip
+      - rm -f {{.ARCHIVE}} bundled/portable.zip bundled/VERSION.txt
       - tar -C {{.BIN_DIR}} -czf {{.ARCHIVE}} {{.APP_NAME}}
     vars:
       ARCH: "{{.ARCH | default ARCH}}"
@@ -43,11 +44,12 @@ tasks:
       - task: stage:portable
         vars:
           PORTABLE_ZIP: "{{.PORTABLE_ZIP}}"
+          VERSION: "{{.VERSION}}"
       - task: build
         vars:
           PRODUCTION: "true"
       - bash build/linux/build-deb.sh {{.VERSION}} {{.ARCH}}
-      - rm -f bundled/portable.zip
+      - rm -f bundled/portable.zip bundled/VERSION.txt
     vars:
       ARCH: "{{.ARCH | default ARCH}}"
       VERSION: '{{.VERSION | default "dev"}}'
@@ -57,9 +59,12 @@ tasks:
     summary: Copies the matching green zip for go:embed
     cmds:
       - test -f {{.PORTABLE_ZIP}}
+      - rm -f bundled/portable.zip bundled/VERSION.txt
       - mkdir -p bundled
       - cp {{.PORTABLE_ZIP}} bundled/portable.zip
+      - python3 "{{.ROOT_DIR}}/build/check_portable_zip.py" bundled/portable.zip "{{.VERSION}}" --skip-version-check --write-meta bundled/VERSION.txt
     vars:
+      VERSION: '{{.VERSION | default "dev"}}'
       PORTABLE_ZIP: '{{.PORTABLE_ZIP | default (printf "../portable/release/Octop-portable-linux-%s-%s.zip" (.ARCH | default ARCH) (.VERSION | default "dev"))}}'
 
   run:

@@ -298,12 +298,19 @@ func installedPackageVersion(root string) string {
 }
 
 func bundledPortableMeta() (portableMeta, error) {
-	if os.Getenv("OCTOP_DESKTOP_PORTABLE_ZIP") == "" && len(embeddedPortable) > 0 {
-		reader, err := zip.NewReader(bytes.NewReader(embeddedPortable), int64(len(embeddedPortable)))
-		if err != nil {
-			return portableMeta{}, err
+	if os.Getenv("OCTOP_DESKTOP_PORTABLE_ZIP") == "" {
+		if text := strings.TrimSpace(embeddedPortableMetaText); text != "" {
+			if meta := portableMetaFromText(text); meta.version != "" {
+				return meta, nil
+			}
 		}
-		return metaFromZip(reader.File)
+		if len(embeddedPortable) > 0 {
+			reader, err := zip.NewReader(bytes.NewReader(embeddedPortable), int64(len(embeddedPortable)))
+			if err != nil {
+				return portableMeta{}, err
+			}
+			return metaFromZip(reader.File)
+		}
 	}
 	zipPath, err := bundledPortableZip()
 	if err != nil {

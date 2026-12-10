@@ -19,12 +19,11 @@ from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
 from io import BytesIO
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
-from docx import Document
-from docx.oxml.ns import qn
-from docx.table import Table
-from docx.text.paragraph import Paragraph
+if TYPE_CHECKING:
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
 
 _MONOSPACE_FONTS = frozenset({"consolas", "courier new", "menlo", "monospace"})
 
@@ -119,6 +118,11 @@ class DocxDocConverter:
         # failing to parse it as a ZIP package. Saving writes back a real docx.
         if not data.strip():
             return ""
+        from docx import Document  # noqa: PLC0415
+        from docx.oxml.ns import qn  # noqa: PLC0415
+        from docx.table import Table  # noqa: PLC0415
+        from docx.text.paragraph import Paragraph  # noqa: PLC0415
+
         document = Document(BytesIO(data))
         parts: list[str] = []
         for child in document.element.body.iterchildren():
@@ -130,6 +134,8 @@ class DocxDocConverter:
 
     @staticmethod
     def from_markdown(markdown: str) -> bytes:
+        from docx import Document  # noqa: PLC0415
+
         document = Document()
         _add_markdown_blocks(document, markdown)
         buffer = BytesIO()

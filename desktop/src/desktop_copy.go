@@ -7,6 +7,8 @@ const (
 	copyStatusCheckingRuntime  = "status.checking_runtime"
 	copyStatusStartingService  = "status.starting_service"
 	copyStatusReady            = "status.ready"
+	copyHintNormal             = "hint.normal"
+	copyHintSlow               = "hint.slow"
 	copyStatusUsingRuntime     = "status.using_runtime"
 	copyStatusBackupDatabase   = "status.backup_database"
 	copyStatusInstallingUpdate = "status.installing_update"
@@ -35,6 +37,8 @@ var desktopCopy = map[Locale]map[string]string{
 		copyStatusCheckingRuntime:  "Checking the runtime…",
 		copyStatusStartingService:  "Starting the MetaControl AI service…",
 		copyStatusReady:            "MetaControl AI is ready",
+		copyHintNormal:             "Preparing your local workspace, please wait…",
+		copyHintSlow:               "First launch or runtime update may take a few minutes. Please keep this window open.",
 		copyStatusUsingRuntime:     "Using the existing runtime…",
 		copyStatusBackupDatabase:   "Desktop update %s found. Backing up the database…",
 		copyStatusInstallingUpdate: "Installing the bundled desktop update…",
@@ -61,6 +65,8 @@ var desktopCopy = map[Locale]map[string]string{
 		copyStatusCheckingRuntime:  "正在检查运行环境…",
 		copyStatusStartingService:  "正在启动元控智能服务…",
 		copyStatusReady:            "元控智能已就绪",
+		copyHintNormal:             "正在为您准备本地智能工作台，请稍候…",
+		copyHintSlow:               "首次启动或更新运行环境，可能需要几分钟，请勿关闭窗口。",
 		copyStatusUsingRuntime:     "正在使用已有运行环境…",
 		copyStatusBackupDatabase:   "发现客户端新版 %s，正在备份数据库…",
 		copyStatusInstallingUpdate: "正在安装客户端内置新版…",

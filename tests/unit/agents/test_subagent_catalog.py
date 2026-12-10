@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 
 from octop.infra.agents.subagents.catalog import (
     TRANSLATION_PLACEHOLDER_NAME,
@@ -11,6 +17,8 @@ from octop.infra.agents.subagents.catalog import (
     default_package_root,
     slugify,
 )
+from octop.infra.server import OctopServer
+from octop.launch import _cancel_background_task, _schedule_subagent_catalog_warmup
 
 
 def _make_locale(
@@ -216,3 +224,117 @@ def test_bundled_library_zh_path_exists() -> None:
             continue
         md_files = list(div_dir.glob("*.md"))
         assert md_files, f"zh/{div_dir.name}/ has no markdown files"
+
+
+def test_catalog_lazy_loads_on_first_read(tmp_path: Path) -> None:
+    lib_root = _make_library(tmp_path)
+    catalog = SubagentCatalog(lib_root)
+    assert catalog.loaded is False
+
+    rows = catalog.list_summaries()
+    assert catalog.loaded is True
+    assert len(rows) == 2
+
+    catalog2 = SubagentCatalog(lib_root)
+    assert catalog2.loaded is False
+    item = catalog2.get(_SA_SLUG)
+    assert item is not None
+    assert catalog2.loaded is True
+
+    catalog3 = SubagentCatalog(lib_root)
+    assert catalog3.loaded is False
+    divs = catalog3.list_divisions()
+    assert len(divs) == 2
+    assert catalog3.loaded is True
+
+    catalog4 = SubagentCatalog(lib_root)
+    assert catalog4.loaded is False
+    div = catalog4.get_division("engineering")
+    assert div is not None
+    assert div.label == "工程"
+    assert catalog4.loaded is True
+
+
+def test_catalog_ensure_loaded_thread_safe_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    catalog = SubagentCatalog(_make_library(tmp_path))
+    calls = 0
+    orig_refresh = catalog.refresh
+    workers = 4
+    barrier = threading.Barrier(workers)
+
+    def _counting_refresh() -> None:
+        nonlocal calls
+        calls += 1
+        orig_refresh()
+
+    monkeypatch.setattr(catalog, "refresh", _counting_refresh)
+
+    def _worker(_: int) -> None:
+        barrier.wait()
+        catalog.ensure_loaded()
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        list(pool.map(_worker, range(workers)))
+
+    assert calls == 1
+    assert catalog.loaded is True
+    assert len(catalog.list_summaries()) == 2
+
+
+def test_catalog_refresh_preserves_snapshot_until_swap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    catalog = SubagentCatalog(_make_library(tmp_path))
+    catalog.ensure_loaded()
+    assert len(catalog.list_summaries()) == 2
+
+    mid_scan_counts: list[int] = []
+    mid_scan_div_labels: list[str] = []
+    orig_scan_locale = catalog._scan_locale
+
+    def _spying_scan_locale(locale: str, locale_root: Path, divisions: dict) -> dict:
+        if not mid_scan_counts:
+            mid_scan_counts.append(len(catalog.list_summaries()))
+            div = catalog.get_division("engineering")
+            mid_scan_div_labels.append(div.label if div else "")
+        return orig_scan_locale(locale, locale_root, divisions)
+
+    monkeypatch.setattr(catalog, "_scan_locale", _spying_scan_locale)
+    catalog.refresh()
+
+    assert mid_scan_counts == [2]
+    assert mid_scan_div_labels == ["工程"]
+    assert len(catalog.list_summaries()) == 2
+
+
+async def test_server_start_defers_subagent_catalog_scan(tmp_path: Path) -> None:
+    srv = OctopServer(home=tmp_path)
+    await srv.start()
+    try:
+        assert srv.subagent_catalog is not None
+        assert srv.subagent_catalog.loaded is False
+    finally:
+        await srv.stop()
+
+
+async def test_schedule_subagent_catalog_warmup_waits_for_server_started(
+    tmp_path: Path,
+) -> None:
+    srv = OctopServer(home=tmp_path)
+    srv.subagent_catalog = SubagentCatalog(_make_library(tmp_path))
+    fake_server = SimpleNamespace(started=False)
+
+    task = _schedule_subagent_catalog_warmup(srv, [fake_server])
+    assert task is not None
+    await asyncio.sleep(0.08)
+    assert srv.subagent_catalog.loaded is False
+
+    fake_server.started = True
+    await asyncio.wait_for(task, timeout=2.0)
+    assert srv.subagent_catalog.loaded is True
+
+    # Already-loaded catalog does not spawn another task; cancel helper handles None safely.
+    assert _schedule_subagent_catalog_warmup(srv, [fake_server]) is None
+    await _cancel_background_task(None)

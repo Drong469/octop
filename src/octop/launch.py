@@ -40,6 +40,33 @@ def _schedule_linux_bubblewrap_ensure() -> asyncio.Task[None] | None:
     )
 
 
+async def _run_subagent_catalog_warmup(
+    catalog: Any,
+    servers: list[Any],
+) -> None:
+    """Wait until a listener starts serving, then warm the catalog off-loop."""
+    while servers and not any(bool(getattr(s, "started", False)) for s in servers):
+        await asyncio.sleep(0.05)
+    try:
+        await asyncio.to_thread(catalog.ensure_loaded)
+    except Exception:
+        logger.warning("background subagent catalog warmup failed", exc_info=True)
+
+
+def _schedule_subagent_catalog_warmup(
+    srv: OctopServer,
+    servers: list[Any],
+) -> asyncio.Task[None] | None:
+    """Warm the bundled subagent catalog once after an HTTP listener starts."""
+    catalog = srv.subagent_catalog
+    if catalog is None or catalog.loaded:
+        return None
+    return asyncio.create_task(
+        _run_subagent_catalog_warmup(catalog, servers),
+        name="warmup-subagent-catalog",
+    )
+
+
 async def _cancel_background_task(task: asyncio.Task[None] | None) -> None:
     """Drop a startup background task on shutdown; never raise."""
     if task is None or task.done():
@@ -147,10 +174,13 @@ async def run_foreground(
     from octop.infra.agents.memory.slim_control import MemorySlimControl
 
     memory_control = MemorySlimControl(srv)
+    subagent_warmup_task: asyncio.Task[None] | None = None
     try:
         await memory_control.start()
+        subagent_warmup_task = _schedule_subagent_catalog_warmup(srv, servers)
         await asyncio.gather(*(_serve(s) for s in servers))
     finally:
+        await _cancel_background_task(subagent_warmup_task)
         await memory_control.close()
         await _cancel_background_task(bwrap_task)
         await srv.stop()

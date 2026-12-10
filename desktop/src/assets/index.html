@@ -492,7 +492,7 @@
         />
         <p class="loading-brand" id="loading-brand">元控智能</p>
         <p class="loading-hint" id="loading-hint">
-          正在检查运行环境，可能需要几分钟。
+          正在为您准备本地智能工作台，请稍候…
         </p>
         <div class="loading-footer">
           <div class="loading-bar" role="progressbar" aria-hidden="true">
@@ -566,7 +566,7 @@
       const copy = {
         zh: {
           statusWait: "正在启动，请稍候…",
-          loadingHint: "正在检查运行环境，可能需要几分钟。",
+          loadingHint: "正在为您准备本地智能工作台，请稍候…",
           title: "元控智能 设置",
           subtitle: "桌面端偏好",
           lang: "语言",
@@ -586,7 +586,7 @@
         },
         en: {
           statusWait: "Starting, please wait…",
-          loadingHint: "Checking the runtime. This may take a few minutes.",
+          loadingHint: "Preparing your local workspace, please wait…",
           title: "MetaControl AI Settings",
           subtitle: "Desktop preferences",
           lang: "Language",
@@ -619,7 +619,7 @@
         }
       }
 
-      function applyCopy(locale) {
+      function applyCopy(locale, updateHint) {
         const t = copy[locale] || copy.en;
         document.getElementById("title").textContent = t.title;
         document.getElementById("subtitle").textContent = t.subtitle;
@@ -633,7 +633,9 @@
         document.getElementById("h-sleep").textContent = t.sleepH;
         document.getElementById("show-main").textContent = t.showMain;
         document.getElementById("quit").textContent = t.quit;
-        document.getElementById("loading-hint").textContent = t.loadingHint;
+        if (updateHint) {
+          document.getElementById("loading-hint").textContent = t.loadingHint;
+        }
         applyWindowCopy(t);
       }
 
@@ -709,7 +711,7 @@
           document.getElementById("autostart").checked = !!saved.autostart;
           document.getElementById("sleep").checked = !!saved.preventSleep;
           errEl.classList.add("hidden");
-          applyCopy(saved.locale);
+          applyCopy(saved.locale, false);
         } catch (error) {
           if (savedBefore) {
             document.getElementById("autostart").checked =
@@ -728,7 +730,18 @@
       const locale = s.locale || "zh";
       document.getElementById("status").textContent =
         (copy[locale] || copy.en).statusWait;
-      applyCopy(locale);
+      applyCopy(locale, !settingsMode);
+
+      function applyBootStatus(st) {
+        if (!st || !st.message) return;
+        document.getElementById("status").textContent = String(st.message);
+        if (st.hint) {
+          document.getElementById("loading-hint").textContent = String(st.hint);
+        }
+        document
+          .getElementById("loading-panel")
+          .classList.toggle("is-error", !!st.isError);
+      }
 
       if (settingsMode) {
         document.getElementById("loading-panel").classList.add("hidden");
@@ -747,20 +760,23 @@
         document
           .getElementById("quit")
           .addEventListener("click", () => call("Quit"));
-      }
+      } else {
+        Events.On("desktop:boot-status", (ev) => {
+          const payload = ev?.data ?? ev?.payload ?? ev;
+          if (payload && typeof payload === "object" && payload.message) {
+            applyBootStatus(payload);
+          }
+        });
 
-      Events.On("desktop:status", (ev) => {
-        const msg =
-          typeof ev === "string"
-            ? ev
-            : ev?.data ?? ev?.payload ?? JSON.stringify(ev);
-        const text = String(msg);
-        document.getElementById("status").textContent = text;
-        const stuck = /未就绪|did not become ready|无法连接|Could not connect/.test(
-          text,
-        );
-        document.getElementById("loading-panel").classList.toggle("is-error", stuck);
-      });
+        try {
+          const boot = await call("GetBootStatus");
+          if (boot && boot.message) {
+            applyBootStatus(boot);
+          }
+        } catch (_err) {
+          // Best-effort sync; live Events handlers remain active.
+        }
+      }
     </script>
   </body>
 </html>

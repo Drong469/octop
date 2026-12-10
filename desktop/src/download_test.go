@@ -837,3 +837,52 @@ func writeVersionOnlyZip(t *testing.T, path, version string) {
 		t.Fatal(err)
 	}
 }
+
+func TestBundledPortableMetaPrefersEmbeddedVersionText(t *testing.T) {
+	t.Setenv("OCTOP_DESKTOP_PORTABLE_ZIP", "")
+
+	prevMeta := embeddedPortableMetaText
+	prevZip := embeddedPortable
+	embeddedPortableMetaText = "platform=windows-amd64\noctop_version=0.12.1001\nbuild_id=deadbeef1234\n"
+	embeddedPortable = []byte("not a valid zip archive")
+	t.Cleanup(func() {
+		embeddedPortableMetaText = prevMeta
+		embeddedPortable = prevZip
+	})
+
+	meta, err := bundledPortableMeta()
+	if err != nil {
+		t.Fatalf("bundledPortableMeta should not open embedded zip when metadata text is present: %v", err)
+	}
+	if meta.version != "0.12.1001" || meta.buildID != "deadbeef1234" {
+		t.Fatalf("unexpected embedded meta: %+v", meta)
+	}
+
+	// Non-empty metadata lacking octop_version must fall back to embeddedPortable.
+	fallbackZipPath := filepath.Join(t.TempDir(), "fallback-embedded.zip")
+	writeTestGreenZipWithBuild(t, fallbackZipPath, "0.12.1003", "zipbuild")
+	fallbackData, err := os.ReadFile(fallbackZipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	embeddedPortableMetaText = "platform=windows-amd64\n"
+	embeddedPortable = fallbackData
+	meta, err = bundledPortableMeta()
+	if err != nil {
+		t.Fatalf("missing octop_version in embedded metadata should fall back to embedded zip: %v", err)
+	}
+	if meta.version != "0.12.1003" || meta.buildID != "zipbuild" {
+		t.Fatalf("unexpected fallback zip meta: %+v", meta)
+	}
+
+	overrideZip := filepath.Join(t.TempDir(), "override.zip")
+	writeTestGreenZipWithBuild(t, overrideZip, "0.12.1002", "overridebuild")
+	t.Setenv("OCTOP_DESKTOP_PORTABLE_ZIP", overrideZip)
+	meta, err = bundledPortableMeta()
+	if err != nil {
+		t.Fatalf("override zip failed: %v", err)
+	}
+	if meta.version != "0.12.1002" || meta.buildID != "overridebuild" {
+		t.Fatalf("env override should win over embedded metadata text: %+v", meta)
+	}
+}

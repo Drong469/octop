@@ -9,3 +9,6 @@ import _ "embed"
 //
 //go:embed bundled/portable.zip
 var embeddedPortable []byte
+
+//go:embed bundled/VERSION.txt
+var embeddedPortableMetaText string

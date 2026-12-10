@@ -32,14 +32,21 @@ tasks:
   stage:portable:
     summary: Copies the green zip to bundled/portable.zip for go:embed
     cmds:
-      - cmd: python "{{.ROOT_DIR}}/build/check_portable_zip.py" "{{.PORTABLE_ZIP}}" "{{.VERSION}}"
-        platforms: [windows]
-      - cmd: python3 "{{.ROOT_DIR}}/build/check_portable_zip.py" "{{.PORTABLE_ZIP}}" "{{.VERSION}}"
-        platforms: [linux, darwin]
       - cmd: >-
           powershell -NoProfile -Command
-          "New-Item -ItemType Directory -Force bundled | Out-Null;
+          "Remove-Item -Force 'bundled/portable.zip','bundled/VERSION.txt' -ErrorAction SilentlyContinue;
+          New-Item -ItemType Directory -Force bundled | Out-Null;
           Copy-Item -Force '{{.PORTABLE_ZIP}}' 'bundled/portable.zip'"
+        platforms: [windows]
+      - cmd: |
+          rm -f bundled/portable.zip bundled/VERSION.txt
+          mkdir -p bundled
+          cp '{{.PORTABLE_ZIP}}' bundled/portable.zip
+        platforms: [linux, darwin]
+      - cmd: python "{{.ROOT_DIR}}/build/check_portable_zip.py" bundled/portable.zip "{{.VERSION}}" --write-meta bundled/VERSION.txt
+        platforms: [windows]
+      - cmd: python3 "{{.ROOT_DIR}}/build/check_portable_zip.py" bundled/portable.zip "{{.VERSION}}" --write-meta bundled/VERSION.txt
+        platforms: [linux, darwin]
     vars:
       VERSION: '{{.VERSION | default "dev"}}'
       PORTABLE_ZIP: '{{.PORTABLE_ZIP | default (printf "../portable/release/Octop-portable-windows-%s-%s.zip" (.ARCH | default ARCH) (.VERSION | default "dev"))}}'
@@ -69,7 +76,8 @@ tasks:
           "Remove-Item -Force '{{.BIN_DIR}}/{{.APP_NAME}}-Desktop-windows-{{.ARCH}}.zip' -ErrorAction SilentlyContinue;
           Remove-Item -Force '{{.BIN_DIR}}/{{.APP_NAME}}-Desktop-windows-{{.ARCH}}.exe' -ErrorAction SilentlyContinue;
           Remove-Item -Recurse -Force '{{.BIN_DIR}}/{{.APP_NAME}}-Desktop-windows-{{.ARCH}}' -ErrorAction SilentlyContinue;
-          Remove-Item -Force 'bundled/portable.zip' -ErrorAction SilentlyContinue"
+          Remove-Item -Force 'bundled/portable.zip' -ErrorAction SilentlyContinue;
+          Remove-Item -Force 'bundled/VERSION.txt' -ErrorAction SilentlyContinue"
     vars:
       ARCH: "{{.ARCH | default ARCH}}"
       VERSION: '{{.VERSION | default "dev"}}'

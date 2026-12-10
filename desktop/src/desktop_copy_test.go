@@ -23,3 +23,18 @@ func TestDesktopTextFormatsArgs(t *testing.T) {
 		t.Fatalf("format: %s", got)
 	}
 }
+
+func TestDesktopTextIncludesSplashHints(t *testing.T) {
+	if got := desktopText(LocaleZH, copyHintNormal); got == copyHintNormal || got == "" {
+		t.Fatalf("missing zh normal hint: %s", got)
+	}
+	if got := desktopText(LocaleEN, copyHintNormal); got == copyHintNormal || got == "" {
+		t.Fatalf("missing en normal hint: %s", got)
+	}
+	if got := desktopText(LocaleZH, copyHintSlow); got == copyHintSlow || got == "" {
+		t.Fatalf("missing zh slow hint: %s", got)
+	}
+	if got := desktopText(LocaleEN, copyHintSlow); got == copyHintSlow || got == "" {
+		t.Fatalf("missing en slow hint: %s", got)
+	}
+}

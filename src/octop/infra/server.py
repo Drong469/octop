@@ -358,7 +358,6 @@ class OctopServer:
         )
         self.expert_catalog.refresh()
         self.subagent_catalog = SubagentCatalog(default_package_root())
-        self.subagent_catalog.refresh()
 
         self.plugin_manager = PluginManager(
             plugins_dir=self.paths.plugins_dir,
